@@ -1,5 +1,6 @@
 package com.example.sdr.ui.components
 
+import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -35,7 +36,7 @@ internal val ToolbarValueStyle = TextStyle(lineHeight = 13.sp,
 internal fun ToolbarValue(value: String, color: Color = RadiolaColors.primary, arrow: Boolean = true) {
     Row(Modifier.height(13.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(value, Modifier.height(13.dp).weight(1f, fill = false), color = color,
+        Text(optionLabel(value), Modifier.height(13.dp).weight(1f, fill = false), color = color,
             fontSize = 11.sp, style = ToolbarValueStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (arrow) Canvas(Modifier.width(4.dp).height(3.dp)) {
             drawPath(Path().apply {

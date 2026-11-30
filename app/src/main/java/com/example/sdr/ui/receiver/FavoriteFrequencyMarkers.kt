@@ -1,5 +1,7 @@
 ﻿package com.example.sdr.ui.receiver
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +75,8 @@ internal fun FavoriteFrequencyMarkers(stations: List<FavoriteStation>, centerHz:
             key(group.stations.map { it.id }) {
                 var expanded by remember { mutableStateOf(false) }
                 val multiple = group.stations.size > 1
+                val description = if (multiple) stringResource(R.string.ui_favorite_count, group.stations.size)
+                    else stringResource(R.string.ui_tune_to, group.stations.first().name)
                 val title = if (multiple) "${group.stations.first().name} +${group.stations.size - 1}" else group.stations.first().name
                 Box(Modifier.align(Alignment.CenterStart).offset(x = with(density) { group.left.toDp() })
                     .width(with(density) { group.width.toDp() })) {
@@ -80,7 +84,7 @@ internal fun FavoriteFrequencyMarkers(stations: List<FavoriteStation>, centerHz:
                         modifier = Modifier.fillMaxWidth()
                             .background(RadiolaColors.plot, RoundedCornerShape(4.dp))
                             .border(.65.dp, accent.copy(alpha = .7f), RoundedCornerShape(4.dp))
-                            .semantics { contentDescription = if (multiple) "${group.stations.size} favorite stations" else "Tune to ${group.stations.first().name}" }
+                            .semantics { contentDescription = description }
                             .clickable { if (multiple) expanded = true else onSelect(group.stations.first()) }
                             .padding(horizontal = 5.dp, vertical = 1.dp))
                     if (multiple) DropdownMenu(expanded, onDismissRequest = { expanded = false }, containerColor = RadiolaColors.surface) {

@@ -1,5 +1,6 @@
 package com.example.sdr
 
+import com.example.sdr.R
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import com.example.sdr.platform.AppLanguages
 import com.example.sdr.platform.PlaybackNotification
 import com.example.sdr.sources.usb.ReceiverSnapshot
 import com.example.sdr.sources.usb.ReceiverState
@@ -33,7 +35,7 @@ class ReceiverService : Service() {
         runtime.serviceOwner = this
         ownedSessionId = runtime.session.snapshot().sessionId
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("receiver", "Receiver playback", NotificationManager.IMPORTANCE_LOW))
+            NotificationChannel("receiver", AppLanguages.wrap(this).getString(R.string.ui_channel_usb), NotificationManager.IMPORTANCE_LOW))
         runtime.onIdle = { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         runtime.observe(observer)
     }
@@ -53,8 +55,8 @@ class ReceiverService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, ReceiverService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val title = "%.3f MHz · %s".format(java.util.Locale.US, value.requestedHz/1_000_000.0, runtime.mode.label)
-        val text = "${getString(R.string.app_name)} · RTL-SDR"
+        val title = "%.3f %s · %s".format(java.util.Locale.US, value.requestedHz/1_000_000.0, AppLanguages.wrap(this).getString(R.string.ui_mhz), runtime.mode.label)
+        val text = "${AppLanguages.wrap(this).getString(R.string.app_name)} · RTL-SDR"
         val builder = Notification.Builder(this, "receiver").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setContentText(text)

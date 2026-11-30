@@ -1,5 +1,6 @@
 package com.example.sdr.ui.components
 
+import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -30,8 +31,8 @@ internal fun CompactMenuEntry(label: String, selected: Boolean = false,
         .background(if (selected) RadiolaColors.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 10.dp), verticalArrangement = Arrangement.Center) {
-        Text(label, color = color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (subtitle != null) Text(subtitle,
+        Text(optionLabel(label), color = color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (subtitle != null) Text(optionLabel(subtitle),
             color = if (selected) color.copy(alpha = .75f) else RadiolaColors.secondaryText,
             fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

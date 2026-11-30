@@ -1,5 +1,9 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.ui.localization.optionLabel
+import com.example.sdr.ui.localization.receiverMessage
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,11 +45,12 @@ import java.util.Locale
 @Composable
 internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (FavoriteStation) -> Unit,
     onClose: () -> Unit) {
-    val defaultName = remember(value.frequencyHz) {
+    val mhz = stringResource(R.string.ui_mhz)
+    val defaultName = remember(value.frequencyHz, mhz) {
         val frequency = String.format(Locale.US, "%.6f", value.frequencyHz / 1e6)
         val whole = frequency.substringBefore('.')
         val fraction = frequency.substringAfter('.').trimEnd('0').padEnd(3, '0')
-        "$whole.$fraction MHz"
+        "$whole.$fraction $mhz"
     }
     var name by remember(value.id) { mutableStateOf(if (existing && value.name != defaultName) value.name else "") }
     fun save() { onSave(value.copy(name = name.trim().ifBlank { defaultName })); onClose() }
@@ -55,7 +60,7 @@ internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(defaultName, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Name", color = C.secondaryText, fontSize = 11.sp)
+                Text(stringResource(R.string.ui_name), color = C.secondaryText, fontSize = 11.sp)
                 BasicTextField(name, { name = it.take(100) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(vertical = 4.dp),
                     textStyle = TextStyle(color = C.text, fontSize = 16.sp),
@@ -73,10 +78,10 @@ internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (
             Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onClose, modifier = Modifier.height(34.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
-                    Text("Cancel", color = C.secondaryText, fontSize = 12.sp)
+                    Text(stringResource(R.string.ui_cancel), color = C.secondaryText, fontSize = 12.sp)
                 }
                 TextButton(onClick = { save() }, modifier = Modifier.height(34.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
-                    Text("Save", color = C.primary, fontSize = 12.sp)
+                    Text(stringResource(R.string.ui_save), color = C.primary, fontSize = 12.sp)
                 }
             }
         }
@@ -85,6 +90,17 @@ internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (
 }
 
 private enum class FavoriteSort { NAME, FREQUENCY, MODE }
+
+/** Shared by the header and every row so column edges cannot drift apart. */
+private object FavoriteColumns {
+    val frequency = 124.dp
+    val modulation = 88.dp
+    val bandwidth = 104.dp
+    val source = 80.dp
+    val actions = 32.dp
+    const val nameWeight = 1.2f
+    const val serverWeight = 1.5f
+}
 
 @Composable
 internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (FavoriteStation) -> Unit, onClose: () -> Unit, usbConnected: Boolean) {
@@ -110,72 +126,73 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
     } else ""
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Favorites", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ui_favorites), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
             listOf<ReceiverSource?>(null, *ReceiverSource.entries.toTypedArray()).forEach { source ->
-                Text(source?.storedValue ?: "All", color = if (source == ReceiverSource.USB && !usbConnected) C.secondaryText.copy(alpha = .38f)
+                Text(source?.storedValue ?: stringResource(R.string.ui_all), color = if (source == ReceiverSource.USB && !usbConnected) C.secondaryText.copy(alpha = .38f)
                     else if (filter == source) C.primary else C.secondaryText,
                     fontSize = 12.sp, modifier = Modifier.clickable { filter = source }.padding(horizontal = 10.dp, vertical = 10.dp))
             }
         }
-        presentation.favoriteError?.let { Text(it, color = C.warning, fontSize = 12.sp) }
+        presentation.favoriteError?.let { Text(receiverMessage(it), color = C.warning, fontSize = 12.sp) }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             // Header and rows share one horizontal viewport on narrower screens.
             val tableWidth = maxOf(maxWidth, 680.dp)
             Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                 Column(Modifier.width(tableWidth).fillMaxHeight()) {
                     Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FavoriteCell(heading("Name", FavoriteSort.NAME), Modifier.weight(1.35f).clickable { sortBy(FavoriteSort.NAME) }, header = true, active = sort == FavoriteSort.NAME)
-                        FavoriteCell(heading("Frequency", FavoriteSort.FREQUENCY), Modifier.width(116.dp).clickable { sortBy(FavoriteSort.FREQUENCY) }, header = true,
+                        FavoriteCell(heading(stringResource(R.string.ui_name), FavoriteSort.NAME), Modifier.weight(FavoriteColumns.nameWeight).clickable { sortBy(FavoriteSort.NAME) }, header = true, active = sort == FavoriteSort.NAME)
+                        FavoriteCell(heading(stringResource(R.string.ui_frequency), FavoriteSort.FREQUENCY), Modifier.width(FavoriteColumns.frequency).clickable { sortBy(FavoriteSort.FREQUENCY) }, header = true,
                             active = sort == FavoriteSort.FREQUENCY, right = true)
-                        FavoriteCell(heading("Mode", FavoriteSort.MODE), Modifier.width(64.dp).clickable { sortBy(FavoriteSort.MODE) }, header = true, active = sort == FavoriteSort.MODE)
-                        FavoriteCell("BW", Modifier.width(66.dp), header = true)
-                        FavoriteCell("Source", Modifier.width(86.dp), header = true)
-                        FavoriteCell("Server / Band", Modifier.weight(1.4f), header = true)
-                        Spacer(Modifier.width(36.dp))
+                        FavoriteCell(heading(stringResource(R.string.ui_modulation_column), FavoriteSort.MODE), Modifier.width(FavoriteColumns.modulation).clickable { sortBy(FavoriteSort.MODE) }, header = true, active = sort == FavoriteSort.MODE)
+                        FavoriteCell(stringResource(R.string.ui_bw), Modifier.width(FavoriteColumns.bandwidth), header = true)
+                        FavoriteCell(stringResource(R.string.ui_source), Modifier.width(FavoriteColumns.source), header = true)
+                        FavoriteCell(stringResource(R.string.ui_server_band), Modifier.weight(FavoriteColumns.serverWeight), header = true)
+                        Spacer(Modifier.width(FavoriteColumns.actions))
                     }
                     FavoriteDivider()
                     if (values.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Text("Save a station using the star above MHz", color = C.secondaryText, fontSize = 13.sp)
+                        Text(stringResource(R.string.ui_favorites_empty), color = C.secondaryText, fontSize = 13.sp)
                     } else LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                         items(values, key = { it.id }) { value ->
                             var menu by remember { mutableStateOf(false) }
                             val loading = presentation.applyingFavorite == value.id
                             val enabled = presentation.applyingFavorite == null
+                            val actionDescription = stringResource(R.string.ui_actions_for, value.name)
                             Row(Modifier.fillMaxWidth().height(44.dp)
                                 .background(if (loading) C.primary.copy(alpha = .07f) else Color.Transparent)
                                 .clickable(enabled = enabled) { presentation.activateFavorite(value, onClose) }
                                 .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FavoriteCell(value.name, Modifier.weight(1.35f), color = C.text)
-                                FavoriteCell(String.format(Locale.US, "%.6f", value.frequencyHz / 1e6) + " MHz",
-                                    Modifier.width(116.dp), color = C.primary, right = true, numeric = true)
-                                FavoriteCell(value.modeLabel, Modifier.width(64.dp))
+                                FavoriteCell(value.name, Modifier.weight(FavoriteColumns.nameWeight), color = C.text)
+                                FavoriteCell(String.format(Locale.US, "%.6f", value.frequencyHz / 1e6) + " " + stringResource(R.string.ui_mhz),
+                                    Modifier.width(FavoriteColumns.frequency), color = C.primary, right = true, numeric = true)
+                                FavoriteCell(value.modeLabel, Modifier.width(FavoriteColumns.modulation))
                                 val bandwidth = value.bandwidthHz?.let { hz ->
                                     if (hz < 1000) "$hz Hz" else "${String.format(Locale.US, "%.3f", hz / 1000.0).trimEnd('0').trimEnd('.')} kHz"
-                                } ?: "Default"
-                                FavoriteCell(bandwidth, Modifier.width(66.dp))
-                                FavoriteCell(value.source.storedValue, Modifier.width(86.dp),
+                                } ?: stringResource(R.string.ui_default)
+                                FavoriteCell(optionLabel(bandwidth), Modifier.width(FavoriteColumns.bandwidth))
+                                FavoriteCell(value.source.storedValue, Modifier.width(FavoriteColumns.source),
                                     color = if (value.source == ReceiverSource.USB && !usbConnected) C.secondaryText.copy(alpha = .38f) else C.secondaryText)
                                 val server = remember(value.serverName, value.bandName) {
                                     listOf(android.text.Html.fromHtml(value.serverName, android.text.Html.FROM_HTML_MODE_LEGACY).toString(), value.bandName)
                                         .filter { it.isNotBlank() }.joinToString(" / ").ifEmpty { "\u2014" }
                                 }
-                                FavoriteCell(server, Modifier.weight(1.4f))
-                                Box(Modifier.width(36.dp).fillMaxHeight()
+                                FavoriteCell(server, Modifier.weight(FavoriteColumns.serverWeight))
+                                Box(Modifier.width(FavoriteColumns.actions).fillMaxHeight()
                                     .background(if (menu) C.primaryTint else Color.Transparent, RoundedCornerShape(4.dp)),
                                     contentAlignment = Alignment.Center) {
                                     if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = C.primary, strokeWidth = 1.5.dp)
                                     else {
                                         Text("\u22ee", color = if (menu) C.primary else C.secondaryText, fontSize = 21.sp,
-                                            modifier = Modifier.fillMaxSize().semantics { contentDescription = "Actions for ${value.name}" }
+                                            modifier = Modifier.fillMaxSize().semantics { contentDescription = actionDescription }
                                                 .clickable(enabled = enabled) { menu = true }.wrapContentSize())
                                         DropdownMenu(menu, onDismissRequest = { menu = false },
                                             modifier = Modifier.width(132.dp), containerColor = C.surface,
                                             shape = RoundedCornerShape(8.dp), tonalElevation = 0.dp, shadowElevation = 4.dp,
                                             border = BorderStroke(.5.dp, C.border.copy(alpha = .7f))) {
-                                            FavoriteMenuAction("Rename", C.text) { menu = false; onEdit(value) }
+                                            FavoriteMenuAction(stringResource(R.string.ui_rename), C.text) { menu = false; onEdit(value) }
                                             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
                                                 .height(.5.dp).background(C.border.copy(alpha = .5f)))
-                                            FavoriteMenuAction("Delete", C.warning) { menu = false; deleting = value }
+                                            FavoriteMenuAction(stringResource(R.string.ui_delete), C.warning) { menu = false; deleting = value }
                                         }
                                     }
                                 }
@@ -199,7 +216,7 @@ private fun FavoriteDeleteConfirmation(name: String, onDismiss: () -> Unit, onDe
         Column(Modifier.width(240.dp).background(C.surface, RoundedCornerShape(10.dp))
             .border(.5.dp, C.border.copy(alpha = .7f), RoundedCornerShape(10.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Delete favorite?", color = C.text, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.ui_delete_favorite), color = C.text, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
             Text(name, color = C.secondaryText, fontSize = 12.sp, lineHeight = 16.sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Box(Modifier.fillMaxWidth().height(.5.dp).background(C.border.copy(alpha = .5f)))
@@ -207,12 +224,12 @@ private fun FavoriteDeleteConfirmation(name: String, onDismiss: () -> Unit, onDe
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.height(30.dp).clickable(role = Role.Button, onClick = onDismiss)
                     .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text("Cancel", color = C.secondaryText, fontSize = 12.sp)
+                    Text(stringResource(R.string.ui_cancel), color = C.secondaryText, fontSize = 12.sp)
                 }
                 Box(Modifier.height(30.dp).background(C.warning.copy(alpha = .1f), RoundedCornerShape(4.dp))
                     .clickable(role = Role.Button, onClick = onDelete).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center) {
-                    Text("Delete", color = C.warning, fontSize = 12.sp)
+                    Text(stringResource(R.string.ui_delete), color = C.warning, fontSize = 12.sp)
                 }
             }
         }

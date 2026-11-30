@@ -1,5 +1,7 @@
 package com.example.sdr.ui.decoders
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,13 +29,13 @@ internal fun AircraftInformationPanel(reports: List<AircraftReport>, modifier: M
     }.thenBy { it.icao })
     Column(modifier) {
         Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            AircraftCell("FLIGHT", 1.5f, header = true)
-            AircraftCell("ICAO / REG", 1.5f, header = true)
-            AircraftCell("ALT · ft", 1f, header = true)
-            AircraftCell("SPD · kt", 1f, header = true)
-            AircraftCell("TRACK", .8f, header = true)
-            AircraftCell("SQUAWK", 1.2f, header = true)
-            AircraftCell("LAST SEEN", 1f, header = true)
+            AircraftCell(stringResource(R.string.ui_flight), 1.5f, header = true)
+            AircraftCell(stringResource(R.string.ui_aircraft_reg), 1.5f, header = true)
+            AircraftCell(stringResource(R.string.ui_altitude), 1f, header = true)
+            AircraftCell(stringResource(R.string.ui_speed), 1f, header = true)
+            AircraftCell(stringResource(R.string.ui_track), .8f, header = true)
+            AircraftCell(stringResource(R.string.ui_squawk), 1.2f, header = true)
+            AircraftCell(stringResource(R.string.ui_last_seen), 1f, header = true)
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(ordered, key = { it.icao }) { report ->
@@ -55,9 +57,9 @@ internal fun AircraftInformationPanel(reports: List<AircraftReport>, modifier: M
                         prominent = report.emergency.isNotBlank())
                     AircraftCell(when {
                         age == null -> "—"
-                        age < 60 -> "${age}s"
-                        age < 3600 -> "${age / 60}m ${age % 60}s"
-                        else -> "${age / 3600}h"
+                        age < 60 -> stringResource(R.string.ui_seconds_short, age)
+                        age < 3600 -> stringResource(R.string.ui_minutes_short, age / 60, age % 60)
+                        else -> stringResource(R.string.ui_hours_short, age / 3600)
                     }, 1f)
                 }
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(RadiolaColors.border.copy(alpha = .45f)))

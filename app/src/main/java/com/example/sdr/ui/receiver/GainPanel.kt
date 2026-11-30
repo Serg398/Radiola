@@ -1,5 +1,8 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.ui.localization.optionLabel
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +45,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun GainPanel(gain: ReceiverGain, gainSteps: List<Int>, onChange: (ReceiverGain) -> Unit, modifier: Modifier = Modifier) {
+    val gainDescription = stringResource(R.string.ui_rf_gain)
     val currentGain by rememberUpdatedState(gain)
     val currentChange by rememberUpdatedState(onChange)
     val index = gainSteps.indices.minByOrNull { kotlin.math.abs(gainSteps[it] - gain.gainTenthsDb) } ?: 0
@@ -52,14 +56,14 @@ internal fun GainPanel(gain: ReceiverGain, gainSteps: List<Int>, onChange: (Rece
             AgcToggle("BIAS-T", gain.biasT, Modifier.weight(0.85f)) { onChange(gain.copy(biasT = !gain.biasT)) }
         }
         Row(Modifier.fillMaxWidth().height(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("GAIN", color = RadiolaColors.secondaryText, fontSize = 10.sp)
+            Text(stringResource(R.string.ui_gain), color = RadiolaColors.secondaryText, fontSize = 10.sp)
             Box(Modifier.weight(1f))
-            Text(if (gain.rfAgc) "AUTO" else "%.1f dB".format(Locale.US, gain.gainTenthsDb / 10f), color = if (gain.rfAgc) RadiolaColors.secondaryText else RadiolaColors.primary, fontSize = 10.sp)
+            Text(if (gain.rfAgc) stringResource(R.string.ui_auto_short) else "%.1f dB".format(Locale.US, gain.gainTenthsDb / 10f), color = if (gain.rfAgc) RadiolaColors.secondaryText else RadiolaColors.primary, fontSize = 10.sp)
         }
         Canvas(
             Modifier.fillMaxWidth().height(16.dp)
                 .semantics {
-                    contentDescription = "RF gain"
+                    contentDescription = gainDescription
                     progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..gainSteps.lastIndex.toFloat(), maxOf(0, gainSteps.size - 2))
                     setProgress { value ->
                         if (!gain.rfAgc && gainSteps.isNotEmpty()) {
@@ -103,16 +107,17 @@ internal fun GainPanel(gain: ReceiverGain, gainSteps: List<Int>, onChange: (Rece
 
 @Composable
 internal fun AgcToggle(label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val description = optionLabel(label) + " " + stringResource(if (enabled) R.string.ui_on else R.string.ui_off_access)
     Box(
         modifier.fillMaxHeight()
             .background(if (enabled) RadiolaColors.primaryTint else Color.Transparent, RoundedCornerShape(4.dp))
-            .semantics { contentDescription = "$label ${if (enabled) "on" else "off"}" }
+            .semantics { contentDescription = description }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.width(3.dp).height(3.dp).background(if (enabled) RadiolaColors.primary else RadiolaColors.border, RoundedCornerShape(2.dp)))
-            Text(label, color = if (enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 9.sp, maxLines = 1)
+            Text(optionLabel(label), color = if (enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 9.sp, maxLines = 1)
         }
     }
 }

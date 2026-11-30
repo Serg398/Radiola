@@ -1,5 +1,8 @@
 package com.example.sdr.ui.components
 
+import com.example.sdr.ui.localization.optionLabel
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
@@ -44,7 +47,7 @@ internal fun ModeControl(
             .toolbarButtonSurface(menuOpen = expanded)
             .clickable { expanded = true }, horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
-            Text("MODE", Modifier.height(10.dp), color = RadiolaColors.secondaryText, fontSize = 8.sp, style = ToolbarCaptionStyle)
+            Text(stringResource(R.string.ui_mode_short), Modifier.height(10.dp), color = RadiolaColors.secondaryText, fontSize = 8.sp, style = ToolbarCaptionStyle)
             ToolbarValue(selected)
         }
         DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
@@ -63,8 +66,8 @@ internal fun ModeControl(
             fun Header(title: String, subtitle: String) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, color = RadiolaColors.primary, fontSize = 10.sp, letterSpacing = 1.sp)
-                    Text(subtitle, color = RadiolaColors.secondaryText, fontSize = 9.sp,
+                    Text(optionLabel(title), color = RadiolaColors.primary, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Text(optionLabel(subtitle), color = RadiolaColors.secondaryText, fontSize = 9.sp,
                         modifier = Modifier.padding(start = 12.dp))
                 }
             }
@@ -73,7 +76,7 @@ internal fun ModeControl(
                 Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     modes.forEach { (label, value) -> Entry(label, active = !faxMode && ftxMode == null && mode == value) { onMode(value) } }
                 }
-                Text("DECODERS", color = RadiolaColors.secondaryText, fontSize = 9.sp,
+                Text(stringResource(R.string.ui_decoders), color = RadiolaColors.secondaryText, fontSize = 9.sp,
                     modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 3.dp))
             }
             Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -85,10 +88,10 @@ internal fun ModeControl(
                 Header("SERVER", "MODULATION")
             }
             if (remote && serverModes != null) {
-                if (serverModes.isEmpty()) Text("Connect to load modes", color = RadiolaColors.secondaryText,
+                if (serverModes.isEmpty()) Text(stringResource(R.string.ui_connect_modes), color = RadiolaColors.secondaryText,
                     fontSize = 11.sp, modifier = Modifier.padding(12.dp))
                 listOf(serverModes.filterNot { it.digital }, serverModes.filter { it.digital }).forEachIndexed { index, options ->
-                    if (index == 1 && options.isNotEmpty()) Text("DIGITAL", color = RadiolaColors.secondaryText,
+                    if (index == 1 && options.isNotEmpty()) Text(stringResource(R.string.ui_digital_short), color = RadiolaColors.secondaryText,
                         fontSize = 9.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 3.dp))
                     options.chunked(5).forEach { row ->
                         Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {

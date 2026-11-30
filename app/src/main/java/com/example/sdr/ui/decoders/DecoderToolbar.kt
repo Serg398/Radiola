@@ -1,5 +1,6 @@
 package com.example.sdr.ui.decoders
 
+import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -39,7 +40,7 @@ internal fun RowScope.DecoderAction(label: String, enabled: Boolean = true, chec
     val active = checked == true
     val action = if (checked != null) Modifier.toggleable(value = checked, enabled = enabled,
         role = Role.Switch, onValueChange = { onClick() }) else Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-    Text(label.uppercase(java.util.Locale.ROOT), color = (if (active) RadiolaColors.primary else RadiolaColors.secondaryText)
+    Text(optionLabel(label).uppercase(java.util.Locale.ROOT), color = (if (active) RadiolaColors.primary else RadiolaColors.secondaryText)
         .copy(alpha = if (enabled) 1f else .35f), style = DecoderToolbarText,
         modifier = Modifier.alignByBaseline().height(14.dp).then(action)
             .background(if (active) RadiolaColors.primaryTint else Color.Transparent, shape)

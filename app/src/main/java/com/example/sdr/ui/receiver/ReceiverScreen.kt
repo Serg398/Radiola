@@ -2,6 +2,7 @@ package com.example.sdr.ui.receiver
 
 import androidx.compose.foundation.background
 import com.example.sdr.platform.WaterfallTheme
+import com.example.sdr.platform.AppLanguage
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +111,8 @@ internal fun ReceiverScreen(
     onScreenAlwaysOnChange: (Boolean) -> Unit,
     waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO,
     onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
     onPlaybackStart: () -> Unit = {},
     batteryPercent: Int = -1,
     batteryCharging: Boolean = false,
@@ -124,7 +127,7 @@ internal fun ReceiverScreen(
     onEncoderFeedbackChange: (EncoderFeedback) -> Unit = {},
     onEncoderTick: () -> Unit = {}
 ) {
-    var selected by remember { mutableStateOf("Receiver") }
+    var selected by rememberSaveable { mutableStateOf("Receiver") }
     var favoriteEditor by remember { mutableStateOf<com.example.sdr.favorites.FavoriteStation?>(null) }
     val favoriteSnapshot = presentation.favoriteSnapshot(bandwidthDefault)
     val matchingFavorite = favoriteSnapshot?.let { snapshot -> presentation.favorites.stations.firstOrNull { it.sameSettings(snapshot) } }
@@ -378,6 +381,7 @@ internal fun ReceiverScreen(
                         analogSignalMeter = analogSignalMeter, onAnalogSignalMeterChange = onAnalogSignalMeterChange,
                         screenAlwaysOn = screenAlwaysOn, onScreenAlwaysOnChange = onScreenAlwaysOnChange,
                         waterfallTheme = waterfallTheme, onWaterfallThemeChange = onWaterfallThemeChange,
+                        appLanguage = appLanguage, onAppLanguageChange = onAppLanguageChange,
                         onClose = { selected = "Receiver" }
                     )
                 } else if (selected == "Favorites") {

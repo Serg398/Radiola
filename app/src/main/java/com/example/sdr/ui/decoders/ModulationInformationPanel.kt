@@ -1,5 +1,7 @@
 package com.example.sdr.ui.decoders
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -70,7 +72,7 @@ private fun WfmInformationPanel(
     }.joinToString("  /  ")
     DecoderCardFrame(sidebar = {
         DecoderSidebar("WFM") {
-            Text(if (streaming) if (stereo) "STEREO" else "MONO" else "",
+            Text(if (streaming) if (stereo) stringResource(R.string.ui_stereo) else stringResource(R.string.ui_mono) else "",
                 color = RadiolaColors.secondaryText)
             Text(if (streaming) "%.0f dBFS".format(Locale.US, signalDbfs) else "",
                 color = RadiolaColors.secondaryText)

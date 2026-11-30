@@ -1,5 +1,7 @@
 package com.example.sdr.ui.map
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import android.graphics.Paint
 import android.graphics.RectF
 import android.text.Html
@@ -256,7 +258,7 @@ internal fun WebSdrMap(
             modifier = Modifier.fillMaxSize().padding(top = 100.dp, start = 12.dp, end = 12.dp, bottom = 12.dp))
         TextButton(onClick = { listMode = !listMode },
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 56.dp)) {
-            Text(if (listMode) "MAP" else "LIST", color = warm, fontSize = 10.sp)
+            Text(if (listMode) stringResource(R.string.ui_map) else stringResource(R.string.ui_list), color = warm, fontSize = 10.sp)
         }
         Column(Modifier.align(Alignment.TopStart).padding(12.dp).width(MapInfoCardWidth),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -269,17 +271,17 @@ internal fun WebSdrMap(
                         lineHeight = 14.sp, letterSpacing = 2.sp, maxLines = 1)
                     val time = if (updatedAt > 0) SimpleDateFormat("dd MMM HH:mm", locale).format(Date(updatedAt)) else ""
                     Text(when {
-                        loadFailed -> "Map unavailable"
-                        loading -> "Loading receivers…"
-                        directoryFailed && mapReceivers.isEmpty() -> "Unable to load receivers"
-                        directoryFailed -> "Update failed · ${mapReceivers.size} saved"
-                        else -> listOfNotNull("${mapReceivers.size} receivers", "saved".takeIf { cached }, time.takeIf { it.isNotBlank() }).joinToString(" · ")
+                        loadFailed -> stringResource(R.string.ui_map_unavailable)
+                        loading -> stringResource(R.string.ui_loading_receivers)
+                        directoryFailed && mapReceivers.isEmpty() -> stringResource(R.string.ui_load_receivers_failed)
+                        directoryFailed -> stringResource(R.string.ui_update_failed_saved, mapReceivers.size)
+                        else -> listOfNotNull(stringResource(R.string.ui_receiver_count, mapReceivers.size), stringResource(R.string.ui_saved).takeIf { cached }, time.takeIf { it.isNotBlank() }).joinToString(" · ")
                     }, color = if (directoryFailed || loadFailed) RadiolaColors.warning else muted,
                         fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(onClick = { refresh++ }, enabled = !loading, contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.width(48.dp).height(32.dp)) {
-                    Text("Refresh", color = if (loading) muted else warm, fontSize = 11.sp)
+                    Text(stringResource(R.string.ui_refresh), color = if (loading) muted else warm, fontSize = 11.sp)
                 }
             }
             if (!listMode) selectedReceiver?.let { receiver ->
@@ -294,9 +296,10 @@ internal fun WebSdrMap(
                         TextButton(onClick = { onConnect(receiver) }, enabled = !receiverConnecting && !receiverConnected,
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier.fillMaxWidth().height(30.dp)
-                                .background(RadiolaColors.primaryTint, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))) {
-                            Text(when { receiverConnecting -> "CONNECTING…"; receiverConnected -> "CONNECTED"; else -> "CONNECT" },
-                                color = if (receiverConnecting || receiverConnected) muted else warm, fontSize = 11.sp,
+                                .background(if (receiverConnecting || receiverConnected) RadiolaColors.primaryTint else RadiolaColors.primary,
+                                    RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))) {
+                            Text(when { receiverConnecting -> stringResource(R.string.ui_connecting); receiverConnected -> stringResource(R.string.ui_connected); else -> stringResource(R.string.ui_connect_full) },
+                                color = if (receiverConnecting || receiverConnected) muted else RadiolaColors.onPrimary, fontSize = 11.sp,
                                 maxLines = 1)
                         }
                     }
@@ -306,7 +309,7 @@ internal fun WebSdrMap(
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val details = listOfNotNull(location.takeIf { it.isNotBlank() && !it.equals(receiverName, ignoreCase = true) },
-                            receiver.users?.let { "$it listeners" }).joinToString(" · ")
+                            receiver.users?.let { stringResource(R.string.ui_listener_count, it) }).joinToString(" · ")
                         if (details.isNotBlank()) Text(details, color = RadiolaColors.text, fontSize = 11.sp,
                             lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(receiver.url, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -320,7 +323,7 @@ internal fun WebSdrMap(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 receiver.bands.forEach { band ->
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(String.format(Locale.US, "%.3f–%.3f MHz", band.lowMHz, band.highMHz),
+                                    Text(String.format(Locale.US, "%.3f–%.3f %s", band.lowMHz, band.highMHz, stringResource(R.string.ui_mhz)),
                                             color = RadiolaColors.text, fontSize = 11.sp, lineHeight = 14.sp)
                                         if (band.antenna.isNotBlank()) Text(Html.fromHtml(band.antenna, Html.FROM_HTML_MODE_LEGACY)
                                             .toString().trim(), color = muted, fontSize = 10.sp, lineHeight = 13.sp,

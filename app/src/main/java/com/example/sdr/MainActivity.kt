@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import com.example.sdr.platform.DisplaySettings
+import com.example.sdr.platform.AppLanguage
+import com.example.sdr.platform.AppLanguages
 import com.example.sdr.platform.WaterfallTheme
 import com.example.sdr.platform.SignalMeterInertia
 import com.example.sdr.platform.EncoderFeedback
@@ -43,6 +45,10 @@ import kotlin.math.roundToInt
 private const val USB_PERMISSION_ACTION = "com.example.sdr.USB_PERMISSION"
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguages.wrap(newBase))
+    }
+
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && runtime.session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running))
             startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.REFRESH))
@@ -135,6 +141,7 @@ class MainActivity : ComponentActivity() {
     private var analogSignalMeter by mutableStateOf(true)
     private var waterfallTheme by mutableStateOf(WaterfallTheme.AUTO)
     private var screenAlwaysOn by mutableStateOf(true)
+    private var appLanguage by mutableStateOf(AppLanguage.SYSTEM)
     private fun applyScreenAlwaysOn(enabled: Boolean) {
         screenAlwaysOn = enabled
         window.setFlags(if (enabled) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0,
@@ -197,6 +204,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appLanguage = AppLanguages.current(this)
         tuningStep = displaySettings.tuningStep()
         encoderFeedback = displaySettings.encoderFeedback()
         receiverGain = displaySettings.receiverGain()
@@ -213,6 +221,11 @@ class MainActivity : ComponentActivity() {
             RadiolaTheme {
             ReceiverScreen(
                 presentation = model.presentation,
+                appLanguage = appLanguage,
+                onAppLanguageChange = { language ->
+                    appLanguage = language
+                    AppLanguages.select(this, language)
+                },
                 signalMeterInertia = signalMeterInertia,
                 onSignalMeterInertiaChange = {
                     signalMeterInertia = it

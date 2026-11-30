@@ -1,5 +1,8 @@
 package com.example.sdr.ui.decoders
 
+import com.example.sdr.ui.localization.receiverMessage
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -42,6 +46,8 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxDecodeWorker,
     var formatMenu by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf<FaxInformation?>(null) }
+    val expandDescription = stringResource(R.string.ui_expand_fax)
+    val resources = LocalResources.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
@@ -55,11 +61,11 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxDecodeWorker,
                         var y = 0f
                         image.pages.forEach { canvas.drawBitmap(it, 0f, y, null); y += it.height }
                         context.contentResolver.openOutputStream(uri).use { stream ->
-                            check(stream != null && bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "Cannot save PNG" }
+                            check(stream != null && bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { resources.getString(R.string.ui_save_png_failed) }
                         }
                     } finally { bitmap.recycle() }
                     "Saved"
-                }.getOrElse { "Save failed: ${it.message}" }
+                }.getOrElse { resources.getString(R.string.ui_save_failed, it.message.orEmpty()) }
             }
         }
     }
@@ -68,7 +74,7 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxDecodeWorker,
     }
     DecoderCardFrame(modifier = Modifier.fillMaxWidth().height(160.dp), sidebar = {
         DecoderSidebar("FAX") {
-            Text("USB / 3 kHz", color = RadiolaColors.secondaryText)
+            Text(stringResource(R.string.ui_usb_3khz), color = RadiolaColors.secondaryText)
             Box {
                 Text("${info.lpm} / ${info.ioc} \u25be", color = RadiolaColors.text,
                     fontSize = 13.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
@@ -80,11 +86,11 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxDecodeWorker,
                     }
                 }
             }
-            Text("${info.lines} lines", color = RadiolaColors.secondaryText)
+            Text(stringResource(R.string.ui_line_count, info.lines), color = RadiolaColors.secondaryText)
         }
     }) {
             DecoderToolbar {
-                Text(saveStatus.ifBlank { info.status }.uppercase(java.util.Locale.ROOT), color = RadiolaColors.secondaryText,
+                Text(receiverMessage(saveStatus.ifBlank { info.status }).uppercase(java.util.Locale.ROOT), color = RadiolaColors.secondaryText,
                     style = DecoderToolbarText, maxLines = 1, modifier = Modifier.weight(1f).alignByBaseline(),
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 DecoderAction("DECODE", checked = decoder.decoding) { decoder.enable(!decoder.decoding) }
@@ -99,7 +105,7 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxDecodeWorker,
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
                         RadiolaColors.surface.copy(alpha = .78f), RadiolaColors.surface.copy(alpha = .48f))))
                     .border(.5.dp, RadiolaColors.border.copy(alpha = .45f), RoundedCornerShape(10.dp))
-                    .semantics { contentDescription = "Expand FAX image" }
+                    .semantics { contentDescription = expandDescription }
                     .clickable(enabled = info.lines > 0, role = androidx.compose.ui.semantics.Role.Button, onClick = onExpand),
                     contentAlignment = Alignment.Center) {
                     val color = RadiolaColors.primary.copy(alpha = if (info.lines > 0) .85f else .3f)
@@ -133,7 +139,7 @@ internal fun FaxImageViewer(info: FaxInformation, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("FAX", color = RadiolaColors.primary, fontSize = 18.sp)
             Text("${info.lpm} / ${info.ioc}", color = RadiolaColors.secondaryText, fontSize = 11.sp)
-            Text("${info.lines} lines", color = RadiolaColors.secondaryText, fontSize = 10.sp)
+            Text(stringResource(R.string.ui_line_count, info.lines), color = RadiolaColors.secondaryText, fontSize = 10.sp)
             Spacer(Modifier.weight(1f))
             FaxCloseButton(onClose)
         }
@@ -158,7 +164,7 @@ private fun FaxCloseButton(onClose: () -> Unit) {
             drawLine(color, Offset(size.width - inset, inset), Offset(inset, size.height - inset),
                 1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
-        Text("CLOSE", color = color, fontSize = 10.sp,
+        Text(stringResource(R.string.ui_close), color = color, fontSize = 10.sp,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, letterSpacing = .5.sp)
     }
 }

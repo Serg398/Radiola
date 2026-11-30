@@ -1,5 +1,9 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.ui.localization.receiverMessage
+import com.example.sdr.ui.localization.optionLabel
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,16 +55,16 @@ internal fun OnlineServerInformation(sourceName: String, name: String, session: 
     Column(Modifier.width(180.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ConnectionDot(color, reconnecting)
-            Text("$sourceName / $status", color = color, fontSize = 8.sp, lineHeight = 10.sp,
+            Text("$sourceName / ${optionLabel(status)}", color = color, fontSize = 8.sp, lineHeight = 10.sp,
                 letterSpacing = .6.sp, maxLines = 1,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
-        Text(name.ifBlank { "Select a server on MAP" }, color = RadiolaColors.text,
+        Text(name.ifBlank { stringResource(R.string.ui_select_on_map) }, color = RadiolaColors.text,
             fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
         // Reconnect status already explains the temporary outage; keep the server name readable.
         val warning = startError ?: session.error ?: session.waterfallWarning
-        if (warning != null && !reconnecting) Text(warning, color = RadiolaColors.warning,
+        if (warning != null && !reconnecting) Text(receiverMessage(warning), color = RadiolaColors.warning,
             fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

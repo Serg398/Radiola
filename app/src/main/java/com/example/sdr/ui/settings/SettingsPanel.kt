@@ -1,5 +1,6 @@
 package com.example.sdr.ui.settings
 
+import com.example.sdr.ui.localization.optionLabel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -29,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import com.example.sdr.R
 import com.example.sdr.platform.SignalMeterInertia
 import com.example.sdr.platform.WaterfallTheme
+import com.example.sdr.platform.AppLanguage
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.receiver.TuningStep
 import com.example.sdr.ui.theme.RadiolaColors
@@ -41,7 +44,7 @@ private val settingsMuted get() = RadiolaColors.secondaryText
 private enum class SettingsPage(val title: String) {
     ROOT("Settings"), DISPLAY("Display"), BACKLIGHT("Backlight"), SIGNAL_METER("S-meter"), METER_TYPE("Type"), METER_INERTIA("Inertia"),
     ENCODER("Encoder"), STEP("Tuning step"), FEEDBACK("Tactile feedback"),
-    ABOUT("About"), THEMES("Themes"), THEME("Interface"), WATERFALL("Waterfall")
+    ABOUT("About"), THEMES("Themes"), THEME("Interface"), WATERFALL("Waterfall"), LANGUAGE("Language")
 }
 
 @Composable
@@ -51,11 +54,12 @@ internal fun SettingsPanel(
     signalMeterInertia: SignalMeterInertia, onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
     analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
     screenAlwaysOn: Boolean, onScreenAlwaysOnChange: (Boolean) -> Unit,
-    waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO, onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO, onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
+    appLanguage: AppLanguage = AppLanguage.SYSTEM, onAppLanguageChange: (AppLanguage) -> Unit = {},
 ) {
-    var path by remember { mutableStateOf(listOf(SettingsPage.ROOT)) }
+    var path by rememberSaveable { mutableStateOf(listOf(SettingsPage.ROOT)) }
     val page = path.last()
     fun back() { if (path.size > 1) path = path.dropLast(1) else onClose() }
     fun open(next: SettingsPage) { path = path + next }
@@ -64,7 +68,7 @@ internal fun SettingsPanel(
         .background(RadiolaColors.surface, RoundedCornerShape(6.dp)).padding(12.dp)) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val backDescription = if (path.size > 1) "Back to ${path[path.lastIndex - 1].title}" else "Back to receiver"
+            val backDescription = if (path.size > 1) stringResource(R.string.ui_back_to, optionLabel(path[path.lastIndex - 1].title)) else stringResource(R.string.ui_back_receiver)
             val arrowColor = settingsMuted
             Box(Modifier.size(48.dp).semantics { contentDescription = backDescription }
                 .clickable(role = Role.Button, onClick = ::back), contentAlignment = Alignment.Center) {
@@ -75,7 +79,7 @@ internal fun SettingsPanel(
                     drawLine(arrowColor, Offset(size.width * .2f, size.height * .5f), Offset(size.width * .5f, size.height * .8f), stroke, StrokeCap.Round)
                 }
             }
-            Text(page.title, color = settingsIvory, fontSize = 22.sp, fontWeight = FontWeight.Normal)
+            Text(optionLabel(page.title), color = settingsIvory, fontSize = 22.sp, fontWeight = FontWeight.Normal)
         }
         Spacer(Modifier.height(8.dp))
         key(page) {
@@ -86,10 +90,16 @@ internal fun SettingsPanel(
                         val sections = listOf(
                             Triple(SettingsPage.DISPLAY, "Display", "Themes and backlight"),
                             Triple(SettingsPage.ENCODER, "Encoder", "Tuning step and tactile feedback"),
+                            Triple(SettingsPage.LANGUAGE, "Language", appLanguage.label),
                             Triple(SettingsPage.ABOUT, "About", stringResource(R.string.app_name))
                         )
                         sections.forEach { (next, title, subtitle) ->
                             SettingsEntry(title, subtitle) { open(next) }
+                        }
+                    }
+                    SettingsPage.LANGUAGE -> {
+                        AppLanguage.entries.forEach { language ->
+                            SettingsChoice(optionLabel(language.label), appLanguage == language) { onAppLanguageChange(language) }
                         }
                     }
                     SettingsPage.THEME -> {
@@ -112,7 +122,7 @@ internal fun SettingsPanel(
                             SettingsChoice(option.label, waterfallTheme == option) { onWaterfallThemeChange(option) }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text("Auto follows the interface theme. Classic uses blue and yellow; Amber uses graphite and warm tones.",
+                        Text(stringResource(R.string.ui_waterfall_help),
                             color = settingsMuted, fontSize = 13.sp)
                     }
                     SettingsPage.SIGNAL_METER -> {
@@ -141,14 +151,14 @@ internal fun SettingsPanel(
                             SettingsChoice(option.label, option == tuningStep) { onStepChange(option) }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text("AUTO adjusts the step to rotation speed. Touch the wheel to stop inertia.", color = settingsMuted, fontSize = 13.sp)
+                        Text(stringResource(R.string.ui_step_help), color = settingsMuted, fontSize = 13.sp)
                     }
                     SettingsPage.FEEDBACK -> {
                         EncoderFeedback.entries.forEach { option ->
                             SettingsChoice(option.label, option == feedback) { onFeedbackChange(option) }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text("Short clicks at the wheel detents, controlled by OFF / LIGHT / MEDIUM.", color = settingsMuted, fontSize = 13.sp)
+                        Text(stringResource(R.string.ui_feedback_help), color = settingsMuted, fontSize = 13.sp)
                     }
                     SettingsPage.ABOUT -> {
                         val context = LocalContext.current
@@ -173,8 +183,8 @@ private fun SettingsEntry(title: String, subtitle: String, modifier: Modifier = 
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, color = settingsIvory, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text(subtitle, color = settingsMuted, fontSize = 12.sp, modifier = Modifier.weight(1.4f),
+            Text(optionLabel(title), color = settingsIvory, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(optionLabel(subtitle), color = settingsMuted, fontSize = 12.sp, modifier = Modifier.weight(1.4f),
                 textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("\u203a", color = settingsMuted, fontSize = 18.sp)
         }
@@ -185,8 +195,8 @@ private fun SettingsEntry(title: String, subtitle: String, modifier: Modifier = 
 @Composable
 private fun SettingsInfo(title: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(title, color = settingsMuted, fontSize = 14.sp)
-        Text(value, color = settingsIvory, fontSize = 14.sp)
+        Text(optionLabel(title), color = settingsMuted, fontSize = 14.sp)
+        Text(optionLabel(value), color = settingsIvory, fontSize = 14.sp)
     }
 }
 
@@ -195,7 +205,7 @@ private fun SettingsChoice(label: String, active: Boolean, modifier: Modifier = 
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(42.dp).clickable(onClick = onClick).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = if (active) settingsWarm else settingsIvory, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(optionLabel(label), color = if (active) settingsWarm else settingsIvory, fontSize = 15.sp, modifier = Modifier.weight(1f))
             if (active) Text("\u2713", color = settingsWarm, fontSize = 17.sp)
         }
         HorizontalDivider(color = settingsEdge.copy(alpha = 0.5f), thickness = 0.5.dp)

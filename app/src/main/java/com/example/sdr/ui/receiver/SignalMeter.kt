@@ -1,5 +1,7 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,6 +132,11 @@ internal fun SignalMeter(
     val overS9 = (readingLevel - 54f).roundToInt().coerceAtLeast(0)
     val reading = if (!signalAvailable) "S0" else if (readingLevel <= 54f) "S${(readingLevel / 6f).roundToInt()}"
         else if (overS9 == 0) "S9" else "S9 +$overS9"
+    val squelchDescription = stringResource(R.string.ui_squelch_access,
+        stringResource(if (squelch.enabled) R.string.ui_on else R.string.ui_off_access))
+    val signalDescription = if (!signalAvailable) stringResource(R.string.ui_signal_unavailable)
+        else if (remote) stringResource(R.string.ui_signal_remote, reading, (dbfs - 37f).roundToInt())
+        else stringResource(R.string.ui_signal_relative, reading, dbfs.roundToInt())
     val labelPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = android.graphics.Paint.Align.CENTER
@@ -141,12 +148,12 @@ internal fun SignalMeter(
             Modifier.width(38.dp).height(28.dp)
                 .toolbarButtonSurface(squelch.enabled)
                 .clickable { onSquelchChange(squelch.copy(enabled = !squelch.enabled)) }
-                .semantics { contentDescription = "Squelch ${if (squelch.enabled) "on" else "off"}" },
+                .semantics { contentDescription = squelchDescription },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
         ) {
             Text("SQL", Modifier.height(10.dp), color = if (squelch.enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 8.sp, fontWeight = FontWeight.Normal,
                 style = ToolbarCaptionStyle)
-            Text(if (!squelch.enabled) "OFF" else if (open) "OPEN" else "MUTE", Modifier.height(13.dp),
+            Text(if (!squelch.enabled) stringResource(R.string.ui_off) else if (open) stringResource(R.string.ui_open) else stringResource(R.string.ui_mute), Modifier.height(13.dp),
                 color = if (squelch.enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 11.sp,
                 style = ToolbarValueStyle)
         }
@@ -169,9 +176,7 @@ internal fun SignalMeter(
                     }
                 }
                 .background(RadiolaColors.surface, RoundedCornerShape(5.dp))
-                .semantics { contentDescription = if (!signalAvailable) "Signal unavailable"
-                    else if (remote) "WebSDR signal $reading, ${(dbfs - 37f).roundToInt()} dBm"
-                    else "Relative signal $reading, ${dbfs.roundToInt()} dBFS" }
+                .semantics { contentDescription = signalDescription }
         ) {
             val left = 10.dp.toPx()
             val right = maxOf(left + 1f, size.width - 66.dp.toPx())

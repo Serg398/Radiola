@@ -1,5 +1,7 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,7 +84,7 @@ internal fun ReceiverPlots(
                 centerHz = state.centerHz,
                 spanHz = state.spanHz,
                 axisLabel = if (!state.showSpectrum) null else if (state.remote) {
-                    if (state.automatic) "dB" else "REL"
+                    if (state.automatic) "dB" else stringResource(R.string.ui_relative)
                 } else "dBFS",
                 automatic = state.automatic,
                 onAutomatic = onAutomatic,
@@ -178,12 +180,12 @@ private fun ReceiverPlotHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("AUTO", color = if (automatic) warm else muted, fontSize = 10.sp,
+            Text(stringResource(R.string.ui_auto_short), color = if (automatic) warm else muted, fontSize = 10.sp,
                 modifier = Modifier.clickable(onClick = onAutomatic)
                     .background(if (automatic) RadiolaColors.primaryTint else Color.Transparent, RoundedCornerShape(4.dp))
                     .border(.5.dp, if (automatic) warm else edge, RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 1.dp))
-            Text("SPAN %d kHz".format(Locale.US, spanHz / 1_000), color = muted, fontSize = 11.sp)
+            Text(stringResource(R.string.ui_span_khz, spanHz / 1_000), color = muted, fontSize = 11.sp)
         }
     }
 }

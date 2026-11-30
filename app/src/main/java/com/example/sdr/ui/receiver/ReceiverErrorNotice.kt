@@ -1,5 +1,8 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
+import com.example.sdr.ui.localization.receiverMessage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,15 +31,16 @@ import com.example.sdr.ui.theme.RadiolaColors
 internal fun ReceiverErrorNotice(message: String?, modifier: Modifier = Modifier) {
     var dismissed by remember(message) { mutableStateOf(false) }
     if (message == null || dismissed) return
+    val dismissDescription = stringResource(R.string.ui_dismiss_error)
     Row(modifier.widthIn(max = 440.dp)
         .background(RadiolaColors.surface, RoundedCornerShape(6.dp))
         .border(1.dp, RadiolaColors.warning.copy(alpha = .5f), RoundedCornerShape(6.dp))
         .semantics { liveRegion = LiveRegionMode.Polite }
         .padding(start = 12.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("USB · $message", Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
+        Text("USB · ${receiverMessage(message)}", Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
             color = RadiolaColors.warning, fontSize = 12.sp, maxLines = 2)
-        Text("×", Modifier.semantics { contentDescription = "Dismiss receiver error" }
+        Text("×", Modifier.semantics { contentDescription = dismissDescription }
             .clickable { dismissed = true }.padding(horizontal = 10.dp, vertical = 8.dp),
             color = RadiolaColors.secondaryText, fontSize = 20.sp)
     }

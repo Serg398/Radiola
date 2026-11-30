@@ -1,5 +1,7 @@
 package com.example.sdr.ui.components
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
@@ -31,16 +33,16 @@ internal fun WebSdrBandControl(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text("BAND", Modifier.height(10.dp), color = RadiolaColors.secondaryText, fontSize = 8.sp, style = ToolbarCaptionStyle)
+            Text(stringResource(R.string.ui_band), Modifier.height(10.dp), color = RadiolaColors.secondaryText, fontSize = 8.sp, style = ToolbarCaptionStyle)
             ToolbarValue(bands.getOrNull(selected)?.name?.ifBlank { "—" } ?: "—",
                 color = if (active) warm else ivory.copy(alpha = 0.5f))
         }
         DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
             modifier = Modifier.width(218.dp).heightIn(max = menuAnchor.maxHeight), containerColor = surface) {
             bands.forEachIndexed { index, band ->
-                CompactMenuEntry(band.name.ifBlank { "Band ${index + 1}" }, index == selected,
+                CompactMenuEntry(band.name.ifBlank { stringResource(R.string.ui_band_number, index + 1) }, index == selected,
                     subtitle = if (band.spanHz > 0) String.format(Locale.US, "%.3f \u2013 %.3f MHz", band.lowHz / 1e6, band.highHz / 1e6)
-                        else "Select to load range") {
+                        else stringResource(R.string.ui_select_range)) {
                     expanded = false; onSelect(index)
                 }
             }

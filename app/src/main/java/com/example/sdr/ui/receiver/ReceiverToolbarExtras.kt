@@ -1,5 +1,7 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,8 +33,8 @@ internal fun StereoToggle(available: Boolean, enabled: Boolean, locked: Boolean,
             .semantics { contentDescription = "WFM stereo ${if (active) "enabled" else "disabled"}, pilot ${if (locked) "locked" else "absent"}" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
-        Text(if (active) "STEREO" else "MONO", modifier = Modifier.height(13.dp), style = ToolbarValueStyle, color = if (active) RadiolaColors.primary else if (available) RadiolaColors.text else RadiolaColors.secondaryText.copy(alpha = 0.5f), fontSize = 10.sp)
-        Text(if (!available) "WFM" else if (!enabled) "FORCED" else if (locked) "LOCK" else "AUTO",
+        Text(if (active) stringResource(R.string.ui_stereo) else stringResource(R.string.ui_mono), modifier = Modifier.height(13.dp), style = ToolbarValueStyle, color = if (active) RadiolaColors.primary else if (available) RadiolaColors.text else RadiolaColors.secondaryText.copy(alpha = 0.5f), fontSize = 10.sp)
+        Text(if (!available) "WFM" else if (!enabled) stringResource(R.string.ui_forced) else if (locked) stringResource(R.string.ui_pilot_lock) else stringResource(R.string.ui_auto_short),
             modifier = Modifier.height(10.dp), style = ToolbarCaptionStyle,
             color = if (active && locked) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 8.sp)
     }

@@ -1,5 +1,8 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
+import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
@@ -62,10 +65,15 @@ internal fun BatteryClockIndicator(percent: Int, charging: Boolean) {
 
 @Composable
 internal fun BatteryIndicator(percent: Int, charging: Boolean, modifier: Modifier = Modifier) {
+    val description = when {
+        percent < 0 -> stringResource(R.string.ui_battery_unavailable)
+        charging -> stringResource(R.string.ui_battery_charging, percent)
+        else -> stringResource(R.string.ui_battery_percent, percent)
+    }
     val tint = if (percent in 0..20 && !charging) RadiolaColors.warning else RadiolaColors.secondaryText
     Row(
         modifier.semantics {
-            contentDescription = if (percent < 0) "Battery level unavailable" else "Battery $percent percent${if (charging) ", charging" else ""}"
+            contentDescription = description
         },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -99,12 +107,13 @@ internal fun ServerViewToggle(page: String, active: Boolean, onSelect: (String) 
     Row(Modifier.height(28.dp).toolbarButtonSurface(outlined = false).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         listOf("RADIO" to "Radio", "MAP" to "MAP").forEach { (label, targetPage) ->
+            val description = stringResource(if (targetPage == "Radio") R.string.ui_show_radio else R.string.ui_show_map)
             val chosen = active && page == targetPage
             Box(Modifier.width(40.dp).fillMaxHeight()
                 .background(if (chosen) RadiolaColors.primary else Color.Transparent, RoundedCornerShape(3.dp))
-                .semantics { contentDescription = if (targetPage == "Radio") "Show radio" else "Show server map" }
+                .semantics { contentDescription = description }
                 .clickable { onSelect(targetPage) }, contentAlignment = Alignment.Center) {
-                Text(label, color = if (chosen) RadiolaColors.onPrimary else RadiolaColors.secondaryText, fontSize = 11.sp,
+                Text(optionLabel(label), color = if (chosen) RadiolaColors.onPrimary else RadiolaColors.secondaryText, fontSize = 11.sp,
                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
             }
         }
@@ -113,8 +122,9 @@ internal fun ServerViewToggle(page: String, active: Boolean, onSelect: (String) 
 
 @Composable
 internal fun BacklightControl(alwaysOn: Boolean, onChange: (Boolean) -> Unit) {
+    val description = stringResource(if (alwaysOn) R.string.ui_screen_on else R.string.ui_screen_auto)
     Box(Modifier.width(28.dp).height(28.dp)
-        .semantics { contentDescription = if (alwaysOn) "Screen: keep on" else "Screen: auto" }
+        .semantics { contentDescription = description }
         .toggleable(value = alwaysOn, role = Role.Switch, onValueChange = onChange),
         contentAlignment = Alignment.Center) {
         SidebarIcon(if (alwaysOn) "ScreenLocked" else "ScreenAuto",

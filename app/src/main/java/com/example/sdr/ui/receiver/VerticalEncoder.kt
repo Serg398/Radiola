@@ -1,5 +1,8 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
+import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -239,7 +242,7 @@ internal fun VerticalEncoder(
     ) {
         Box {
             Text(
-                if (tuningStep == TuningStep.AUTO) "AUTO\n${tuningStep.shortLabel(activeStepHz)}" else "STEP\n${tuningStep.shortLabel(tuningStep.fixedHz!!)}",
+                if (tuningStep == TuningStep.AUTO) "${stringResource(R.string.ui_auto_short)}\n${tuningStep.shortLabel(activeStepHz)}" else "${stringResource(R.string.ui_step_short)}\n${tuningStep.shortLabel(tuningStep.fixedHz!!)}",
                 modifier = Modifier.clickable { menuExpanded = true }.padding(horizontal = 3.dp, vertical = 2.dp),
                 color = RadiolaColors.primary, fontSize = 10.sp, lineHeight = 11.sp
             )
@@ -264,7 +267,7 @@ internal fun VerticalEncoder(
                         }.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(option.label, color = if (option == tuningStep) RadiolaColors.primary else RadiolaColors.text, fontSize = 13.sp)
+                        Text(optionLabel(option.label), color = if (option == tuningStep) RadiolaColors.primary else RadiolaColors.text, fontSize = 13.sp)
                     }
                 }
             }

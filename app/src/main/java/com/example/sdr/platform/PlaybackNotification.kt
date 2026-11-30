@@ -10,7 +10,7 @@ import android.media.session.PlaybackState
 import com.example.sdr.R
 
 /** A live receiver has no seek position; pausing stops reception. */
-internal class PlaybackNotification(context: Context, tag: String, onStop: () -> Unit) {
+internal class PlaybackNotification(private val context: Context, tag: String, onStop: () -> Unit) {
     private val artwork = BitmapFactory.decodeResource(context.resources, R.drawable.radiola_icon_art,
         BitmapFactory.Options().apply { inSampleSize = 4 })
     private val session = MediaSession(context, tag).apply {
@@ -40,7 +40,8 @@ internal class PlaybackNotification(context: Context, tag: String, onStop: () ->
         return builder.setCategory(Notification.CATEGORY_TRANSPORT)
             .setLargeIcon(artwork)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "STOP", stop).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause,
+                AppLanguages.wrap(context).getString(R.string.ui_stop), stop).build())
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0))
             .build()
     }

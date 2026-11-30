@@ -1,5 +1,7 @@
 package com.example.sdr.ui.decoders
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -20,6 +22,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
+import com.example.sdr.ui.localization.optionLabel
+import com.example.sdr.ui.localization.receiverMessage
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -107,10 +111,10 @@ private fun FtxInformationPanel(mode: FtxMode, info: FtxInformation, rows: List<
     val scrollbarColor = RadiolaColors.secondaryText.copy(alpha = .45f)
     DecoderCardFrame(modifier = Modifier.fillMaxSize(), sidebar = {
         DecoderSidebar(mode.name) {
-            Text("USB / 3 kHz", color = RadiolaColors.secondaryText)
-            Text("${rows.size} messages", color = RadiolaColors.secondaryText)
+            Text(stringResource(R.string.ui_usb_3khz), color = RadiolaColors.secondaryText)
+            Text(stringResource(R.string.ui_message_count, rows.size), color = RadiolaColors.secondaryText)
             Spacer(Modifier.height(2.dp))
-            Text(if (remote) "SERVER" else "PHONE", color = RadiolaColors.secondaryText,
+            Text(if (remote) stringResource(R.string.ui_server) else stringResource(R.string.ui_phone), color = RadiolaColors.secondaryText,
                 fontSize = 11.sp, letterSpacing = .5.sp)
             if (origin != null) {
                 Text(coordinateLabel(origin.lat, latitude = true), color = RadiolaColors.text,
@@ -118,20 +122,20 @@ private fun FtxInformationPanel(mode: FtxMode, info: FtxInformation, rows: List<
                 Text(coordinateLabel(origin.lon, latitude = false), color = RadiolaColors.text,
                     lineHeight = 16.sp, maxLines = 1, fontFamily = FontFamily.Monospace)
             } else {
-                Text(if (remote) "Unavailable" else locationStatus,
+                Text(if (remote) stringResource(R.string.ui_unavailable) else optionLabel(locationStatus),
                     color = RadiolaColors.secondaryText, maxLines = 2,
                     modifier = Modifier.clickable(enabled = !remote) { requestLocation() })
             }
         }
     }) {
             DecoderToolbar {
-                Text((info.error ?: if (info.decoding) "DECODING" else "LISTENING").uppercase(java.util.Locale.ROOT),
+                Text((info.error?.let { receiverMessage(it) } ?: if (info.decoding) stringResource(R.string.ui_decoding) else stringResource(R.string.ui_listening)).uppercase(java.util.Locale.ROOT),
                     color = RadiolaColors.secondaryText, style = DecoderToolbarText,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
                 DecoderAction("CLEAR", onClick = clear)
             }
             DecoderDivider()
-            if (info.lines.isEmpty()) Text("Waiting for a complete transmission...", color = RadiolaColors.secondaryText,
+            if (info.lines.isEmpty()) Text(stringResource(R.string.ui_waiting_transmission), color = RadiolaColors.secondaryText,
                 fontSize = 11.sp)
             else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val viewportHeight = maxHeight
@@ -189,7 +193,7 @@ private fun FtxTableRow(row: FtxContact) {
                 textAlign = if (right) TextAlign.End else TextAlign.Start, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Cell(row.utc, Modifier.width(46.dp), mono = true)
-        Cell("${row.audioHz} Hz", Modifier.width(46.dp), right = true)
+        Cell("${row.audioHz} ${stringResource(R.string.ui_hz)}", Modifier.width(46.dp), right = true)
         Cell(row.call ?: "\u2014", Modifier.width(74.dp), accent = true, mono = true)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -200,7 +204,7 @@ private fun FtxTableRow(row: FtxContact) {
         Cell(row.grid ?: "\u2014", Modifier.width(40.dp), mono = true)
         Text(row.message, modifier = Modifier.weight(1.45f), color = RadiolaColors.text,
             fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Cell(row.distanceKm?.let { "\u2248${it.roundToInt()} km" } ?: "\u2014",
+        Cell(row.distanceKm?.let { stringResource(R.string.ui_distance_km, it.roundToInt()) } ?: "\u2014",
             Modifier.width(62.dp), accent = true, right = true)
     }
 }

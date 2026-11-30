@@ -1,5 +1,8 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.ui.localization.receiverMessage
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -82,6 +85,7 @@ internal fun FrequencyControl(
         val unitsWidth = with(LocalDensity.current) { 34.dp.toPx() }
         val roundingHz = tuningStep.fixedHz ?: 1_000L
         val snapLabel = "\u2248${tuningStep.shortLabel(roundingHz)}"
+        val roundDescription = stringResource(R.string.ui_round_frequency, tuningStep.shortLabel(roundingHz))
         val snapLabelWidth = textMeasurer.measure(snapLabel, TextStyle(fontSize = 15.sp), softWrap = false).size.width
         val snapWidth = if (editingFrequency) 0.dp else maxOf(44.dp, with(LocalDensity.current) { snapLabelWidth.toDp() } + 4.dp)
         val gaps = if (editingFrequency) 6.dp else 12.dp
@@ -103,7 +107,7 @@ internal fun FrequencyControl(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         cursorBrush = SolidColor(RadiolaColors.primary)
                     )
-                    inputError?.let { Text(it, color = RadiolaColors.warning, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1) }
+                    inputError?.let { Text(receiverMessage(it), color = RadiolaColors.warning, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1) }
                 }
                 Text("✓", Modifier.clickable { if (applyInput()) onEditingChange(false) }, color = RadiolaColors.primary, fontSize = 36.sp)
             } else {
@@ -153,7 +157,7 @@ internal fun FrequencyControl(
             }
             Column(Modifier.width(34.dp).alignBy(LastBaseline), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!editingFrequency) FavoriteStar(favorite, favoriteEnabled, tunedHz, onFavorite, onRemoveFavorite)
-                Text("MHz", color = RadiolaColors.secondaryText, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_mhz), color = RadiolaColors.secondaryText, fontSize = 12.sp, maxLines = 1, softWrap = false)
             }
             if (!editingFrequency) {
                 val snapDeltaHz = ((tunedHz + roundingHz / 2) / roundingHz) * roundingHz - tunedHz
@@ -161,7 +165,7 @@ internal fun FrequencyControl(
                 Text(
                     snapLabel,
                     Modifier.alignByBaseline().width(snapWidth)
-                        .semantics { contentDescription = "Round frequency to nearest ${tuningStep.shortLabel(roundingHz)}" }
+                        .semantics { contentDescription = roundDescription }
                         .clickable(enabled = canSnap) {
                             step(snapDeltaHz)
                         }
@@ -183,14 +187,16 @@ private fun FavoriteStar(favorite: Boolean, enabled: Boolean, frequencyHz: Long,
     val click by rememberUpdatedState(onClick)
     val remove by rememberUpdatedState(onRemove)
     val haptic = LocalHapticFeedback.current
+    val actionDescription = stringResource(if (favorite) R.string.ui_edit_favorite_access else R.string.ui_add_favorite)
+    val deleteDescription = stringResource(R.string.ui_delete_favorite_access)
     var pressed by remember { mutableStateOf(false) }
     val tint = if (favorite || pressed) RadiolaColors.primary else RadiolaColors.secondaryText
     Box(Modifier.width(34.dp).height(27.dp)
         .semantics {
             role = Role.Button
-            contentDescription = if (favorite) "Edit favorite; hold 1 second to delete" else "Add favorite"
+            contentDescription = actionDescription
             if (enabled) onClick { click(); true }
-            if (enabled && favorite) onLongClick("Delete favorite") { remove(); true }
+            if (enabled && favorite) onLongClick(deleteDescription) { remove(); true }
         }
         .pointerInput(favorite, enabled, frequencyHz) {
             if (!enabled) return@pointerInput

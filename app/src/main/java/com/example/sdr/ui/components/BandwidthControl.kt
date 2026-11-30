@@ -1,5 +1,8 @@
 package com.example.sdr.ui.components
 
+import com.example.sdr.ui.localization.optionLabel
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,6 +32,7 @@ import com.example.sdr.DemodulationMode
 import com.example.sdr.receiver.BandwidthOptions
 import com.example.sdr.receiver.bandwidthLabel
 import com.example.sdr.ui.theme.RadiolaColors
+import java.util.Locale
 
 @Composable
 fun BandwidthControl(mode: DemodulationMode, hz: Int, isDefault: Boolean, onChange: (Int?) -> Unit,
@@ -46,13 +50,13 @@ fun BandwidthControl(mode: DemodulationMode, hz: Int, isDefault: Boolean, onChan
         Column(Modifier.width(68.dp).height(28.dp)
             .toolbarButtonSurface(menuOpen = expanded).clickable(enabled = enabled) { expanded = true },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("BW", Modifier.height(10.dp), color = muted, fontSize = 8.sp, style = ToolbarCaptionStyle)
+            Text(stringResource(R.string.ui_bw).uppercase(Locale.ROOT), Modifier.height(10.dp), color = muted, fontSize = 8.sp, style = ToolbarCaptionStyle)
             ToolbarValue(bandwidthLabel(hz))
         }
         DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
             modifier = Modifier.heightIn(max = menuAnchor.maxHeight), containerColor = surface) {
             Column(Modifier.width(164.dp)) {
-                CompactMenuEntry("Default / ${bandwidthLabel(options.defaultHz)}", isDefault) {
+                CompactMenuEntry(stringResource(R.string.ui_default_bandwidth, optionLabel(bandwidthLabel(options.defaultHz))), isDefault) {
                     expanded = false; onChange(null)
                 }
                 options.presets.forEach { value ->
@@ -60,7 +64,7 @@ fun BandwidthControl(mode: DemodulationMode, hz: Int, isDefault: Boolean, onChan
                         expanded = false; onChange(value)
                     }
                 }
-                CompactMenuEntry("Custom...") {
+                CompactMenuEntry(stringResource(R.string.ui_custom)) {
                     val text = (hz / 1000.0).toString()
                     input = TextFieldValue(text, selection = TextRange(0, text.length))
                     expanded = false; custom = true
@@ -74,10 +78,10 @@ fun BandwidthControl(mode: DemodulationMode, hz: Int, isDefault: Boolean, onChan
         val value = input.text.replace(',', '.').toDoubleOrNull()?.times(1000)
             ?.takeIf { it.isFinite() && it >= options.minimumHz && it <= options.maximumHz }?.toInt()
         AlertDialog(onDismissRequest = { custom = false }, containerColor = surface,
-            title = { Text("${mode.label} bandwidth", color = warm) },
+            title = { Text(stringResource(R.string.ui_mode_bandwidth, mode.label), color = warm) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${bandwidthLabel(options.minimumHz)} — ${bandwidthLabel(options.maximumHz)}", color = muted)
+                    Text("${optionLabel(bandwidthLabel(options.minimumHz))} — ${optionLabel(bandwidthLabel(options.maximumHz))}", color = muted)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicTextField(input, { next ->
                             if (next.text.all { it.isDigit() || it == '.' || it == ',' } &&
@@ -90,11 +94,11 @@ fun BandwidthControl(mode: DemodulationMode, hz: Int, isDefault: Boolean, onChan
                             }),
                             textStyle = TextStyle(color = warm, fontSize = 22.sp),
                             modifier = Modifier.weight(1f).focusRequester(focus).border(1.dp, muted, RoundedCornerShape(4.dp)).padding(10.dp))
-                        Text("kHz", Modifier.padding(start = 10.dp), color = muted)
+                        Text(stringResource(R.string.ui_khz), Modifier.padding(start = 10.dp), color = muted)
                     }
                 }
             },
-            confirmButton = { TextButton(enabled = value != null, onClick = { value?.let(onChange); custom = false }) { Text("Apply", color = if (value != null) warm else muted) } },
-            dismissButton = { TextButton(onClick = { custom = false }) { Text("Cancel", color = muted) } })
+            confirmButton = { TextButton(enabled = value != null, onClick = { value?.let(onChange); custom = false }) { Text(stringResource(R.string.ui_apply), color = if (value != null) warm else muted) } },
+            dismissButton = { TextButton(onClick = { custom = false }) { Text(stringResource(R.string.ui_cancel), color = muted) } })
     }
 }

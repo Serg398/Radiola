@@ -1,5 +1,8 @@
 package com.example.sdr.ui.components
 
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
+import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +31,9 @@ internal fun SourcePlaybackControl(
     enabled: Boolean,
     onAction: () -> Unit,
 ) {
+    val sourceDescription = stringResource(R.string.ui_choose_source, source.storedValue)
+    val actionLabel = optionLabel(action).uppercase(java.util.Locale.ROOT)
+    val accessDescription = stringResource(R.string.ui_usb_access)
     val shape = RoundedCornerShape(4.dp)
     val warm = RadiolaColors.primary
     val muted = RadiolaColors.secondaryText
@@ -41,7 +47,7 @@ internal fun SourcePlaybackControl(
         Row(
             Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape)
                 .clip(shape).background(RadiolaColors.surface)
-                .semantics { contentDescription = "Choose receiver source, $source selected" }
+                .semantics { contentDescription = sourceDescription }
                 .clickable { expanded = !expanded }.padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
@@ -74,11 +80,11 @@ internal fun SourcePlaybackControl(
         Box(
             Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape)
                 .background(if (enabled) warm else RadiolaColors.surface)
-                .semantics { contentDescription = if (action == "ACCESS") "Grant USB access" else action }
+                .semantics { contentDescription = if (action == "ACCESS") accessDescription else actionLabel }
                 .clickable(enabled = enabled, onClick = onAction),
             contentAlignment = Alignment.Center,
         ) {
-            Text(action, color = if (enabled) RadiolaColors.onPrimary else muted, fontSize = 10.sp,
+            Text(actionLabel, color = if (enabled) RadiolaColors.onPrimary else muted, fontSize = 10.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }

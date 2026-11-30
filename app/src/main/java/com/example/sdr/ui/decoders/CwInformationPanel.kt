@@ -1,5 +1,8 @@
 package com.example.sdr.ui.decoders
 
+import com.example.sdr.ui.localization.receiverMessage
+import com.example.sdr.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,22 +32,22 @@ internal fun CwInformationPanel(info: CwInformation, clear: () -> Unit,
     DecoderCardFrame(modifier = Modifier.fillMaxSize(), sidebar = {
         DecoderSidebar("CW") {
             Box {
-                Text(backend.label + " \u25be", color = RadiolaColors.text,
+                Text((if (backend == CwBackend.CLASSIC) stringResource(R.string.ui_classic_decoder) else backend.label) + " \u25be", color = RadiolaColors.text,
                     fontSize = 13.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     modifier = Modifier.clickable { menu = true })
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     CwBackend.entries.forEach { value ->
-                        DropdownMenuItem(text = { Text(value.label) }, onClick = { menu = false; onBackendChange(value) })
+                        DropdownMenuItem(text = { Text(if (value == CwBackend.CLASSIC) stringResource(R.string.ui_classic_decoder) else value.label) }, onClick = { menu = false; onBackendChange(value) })
                     }
                 }
             }
-            if (backend == CwBackend.CLASSIC) Text(if (info.wpm > 0) "${info.wpm} WPM" else "AUTO WPM", color = muted)
-            if (backend == CwBackend.CLASSIC) Text(if (info.toneHz > 0) "${info.toneHz} Hz" else "AUTO TONE",
+            if (backend == CwBackend.CLASSIC) Text(if (info.wpm > 0) "${info.wpm} WPM" else stringResource(R.string.ui_auto_wpm), color = muted)
+            if (backend == CwBackend.CLASSIC) Text(if (info.toneHz > 0) "${info.toneHz} Hz" else stringResource(R.string.ui_auto_tone),
                 color = if (info.tonePresent) warm else muted)
         }
     }) {
             DecoderToolbar {
-                Text("MORSE", modifier = Modifier.alignByBaseline(), color = muted, style = DecoderToolbarText, letterSpacing = .5.sp)
+                Text(stringResource(R.string.ui_morse), modifier = Modifier.alignByBaseline(), color = muted, style = DecoderToolbarText, letterSpacing = .5.sp)
                 Text(info.pending.uppercase(java.util.Locale.ROOT), modifier = Modifier.weight(1f).alignByBaseline(), color = warm,
                     letterSpacing = 1.sp,
                     style = DecoderToolbarText, fontFamily = FontFamily.Monospace,
@@ -53,7 +56,7 @@ internal fun CwInformationPanel(info: CwInformation, clear: () -> Unit,
                 DecoderAction("CLEAR", onClick = clear)
             }
             DecoderDivider()
-            CwTranscriptView(if (info.status.isNotBlank()) info.status else info.text,
+            CwTranscriptView(if (info.status.isNotBlank()) receiverMessage(info.status) else info.text,
                 Modifier.weight(1f).fillMaxWidth())
 
             }

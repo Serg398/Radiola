@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,10 +78,11 @@ internal fun Sidebar(selected: String, onSelect: (String) -> Unit) {
         listOfNotNull("Receiver", "Favorites",
             "Plugins".takeIf { com.example.sdr.BuildConfig.PLUGINS_ENABLED }, "Settings").forEach { name ->
             val active = selected == name
+            val displayName = optionLabel(name)
             Box(
                 Modifier.fillMaxWidth().height(36.dp)
                     .background(if (active) RadiolaColors.primary.copy(alpha = .16f) else Color.Transparent)
-                    .semantics { contentDescription = name }
+                    .semantics { contentDescription = displayName }
                     .clickable(role = Role.Tab) { onSelect(name) },
             ) {
                 if (active) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(22.dp)
@@ -88,7 +90,7 @@ internal fun Sidebar(selected: String, onSelect: (String) -> Unit) {
                 Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(116.dp).fillMaxHeight().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     SidebarIcon(name, if (active) RadiolaColors.primary else RadiolaColors.secondaryText)
-                    Text(name, Modifier.padding(start = 8.dp).alpha(labelAlpha), color = if (active) RadiolaColors.primary else RadiolaColors.text,
+                    Text(displayName, Modifier.padding(start = 8.dp).alpha(labelAlpha), color = if (active) RadiolaColors.primary else RadiolaColors.text,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         fontSize = 12.sp, maxLines = 1)
                 }
