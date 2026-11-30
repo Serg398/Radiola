@@ -387,8 +387,13 @@ internal fun ReceiverScreen(
                         source = source,
                         modifier = Modifier.fillMaxSize(),
                         selectedReceiverUrl = webSdrReceiverUrl,
-                        onReceiverSelected = {
+                        connecting = online.pending || webSession.state == ReceiverConnectionState.Connecting,
+                        connected = webSession.state == ReceiverConnectionState.Connected,
+                        onConnect = {
                             online.select(it)
+                            onPlaybackStart()
+                            onStopStream()
+                            online.connect()
                         },
                     )
                     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -53,15 +54,18 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+private val MapInfoCardWidth = 210.dp
+
 /** Offline map rendered by the app from public-domain Natural Earth geometry. */
 @Composable
 internal fun WebSdrMap(
     modifier: Modifier = Modifier,
     selectedReceiverUrl: String? = null,
     source: ReceiverSource = ReceiverSource.WEB_SDR,
-    onReceiverSelected: (WebSdrReceiver) -> Unit = {},
+    onConnect: (WebSdrReceiver) -> Unit = {},
+    connecting: Boolean = false,
+    connected: Boolean = false,
 ) {
-    val currentSelectionCallback by rememberUpdatedState(onReceiverSelected)
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     var listMode by rememberSaveable { mutableStateOf(false) }
@@ -170,7 +174,6 @@ internal fun WebSdrMap(
                     val receiver = mapReceivers.minByOrNull { (point(it) - tap).getDistance() }
                         ?.takeIf { (point(it) - tap).getDistance() < 28.dp.toPx() }
                     selectedUrl = receiver?.url
-                    receiver?.let { currentSelectionCallback(it) }
                 },
             ) }) {
             val unit = min(size.width / 360f, size.height / 180f) * zoom
@@ -249,26 +252,69 @@ internal fun WebSdrMap(
             }
         }
         if (listMode) WebSdrServerList(mapReceivers, selectedUrl,
-            onSelect = { selectedUrl = it.url; currentSelectionCallback(it) },
+            onSelect = { selectedUrl = it.url },
             modifier = Modifier.fillMaxSize().padding(top = 100.dp, start = 12.dp, end = 12.dp, bottom = 12.dp))
         TextButton(onClick = { listMode = !listMode },
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 56.dp)) {
             Text(if (listMode) "MAP" else "LIST", color = warm, fontSize = 10.sp)
         }
-        Column(Modifier.align(Alignment.TopStart).padding(12.dp)
-            .background(RadiolaColors.adaptive(Color(0xF2FCFDFF), Color(0xE60C1013)), RoundedCornerShape(4.dp)).padding(8.dp)) {
-            Text(if (openWebRx) "OPENWEBRX" else "WEBSDR", color = warm, fontSize = 12.sp, letterSpacing = 2.sp)
-            val time = if (updatedAt > 0) SimpleDateFormat("dd MMM HH:mm", locale).format(Date(updatedAt)) else ""
-            Text(when {
-                loadFailed -> "Map unavailable"
-                loading -> "Loading receivers…"
-                directoryFailed && mapReceivers.isEmpty() -> "Unable to load receivers"
-                else -> "${mapReceivers.size} receivers · ${if (cached) "cached" else "updated"} $time"
-            }, color = muted, fontSize = 10.sp)
-            if (directoryFailed && mapReceivers.isNotEmpty()) Text("Update failed · showing saved list", color = muted, fontSize = 10.sp)
-            TextButton(onClick = { refresh++ }, enabled = !loading, contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.height(30.dp)) {
-                Text("Refresh", color = if (loading) muted else warm, fontSize = 11.sp)
+        Column(Modifier.align(Alignment.TopStart).padding(12.dp).width(MapInfoCardWidth),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth()
+                .background(RadiolaColors.adaptive(Color(0xF2FCFDFF), Color(0xE60C1013)), RoundedCornerShape(4.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (openWebRx) "OPENWEBRX" else "WEBSDR", color = warm, fontSize = 12.sp,
+                        lineHeight = 14.sp, letterSpacing = 2.sp, maxLines = 1)
+                    val time = if (updatedAt > 0) SimpleDateFormat("dd MMM HH:mm", locale).format(Date(updatedAt)) else ""
+                    Text(when {
+                        loadFailed -> "Map unavailable"
+                        loading -> "Loading receivers…"
+                        directoryFailed && mapReceivers.isEmpty() -> "Unable to load receivers"
+                        directoryFailed -> "Update failed · ${mapReceivers.size} saved"
+                        else -> listOfNotNull("${mapReceivers.size} receivers", "saved".takeIf { cached }, time.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    }, color = if (directoryFailed || loadFailed) RadiolaColors.warning else muted,
+                        fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = { refresh++ }, enabled = !loading, contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.width(48.dp).height(32.dp)) {
+                    Text("Refresh", color = if (loading) muted else warm, fontSize = 11.sp)
+                }
+            }
+            if (!listMode) selectedReceiver?.let { receiver ->
+                val receiverConnecting = receiver.url == selectedReceiverUrl && connecting
+                val receiverConnected = receiver.url == selectedReceiverUrl && connected
+                val receiverName = Html.fromHtml(receiver.name, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                val location = Html.fromHtml(receiver.location, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                Column(Modifier.fillMaxWidth()
+                    .background(RadiolaColors.adaptive(Color(0xF5FCFDFF), Color(0xF5151719)), RoundedCornerShape(6.dp))
+                    .border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))) {
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                        TextButton(onClick = { onConnect(receiver) }, enabled = !receiverConnecting && !receiverConnected,
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.fillMaxWidth().height(30.dp)
+                                .background(RadiolaColors.primaryTint, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))) {
+                            Text(when { receiverConnecting -> "CONNECTING…"; receiverConnected -> "CONNECTED"; else -> "CONNECT" },
+                                color = if (receiverConnecting || receiverConnected) muted else warm, fontSize = 11.sp,
+                                maxLines = 1)
+                        }
+                    }
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(receiverName, color = warm, fontSize = 12.sp, lineHeight = 15.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val details = listOfNotNull(location.takeIf { it.isNotBlank() && !it.equals(receiverName, ignoreCase = true) },
+                            receiver.users?.let { "$it listeners" }).joinToString(" · ")
+                        if (details.isNotBlank()) Text(details, color = RadiolaColors.text, fontSize = 11.sp, lineHeight = 14.sp)
+                        Text(receiver.url, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        receiver.bands.forEach { band ->
+                            Text(String.format(Locale.US, "%.3f–%.3f MHz", band.lowMHz, band.highMHz), color = RadiolaColors.text, fontSize = 11.sp)
+                            if (band.antenna.isNotBlank()) Text(Html.fromHtml(band.antenna, Html.FROM_HTML_MODE_LEGACY)
+                                .toString().trim(), color = muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             }
         }
         if (!listMode) Column(Modifier.align(Alignment.TopEnd).padding(12.dp)
@@ -293,27 +339,6 @@ internal fun WebSdrMap(
                 kotlin.math.abs(panX / unit), if (panX <= 0f) "E" else "W"),
                 color = muted, fontSize = 10.sp)
             Text(String.format(Locale.US, "%.1f×", zoom), color = warm, fontSize = 11.sp)
-        }
-        if (!listMode) selectedReceiver?.let { receiver ->
-            Column(Modifier.align(Alignment.BottomStart).padding(12.dp)
-                .widthIn(max = 440.dp).heightIn(max = 180.dp)
-                .background(RadiolaColors.adaptive(Color(0xF5FCFDFF), Color(0xF5151719)), RoundedCornerShape(6.dp))
-                .border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp)).padding(12.dp)
-                .verticalScroll(rememberScrollState())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Html.fromHtml(receiver.name, Html.FROM_HTML_MODE_LEGACY).toString().trim(),
-                        modifier = Modifier.weight(1f), color = warm, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-
-                }
-                Text(listOfNotNull(receiver.location.takeIf { it.isNotBlank() }, receiver.users?.let { "$it listeners" })
-                    .joinToString(" · "), color = RadiolaColors.text, fontSize = 12.sp)
-                Text(receiver.url, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                receiver.bands.forEach { band ->
-                    Text(String.format(Locale.US, "%.3f–%.3f MHz", band.lowMHz, band.highMHz), color = RadiolaColors.text, fontSize = 11.sp)
-                    if (band.antenna.isNotBlank()) Text(Html.fromHtml(band.antenna, Html.FROM_HTML_MODE_LEGACY)
-                        .toString().trim(), color = muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
         }
         Text("Natural Earth", color = muted, fontSize = 9.sp,
             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp))
