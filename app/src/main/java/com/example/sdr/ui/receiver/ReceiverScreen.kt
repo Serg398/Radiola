@@ -128,7 +128,7 @@ internal fun ReceiverScreen(
     favoriteEditor?.let { value ->
         FavoriteEditor(value, presentation.favorites.stations.any { it.id == value.id },
             onSave = presentation.favorites::save,
-            onDelete = { presentation.favorites.delete(value.id) }, onClose = { favoriteEditor = null })
+            onClose = { favoriteEditor = null })
     }
     val context = LocalContext.current
     val plugins = (context.applicationContext as RadiolaApplication).plugins

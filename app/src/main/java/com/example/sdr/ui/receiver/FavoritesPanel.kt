@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
@@ -38,7 +40,7 @@ import java.util.Locale
 
 @Composable
 internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (FavoriteStation) -> Unit,
-    onDelete: () -> Unit, onClose: () -> Unit) {
+    onClose: () -> Unit) {
     val defaultName = remember(value.frequencyHz) {
         val frequency = String.format(Locale.US, "%.6f", value.frequencyHz / 1e6)
         val whole = frequency.substringBefore('.')
@@ -46,7 +48,6 @@ internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (
         "$whole.$fraction MHz"
     }
     var name by remember(value.id) { mutableStateOf(if (existing && value.name != defaultName) value.name else "") }
-    var deleting by remember { mutableStateOf(false) }
     fun save() { onSave(value.copy(name = name.trim().ifBlank { defaultName })); onClose() }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.width(260.dp).background(C.surface, RoundedCornerShape(12.dp))
@@ -70,8 +71,6 @@ internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (
                 Box(Modifier.fillMaxWidth().height(.65.dp).background(C.border))
             }
             Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (existing) Text("Delete", color = C.secondaryText, fontSize = 12.sp,
-                    modifier = Modifier.clickable { deleting = true }.padding(vertical = 8.dp))
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onClose, modifier = Modifier.height(34.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
                     Text("Cancel", color = C.secondaryText, fontSize = 12.sp)
@@ -83,10 +82,6 @@ internal fun FavoriteEditor(value: FavoriteStation, existing: Boolean, onSave: (
         }
     }
 
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, containerColor = C.surface,
-        title = { Text("Delete favorite?", color = C.text) }, text = { Text(value.name, color = C.secondaryText) },
-        confirmButton = { TextButton(onClick = { onDelete(); onClose() }) { Text("Delete", color = C.warning) } },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
 }
 
 private enum class FavoriteSort { NAME, FREQUENCY, MODE }
@@ -165,15 +160,22 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
                                         .filter { it.isNotBlank() }.joinToString(" / ").ifEmpty { "\u2014" }
                                 }
                                 FavoriteCell(server, Modifier.weight(1.4f))
-                                Box(Modifier.width(36.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                Box(Modifier.width(36.dp).fillMaxHeight()
+                                    .background(if (menu) C.primaryTint else Color.Transparent, RoundedCornerShape(4.dp)),
+                                    contentAlignment = Alignment.Center) {
                                     if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = C.primary, strokeWidth = 1.5.dp)
                                     else {
-                                        Text("\u22ee", color = C.secondaryText, fontSize = 21.sp,
+                                        Text("\u22ee", color = if (menu) C.primary else C.secondaryText, fontSize = 21.sp,
                                             modifier = Modifier.fillMaxSize().semantics { contentDescription = "Actions for ${value.name}" }
                                                 .clickable(enabled = enabled) { menu = true }.wrapContentSize())
-                                        DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = C.surface) {
-                                            DropdownMenuItem(text = { Text("Rename", color = C.text) }, onClick = { menu = false; onEdit(value) })
-                                            DropdownMenuItem(text = { Text("Delete", color = C.warning) }, onClick = { menu = false; deleting = value })
+                                        DropdownMenu(menu, onDismissRequest = { menu = false },
+                                            modifier = Modifier.width(132.dp), containerColor = C.surface,
+                                            shape = RoundedCornerShape(8.dp), tonalElevation = 0.dp, shadowElevation = 4.dp,
+                                            border = BorderStroke(.5.dp, C.border.copy(alpha = .7f))) {
+                                            FavoriteMenuAction("Rename", C.text) { menu = false; onEdit(value) }
+                                            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+                                                .height(.5.dp).background(C.border.copy(alpha = .5f)))
+                                            FavoriteMenuAction("Delete", C.warning) { menu = false; deleting = value }
                                         }
                                     }
                                 }
@@ -186,10 +188,42 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
         }
     }
     deleting?.let { value ->
-        AlertDialog(onDismissRequest = { deleting = null }, containerColor = C.surface,
-            title = { Text("Delete favorite?", color = C.text) }, text = { Text(value.name, color = C.secondaryText) },
-            confirmButton = { TextButton(onClick = { presentation.favorites.delete(value.id); deleting = null }) { Text("Delete", color = C.warning) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel", color = C.secondaryText) } })
+        FavoriteDeleteConfirmation(value.name, onDismiss = { deleting = null },
+            onDelete = { presentation.favorites.delete(value.id); deleting = null })
+    }
+}
+
+@Composable
+private fun FavoriteDeleteConfirmation(name: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.width(240.dp).background(C.surface, RoundedCornerShape(10.dp))
+            .border(.5.dp, C.border.copy(alpha = .7f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Delete favorite?", color = C.text, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+            Text(name, color = C.secondaryText, fontSize = 12.sp, lineHeight = 16.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().height(.5.dp).background(C.border.copy(alpha = .5f)))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.height(30.dp).clickable(role = Role.Button, onClick = onDismiss)
+                    .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text("Cancel", color = C.secondaryText, fontSize = 12.sp)
+                }
+                Box(Modifier.height(30.dp).background(C.warning.copy(alpha = .1f), RoundedCornerShape(4.dp))
+                    .clickable(role = Role.Button, onClick = onDelete).padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text("Delete", color = C.warning, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteMenuAction(label: String, color: Color, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(32.dp).clickable(role = Role.Button, onClick = onClick)
+        .padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+        Text(label, color = color, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
     }
 }
 
