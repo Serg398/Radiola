@@ -1,4 +1,4 @@
-﻿package com.example.sdr.ui.receiver
+package com.example.sdr.ui.receiver
 
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
@@ -107,7 +107,7 @@ internal fun FavoriteFrequencyGuides(
     spanHz: Int,
     modifier: Modifier = Modifier,
 ) {
-    val guide = RadiolaColors.adaptive(Color(0xFF167A78), Color(0xFF70C7C2), Color(0xFF397F77))
+    val guide = RadiolaColors.adaptive(Color(0xFF167A78), Color(0xFF70C7C2))
     val frequencies = remember(stations) { stations.map { it.frequencyHz }.distinct() }
     Canvas(modifier) {
         if (spanHz <= 0) return@Canvas

@@ -34,9 +34,11 @@ class WaterfallDisplayLevelsTest {
             assertFalse(live.contentEquals(stopped))
             assertTrue(stopped.all { it == android.graphics.Color.rgb(1, 10, 54) })
             repeat(3) { history.clear(); assertArrayEquals(stopped, pixels()) }
-            view.setWarmPalette(true)
+            view.setPalette(com.example.sdr.platform.WaterfallTheme.AMBER)
             assertTrue(pixels().all { it == android.graphics.Color.rgb(17, 20, 22) })
-            view.setWarmPalette(false)
+            view.setPalette(com.example.sdr.platform.WaterfallTheme.MONOCHROME)
+            assertTrue(pixels().all { it == android.graphics.Color.BLACK })
+            view.setPalette(com.example.sdr.platform.WaterfallTheme.CLASSIC)
             assertArrayEquals(stopped, pixels())
             history.append(SpectrumFrame(FloatArray(16) { -25f }, 1_000_000, 1,
                 sessionId = 1, spanHz = 100_000))

@@ -47,7 +47,7 @@ internal fun OnlineServerInformation(sourceName: String, name: String, session: 
         else -> "OFFLINE"
     }
     val color = when {
-        failed -> RadiolaColors.adaptive(Color(0xFFC63737), Color(0xFFEF6666), Color(0xFFB83B32))
+        failed -> RadiolaColors.adaptive(Color(0xFFC63737), Color(0xFFEF6666))
         reconnecting -> RadiolaColors.warning
         session.state == ReceiverConnectionState.Connected -> RadiolaColors.primary
         else -> RadiolaColors.secondaryText

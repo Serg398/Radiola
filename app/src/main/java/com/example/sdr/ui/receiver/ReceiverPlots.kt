@@ -53,7 +53,7 @@ internal data class ReceiverPlotState(
     val channelOffsetHz: Long, val passbandOffsetHz: Long,
     val remote: Boolean, val automatic: Boolean, val levels: DisplayLevels?,
     val showSpectrum: Boolean, val showWaterfall: Boolean, val fps: Int,
-    val warmWaterfall: Boolean = false,
+    val waterfallPalette: com.example.sdr.platform.WaterfallTheme = com.example.sdr.platform.WaterfallTheme.CLASSIC,
 )
 
 internal data class ReceiverPlotNavigation(
@@ -105,7 +105,7 @@ internal fun ReceiverPlots(
                     AndroidView(
                         factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024, separateSurface = true) },
                         update = { view ->
-                            view.setWarmPalette(state.warmWaterfall)
+                            view.setPalette(state.waterfallPalette)
                             view.setDisplayRange(if (state.automatic) state.levels?.waterfall else null)
                             view.setTuning(state.centerHz.toLong(), state.spanHz)
                             view.refresh()

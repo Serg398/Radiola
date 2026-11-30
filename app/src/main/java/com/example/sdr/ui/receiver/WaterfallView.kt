@@ -110,9 +110,14 @@ class WaterfallView(
                 (Color.blue(low) + (Color.blue(high) - Color.blue(low)) * fraction).toInt())
         }
     }
+    private val monochromePalette = IntArray(256) { index -> Color.rgb(index, index, index) }
     private var palette = coolPalette
-    internal fun setWarmPalette(enabled: Boolean) {
-        val colors = if (enabled) warmPalette else coolPalette
+    internal fun setPalette(theme: com.example.sdr.platform.WaterfallTheme) {
+        val colors = when (theme) {
+            com.example.sdr.platform.WaterfallTheme.MONOCHROME -> monochromePalette
+            com.example.sdr.platform.WaterfallTheme.AMBER -> warmPalette
+            else -> coolPalette
+        }
         if (palette === colors) return
         palette = colors
         bitmap.eraseColor(palette[0])

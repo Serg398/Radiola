@@ -415,7 +415,8 @@ internal fun ReceiverScreen(
                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
                     passbandOffsetHz, remote, automaticDisplay, automaticLevels, showSpectrum, showWaterfall,
                     if (!receiving) 0 else if (remote) webSession.visualFps else actualWaterfallFps,
-                    warmWaterfall = waterfallTheme.usesWarmPalette(RadiolaColors.dark)),
+                    waterfallPalette = waterfallTheme.resolved(RadiolaColors.dark,
+                        RadiolaColors.selected in setOf(RadiolaColors.Theme.MONOCHROME, RadiolaColors.Theme.OLED))),
                 spectrum = activeSpectrum, history = activeHistory, favorites = presentation.favorites.stations,
                 onAutomatic = { automaticDisplay = !automaticDisplay },
                 onFavorite = { station ->
