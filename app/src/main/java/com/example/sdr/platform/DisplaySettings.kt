@@ -49,7 +49,7 @@ class DisplaySettings(context: Context) {
 
     fun receiverSquelch() = ReceiverSquelch(
         preferences.getBoolean("squelch_enabled", false),
-        preferences.getFloat("squelch_threshold", -65f).coerceIn(-90f, -6f)
+        preferences.getFloat("squelch_threshold", -65f).coerceIn(ReceiverSquelch.MIN_THRESHOLD, ReceiverSquelch.MAX_THRESHOLD)
     )
 
     fun saveReceiverSquelch(value: ReceiverSquelch) {

@@ -3,6 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 
+// One atomic value keeps the enabled flag and signed threshold consistent.
+struct SquelchSetting {
+    static constexpr int encode(bool enabled, int threshold) { return (threshold + 90) * 2 + (enabled ? 1 : 0); }
+    static constexpr bool enabled(int value) { return (value & 1) != 0; }
+    static constexpr int threshold(int value) { return value / 2 - 90; }
+};
+
 // Owned by the IQ producer. Never stops the PCM stream or resets demodulators.
 class Squelch {
 public:

@@ -117,7 +117,7 @@ internal fun SignalMeter(
         val left = with(density) { 10.dp.toPx() }
         val right = maxOf(left + 1f, meterWidth - with(density) { 66.dp.toPx() })
         val db = (-90f + SIGNAL_METER_MAXIMUM * ((x - left) / (right - left)).coerceIn(0f, 1f))
-            .coerceIn(-90f, -6f).roundToInt().toFloat()
+            .coerceIn(ReceiverSquelch.MIN_THRESHOLD, ReceiverSquelch.MAX_THRESHOLD).roundToInt().toFloat()
         changeSquelch(currentSquelch.copy(thresholdDbfs = db))
     }
     // Relative display only: raw dBFS is not calibrated antenna power.
@@ -162,8 +162,10 @@ internal fun SignalMeter(
                 }
                 .semantics {
                     run {
-                    progressBarRangeInfo = ProgressBarRangeInfo(squelch.thresholdDbfs, -90f..-6f, 83)
-                    setProgress { changeSquelch(currentSquelch.copy(thresholdDbfs = it.coerceIn(-90f, -6f))); true }
+                    progressBarRangeInfo = ProgressBarRangeInfo(squelch.thresholdDbfs,
+                        ReceiverSquelch.MIN_THRESHOLD..ReceiverSquelch.MAX_THRESHOLD, 123)
+                    setProgress { changeSquelch(currentSquelch.copy(thresholdDbfs =
+                        it.coerceIn(ReceiverSquelch.MIN_THRESHOLD, ReceiverSquelch.MAX_THRESHOLD))); true }
                     }
                 }
                 .background(RadiolaColors.surface, RoundedCornerShape(5.dp))
@@ -228,9 +230,9 @@ internal fun SignalMeter(
             val sqlX = left + width * position(squelch.thresholdDbfs + 90f)
             val sqlColor = if (!squelch.enabled) RadiolaColors.secondaryText.copy(alpha = 0.6f) else if (open) RadiolaColors.primary else RadiolaColors.text
             val triangle = Path().apply {
-                moveTo(sqlX, size.height - 4.dp.toPx())
-                lineTo(sqlX - 2.5.dp.toPx(), size.height - .5.dp.toPx())
-                lineTo(sqlX + 2.5.dp.toPx(), size.height - .5.dp.toPx())
+                moveTo(sqlX, size.height - 7.5.dp.toPx())
+                lineTo(sqlX - 4.5.dp.toPx(), size.height - .5.dp.toPx())
+                lineTo(sqlX + 4.5.dp.toPx(), size.height - .5.dp.toPx())
                 close()
             }
             drawPath(triangle, sqlColor)
@@ -274,9 +276,10 @@ internal fun SignalMeter(
             drawRoundRect(RadiolaColors.border.copy(alpha = .9f), Offset(glassLeft, glassTop),
                 glassSize, glassCorner, style = Stroke(.75.dp.toPx()))
             } else {
-            val barTop = size.height - 11.dp.toPx()
             val barHeight = 5.dp.toPx()
-            val labelY = 13.dp.toPx()
+            val barTop = (size.height - barHeight) / 2f + 2.dp.toPx()
+            val labelY = barTop - 4.dp.toPx()
+            val markerBottom = barTop + barHeight + 8.dp.toPx()
             val ticks = listOf(0f to "0", 6f to "1", 18f to "3", 30f to "5", 42f to "7",
                 54f to "9", 64f to "+10", 84f to "+30", 104f to "+50", 124f to "+70")
             labelPaint.textAlign = android.graphics.Paint.Align.CENTER
@@ -306,11 +309,11 @@ internal fun SignalMeter(
             val sqlX = left + width * position(squelch.thresholdDbfs + 90f)
             val sqlColor = if (!squelch.enabled) RadiolaColors.secondaryText.copy(alpha = 0.6f) else if (open) RadiolaColors.primary else RadiolaColors.text
             run {
-            drawLine(sqlColor, Offset(sqlX, barTop - 3.dp.toPx()), Offset(sqlX, size.height), 1.5.dp.toPx())
+            drawLine(sqlColor, Offset(sqlX, barTop - 3.dp.toPx()), Offset(sqlX, markerBottom), 1.5.dp.toPx())
             val triangle = Path().apply {
                 moveTo(sqlX, barTop + barHeight + 1.dp.toPx())
-                lineTo(sqlX - 3.dp.toPx(), size.height)
-                lineTo(sqlX + 3.dp.toPx(), size.height)
+                lineTo(sqlX - 4.5.dp.toPx(), markerBottom)
+                lineTo(sqlX + 4.5.dp.toPx(), markerBottom)
                 close()
             }
             drawPath(triangle, sqlColor)

@@ -5,6 +5,13 @@
 #include <cstdlib>
 
 int main() {
+    for (int threshold = -90; threshold <= 34; ++threshold) {
+        for (bool enabled : {false, true}) {
+            const int setting = SquelchSetting::encode(enabled, threshold);
+            assert(SquelchSetting::enabled(setting) == enabled);
+            assert(SquelchSetting::threshold(setting) == threshold);
+        }
+    }
     Squelch gate;
     std::array<int16_t, 480> pcm;
     auto block = [&](bool enabled, float signal) {
@@ -36,5 +43,9 @@ int main() {
     pcm.fill(-12000);
     assert(gate.process(pcm.data(), pcm.size(), true, -65.f, -60.f));
     assert(pcm.back() == -12000);
-    std::puts("PASS: threshold, hysteresis, hang time, ramps, bypass and reset");
+    gate.reset();
+    assert(!gate.process(pcm.data(), pcm.size(), true, 34.f, 33.f));
+    assert(gate.process(pcm.data(), pcm.size(), true, 34.f, 34.f));
+    assert(gate.process(pcm.data(), pcm.size(), false, 34.f, -180.f));
+    std::puts("PASS: full-range settings, threshold, hysteresis, hang time, ramps, bypass and reset");
 }

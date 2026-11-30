@@ -65,7 +65,7 @@ struct StreamState {
     AudioAgc audio_agc;
     Squelch squelch;
     // One atomic snapshot keeps enabled and threshold coherent during dragging.
-    std::atomic<int> squelch_setting{65}; // Positive means disabled; negative is enabled threshold.
+    std::atomic<int> squelch_setting{SquelchSetting::encode(false, -65)};
     std::atomic<bool> squelch_open{true};
     std::atomic<float> channel_signal{-180.f}; // FFT worker writes; IQ producer reads.
 
@@ -178,7 +178,7 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.audio_agc.process(pcm.data(), audio_count, stream.audio_agc_enabled.load(std::memory_order_relaxed), 2);
     const int sql = stream.squelch_setting.load(std::memory_order_relaxed);
     stream.squelch_open.store(stream.squelch.process(pcm.data(), audio_count,
-        sql < 0, -static_cast<float>(std::abs(sql)), stream.channel_signal.load(std::memory_order_relaxed), 2), std::memory_order_relaxed);
+        SquelchSetting::enabled(sql), static_cast<float>(SquelchSetting::threshold(sql)), stream.channel_signal.load(std::memory_order_relaxed), 2), std::memory_order_relaxed);
     uint32_t head = stream.audio_head.load(std::memory_order_relaxed);
     const uint32_t tail = stream.audio_tail.load(std::memory_order_acquire);
     for (size_t sample = 0; sample < audio_count; ++sample) {
@@ -586,8 +586,8 @@ Java_com_example_sdr_NativeSdr_receiverRates(JNIEnv *env, jobject) {
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_sdr_NativeSdr_setSquelch(JNIEnv *, jobject, jboolean enabled, jfloat threshold) {
-    const int db = static_cast<int>(std::lround(std::clamp(threshold, -90.f, -6.f)));
-    stream.squelch_setting.store(enabled ? db : -db, std::memory_order_relaxed);
+    const int db = static_cast<int>(std::lround(std::clamp(threshold, -90.f, 34.f)));
+    stream.squelch_setting.store(SquelchSetting::encode(enabled, db), std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
