@@ -300,18 +300,34 @@ internal fun WebSdrMap(
                                 maxLines = 1)
                         }
                     }
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(12.dp),
+                    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(receiverName, color = warm, fontSize = 12.sp, lineHeight = 15.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val details = listOfNotNull(location.takeIf { it.isNotBlank() && !it.equals(receiverName, ignoreCase = true) },
                             receiver.users?.let { "$it listeners" }).joinToString(" · ")
-                        if (details.isNotBlank()) Text(details, color = RadiolaColors.text, fontSize = 11.sp, lineHeight = 14.sp)
+                        if (details.isNotBlank()) Text(details, color = RadiolaColors.text, fontSize = 11.sp,
+                            lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(receiver.url, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        receiver.bands.forEach { band ->
-                            Text(String.format(Locale.US, "%.3f–%.3f MHz", band.lowMHz, band.highMHz), color = RadiolaColors.text, fontSize = 11.sp)
-                            if (band.antenna.isNotBlank()) Text(Html.fromHtml(band.antenna, Html.FROM_HTML_MODE_LEGACY)
-                                .toString().trim(), color = muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (receiver.bands.isNotEmpty()) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp)
+                            .background(RadiolaColors.border.copy(alpha = .6f)))
+                        key(receiver.url) {
+                            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                                .padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                receiver.bands.forEach { band ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(String.format(Locale.US, "%.3f–%.3f MHz", band.lowMHz, band.highMHz),
+                                            color = RadiolaColors.text, fontSize = 11.sp, lineHeight = 14.sp)
+                                        if (band.antenna.isNotBlank()) Text(Html.fromHtml(band.antenna, Html.FROM_HTML_MODE_LEGACY)
+                                            .toString().trim(), color = muted, fontSize = 10.sp, lineHeight = 13.sp,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -328,17 +344,6 @@ internal fun WebSdrMap(
             TextButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(36.dp)) {
                 Text("↺", color = warm, fontSize = 20.sp)
             }
-        }
-        if (!listMode) Row(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 32.dp)
-            .background(RadiolaColors.adaptive(Color(0xEEFCFDFF), Color(0xDD0C151B)), RoundedCornerShape(5.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("N ↑", color = muted, fontSize = 10.sp)
-            val unit = min(viewport.width / 360f, viewport.height / 180f) * zoom
-            if (unit > 0f) Text(String.format(Locale.US, "%.2f°%s  %.2f°%s",
-                kotlin.math.abs(panY / unit), if (panY >= 0f) "N" else "S",
-                kotlin.math.abs(panX / unit), if (panX <= 0f) "E" else "W"),
-                color = muted, fontSize = 10.sp)
-            Text(String.format(Locale.US, "%.1f×", zoom), color = warm, fontSize = 11.sp)
         }
         Text("Natural Earth", color = muted, fontSize = 9.sp,
             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp))
