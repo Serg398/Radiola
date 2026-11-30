@@ -1,5 +1,7 @@
 package com.example.sdr.ui.receiver
 
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -7,19 +9,68 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.view.View
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.widget.FrameLayout
 import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.telemetry.RenderTimings
 
 /** Full-band color cache: each historical row is positioned by its own RF coordinates. */
+@android.annotation.SuppressLint("ViewConstructor") // Requires the session-owned history; created by AndroidView.
 class WaterfallView(
     context: Context,
     private val history: WaterfallHistory,
     private val minimumRenderWidth: Int = 1024,
-) : View(context) {
+    private val separateSurface: Boolean = false,
+) : FrameLayout(context) {
+    private var surfaceReady = false
+    private val surface = if (separateSurface) SurfaceView(context) else null
+    private val historyListener: () -> Unit = { refresh() }
+
+    init {
+        setWillNotDraw(separateSurface)
+        surface?.let { child ->
+            addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            child.holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    surfaceReady = true
+                }
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                    refresh()
+                    renderSurface()
+                }
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    surfaceReady = false
+                }
+            })
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (separateSurface) history.addListener(historyListener)
+    }
+
+    override fun onDetachedFromWindow() {
+        history.removeListener(historyListener)
+        super.onDetachedFromWindow()
+    }
+
+    // Main-thread publication keeps the history and bitmap under a single owner.
+    private fun renderSurface() {
+        val holder = surface?.holder ?: return
+        if (!surfaceReady || !holder.surface.isValid || width == 0 || height == 0) return
+        val canvas = holder.lockHardwareCanvas()
+        try {
+            drawWaterfall(canvas)
+        } finally {
+            holder.unlockCanvasAndPost(canvas)
+        }
+    }
+
     private var renderWidth = minOf(minimumRenderWidth, history.binCount)
     private var pixels = IntArray(renderWidth)
-    private var bitmap = Bitmap.createBitmap(renderWidth, history.capacity, Bitmap.Config.ARGB_8888)
+    private var bitmap = createBitmap(renderWidth, history.capacity, Bitmap.Config.ARGB_8888)
     private val paint = Paint().apply { isFilterBitmap = false }
     private var cachedRevision = -1L
     private var displayRange: DisplayDbRange? = null
@@ -50,7 +101,7 @@ class WaterfallView(
         if (tuningFrequencyHz == frequencyHz && visibleSpanHz == spanHz) return
         tuningFrequencyHz = frequencyHz; visibleSpanHz = spanHz.coerceAtLeast(1)
         refresh()
-        invalidate()
+        if (separateSurface) renderSurface() else invalidate()
     }
     fun refresh() {
         val started = System.nanoTime()
@@ -71,7 +122,7 @@ class WaterfallView(
         if (width < renderWidth && visibleSpanHz < history.latestSpanHz && wanted > renderWidth * .48) width = renderWidth
         if (width != renderWidth) {
             renderWidth = width; pixels = IntArray(width)
-            bitmap = Bitmap.createBitmap(width, history.capacity, Bitmap.Config.ARGB_8888).apply { eraseColor(palette[0]) }
+            bitmap = createBitmap(width, history.capacity, Bitmap.Config.ARGB_8888).apply { eraseColor(palette[0]) }
             cachedRevision = -1
         }
         if (cachedRevision == history.revision) return
@@ -79,7 +130,7 @@ class WaterfallView(
         for (age in 0 until rows) renderRow(history.rowAtAge(age))
         cachedRevision = history.revision
         RenderTimings.cache.record(System.nanoTime() - started)
-        invalidate()
+        if (separateSurface) renderSurface() else invalidate()
     }
     private fun renderRow(row: Int) {
         for (x in 0 until renderWidth) {
@@ -97,30 +148,33 @@ class WaterfallView(
         bitmap.setPixels(pixels, 0, renderWidth, 0, row, renderWidth, 1)
     }
     override fun onDraw(canvas: Canvas) {
-        val started = System.nanoTime()
         super.onDraw(canvas)
-        val checkpoint = canvas.save()
-        canvas.clipRect(0, 0, width, height)
-        canvas.drawColor(palette[0])
-        val rowHeight = maxOf(1, (height + history.capacity - 1) / history.capacity)
-        var age = 0
-        while (age < history.size && age * rowHeight < height) {
-            val row = history.rowAtAge(age)
-            val center = history.centerAt(row)
-            val span = history.spanAt(row)
-            var rows = 1
-            while (age + rows < history.size && row + rows < history.capacity &&
-                history.centerAt(row + rows) == center && history.spanAt(row + rows) == span) rows++
-            val left = (history.imageLeftFraction(row, tuningFrequencyHz.toDouble(), visibleSpanHz) * width).toFloat()
-            val imageWidth = span.toFloat() / visibleSpanHz * width
-            if (left < width && left + imageWidth > 0) {
-                sourceRect.set(0, row, renderWidth, row + rows)
-                destinationRect.set(left, (age * rowHeight).toFloat(), left + imageWidth, ((age + rows) * rowHeight).toFloat())
-                canvas.drawBitmap(bitmap, sourceRect, destinationRect, paint)
+        if (!separateSurface) drawWaterfall(canvas)
+    }
+
+    private fun drawWaterfall(canvas: Canvas) {
+        val started = System.nanoTime()
+        canvas.withClip(0, 0, width, height) {
+            canvas.drawColor(palette[0])
+            val rowHeight = maxOf(1, (height + history.capacity - 1) / history.capacity)
+            var age = 0
+            while (age < history.size && age * rowHeight < height) {
+                val row = history.rowAtAge(age)
+                val center = history.centerAt(row)
+                val span = history.spanAt(row)
+                var rows = 1
+                while (age + rows < history.size && row + rows < history.capacity &&
+                    history.centerAt(row + rows) == center && history.spanAt(row + rows) == span) rows++
+                val left = (history.imageLeftFraction(row, tuningFrequencyHz.toDouble(), visibleSpanHz) * width).toFloat()
+                val imageWidth = span.toFloat() / visibleSpanHz * width
+                if (left < width && left + imageWidth > 0) {
+                    sourceRect.set(0, row, renderWidth, row + rows)
+                    destinationRect.set(left, (age * rowHeight).toFloat(), left + imageWidth, ((age + rows) * rowHeight).toFloat())
+                    canvas.drawBitmap(bitmap, sourceRect, destinationRect, paint)
+                }
+                age += rows
             }
-            age += rows
         }
-        canvas.restoreToCount(checkpoint)
         RenderTimings.waterfall.record(System.nanoTime() - started)
     }
 }

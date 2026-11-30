@@ -3,7 +3,6 @@
 #include "visual_timings.h"
 #include "audio_queue_policy.h"
 #include <jni.h>
-#include <fcntl.h>
 #include <unistd.h>
 #include <cstdio>
 #include <atomic>
@@ -79,6 +78,7 @@ struct StreamState {
     std::atomic<int> demodulation{0}; // 0=WFM, 1=AM, 2=NFM, 3=USB, 4=LSB, 5=CW
     int active_demodulation = 0; // IQ callback thread only
     std::atomic<bool> retune_audio{false};
+    ChannelIqTap channel_iq;
     std::array<int16_t, 32768> audio{};
     std::atomic<uint32_t> audio_head{0};
     std::atomic<uint32_t> audio_tail{0};
@@ -155,12 +155,14 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.nfm.setFrequencyOffset(offsetHz);
     stream.ssb.setFrequencyOffset(offsetHz);
     stream.wfm.setStereo(stream.wfm_stereo_enabled.load(std::memory_order_relaxed));
+    auto* iqTap = stream.channel_iq.begin(stream.spectrum_session.load(std::memory_order_relaxed),
+        tuning, mode, demodStarted, bandwidth, passband_offset) ? &stream.channel_iq : nullptr;
     std::array<int16_t, 4096> pcm{};
     size_t audio_count = mode == 1
-        ? stream.am.process(samples, length, pcm.data(), pcm.size() / 2)
-        : mode == 2 ? stream.nfm.process(samples, length, pcm.data(), pcm.size() / 2)
-        : mode >= 3 ? stream.ssb.process(samples, length, mode, pcm.data(), pcm.size() / 2)
-        : stream.wfm.process(samples, length, pcm.data(), pcm.size());
+        ? stream.am.process(samples, length, pcm.data(), pcm.size() / 2, iqTap)
+        : mode == 2 ? stream.nfm.process(samples, length, pcm.data(), pcm.size() / 2, iqTap)
+        : mode >= 3 ? stream.ssb.process(samples, length, mode, pcm.data(), pcm.size() / 2, iqTap)
+        : stream.wfm.process(samples, length, pcm.data(), pcm.size(), iqTap);
     stream.wfm_stereo_locked.store(mode == 0 && stream.wfm.stereoLocked(), std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(stream.rds_mutex);
@@ -435,6 +437,27 @@ Java_com_example_sdr_NativeSdr_readAudio(JNIEnv *env, jobject, jshortArray outpu
     return static_cast<jint>(count);
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_enableChannelIq(JNIEnv *, jobject, jboolean enabled) {
+    stream.channel_iq.enable(enabled);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_sdr_NativeSdr_readChannelIq(JNIEnv *env, jobject, jbyteArray output, jlongArray info) {
+    constexpr auto bytes = static_cast<jsize>(ChannelIqTap::pairsPerBlock * 2 * sizeof(int16_t));
+    if (!output || !info || env->GetArrayLength(output) != bytes || env->GetArrayLength(info) < 7) {
+        return JNI_FALSE;
+    }
+    ChannelIqTap::Block block;
+    if (!stream.channel_iq.read(block)) return JNI_FALSE;
+    const jlong metadata[] = {DspProfiles::channelRate, block.frequencyHz, static_cast<jlong>(block.epoch),
+        static_cast<jlong>(block.index), static_cast<jlong>(block.timestampNs),
+        block.bandwidthHz, block.passbandOffsetHz};
+    env->SetByteArrayRegion(output, 0, bytes, reinterpret_cast<const jbyte*>(block.samples.data()));
+    env->SetLongArrayRegion(info, 0, 7, metadata);
+    return JNI_TRUE;
+}
+
 // Called only by the audio consumer thread; drop samples from the previous tuning.
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_sdr_NativeSdr_discardAudio(JNIEnv *, jobject) {
@@ -559,51 +582,6 @@ Java_com_example_sdr_NativeSdr_receiverRates(JNIEnv *env, jobject) {
     jintArray result = env->NewIntArray(2);
     if (result) env->SetIntArrayRegion(result, 0, 2, values);
     return result;
-}
-
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_example_sdr_NativeSdr_isUsbDescriptorOpen(JNIEnv *, jobject, jint fd) {
-    return fd >= 0 && fcntl(fd, F_GETFD) != -1;
-}
-
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_example_sdr_NativeSdr_captureIq(JNIEnv *env, jobject, jint fd, jlong frequency_hz) {
-    int native_fd = dup(fd);
-    if (native_fd < 0) return env->NewStringUTF("Не удалось скопировать USB-дескриптор");
-
-    rtlsdr_dev_t *device = nullptr;
-    int result = rtlsdr_open_fd(&device, native_fd);
-    if (result < 0 || !device) {
-        close(native_fd);
-        char message[96];
-        snprintf(message, sizeof(message), "Ошибка открытия RTL-SDR: %d", result);
-        return env->NewStringUTF(message);
-    }
-
-    char message[128];
-    result = rtlsdr_set_sample_rate(device, WfmDemodulator::inputSampleRate);
-    if (result == 0) result = rtlsdr_set_center_freq(device, static_cast<uint32_t>(frequency_hz));
-    if (result == 0) result = rtlsdr_reset_buffer(device);
-    if (result == 0) {
-        unsigned char samples[32768];
-        int received = 0;
-        result = rtlsdr_read_sync(device, samples, sizeof(samples), &received);
-        if (result == 0 && received > 0) {
-            unsigned char minimum = 255, maximum = 0;
-            for (int i = 0; i < received; ++i) {
-                if (samples[i] < minimum) minimum = samples[i];
-                if (samples[i] > maximum) maximum = samples[i];
-            }
-            snprintf(message, sizeof(message), "IQ получены: %d байт, диапазон %u–%u", received, minimum, maximum);
-        } else {
-            snprintf(message, sizeof(message), "Ошибка чтения IQ: %d (%d байт)", result, received);
-        }
-    } else {
-        snprintf(message, sizeof(message), "Ошибка настройки RTL-SDR: %d", result);
-    }
-    rtlsdr_close(device);
-    close(native_fd);
-    return env->NewStringUTF(message);
 }
 
 extern "C" JNIEXPORT void JNICALL

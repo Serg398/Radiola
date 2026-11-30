@@ -5,8 +5,6 @@ object NativeSdr {
         System.loadLibrary("sdr_native")
     }
 
-    external fun isUsbDescriptorOpen(fd: Int): Boolean
-    external fun captureIq(fd: Int, frequencyHz: Long): String
     external fun startStream(fd: Int, frequencyHz: Long): Int
     external fun stopStream()
     external fun streamStats(): LongArray
@@ -23,6 +21,8 @@ object NativeSdr {
     external fun spectrum(): SpectrumFrame
     external fun spectrumGeneration(): Long
     external fun readAudio(output: ShortArray): Int
+    external fun enableChannelIq(enabled: Boolean)
+    external fun readChannelIq(output: ByteArray, info: LongArray): Boolean
     external fun setSquelch(enabled: Boolean, thresholdDbfs: Float)
     external fun squelchOpen(): Boolean
     external fun discardAudio()

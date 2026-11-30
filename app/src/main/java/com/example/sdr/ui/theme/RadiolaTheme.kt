@@ -1,5 +1,6 @@
 package com.example.sdr.ui.theme
 
+import androidx.core.content.edit
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -23,7 +24,7 @@ internal object RadiolaColors {
     fun select(theme: Theme, context: android.content.Context) {
         selected = theme
         context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE)
-            .edit().putString("theme", theme.name).apply()
+            .edit { putString("theme", theme.name) }
     }
     fun adaptive(light: Color, night: Color, retro: Color = classicAccent(light)) = when (selected) {
         Theme.LIGHT -> light
@@ -50,6 +51,7 @@ internal object RadiolaColors {
     val sidebar get() = adaptive(Color(0xFFE8ECF1), Color(0xFF16191C), Color(0xFFE5DCBE))
     val border get() = adaptive(Color(0xFFCAD2DD), Color(0xFF3C4248), Color(0xFFBDB38E))
     val primary get() = adaptive(Color(0xFF205BCB), Color(0xFFE8B36A), Color(0xFF57532C))
+    val receiveChannel get() = adaptive(Color(0xFFC63737), Color(0xFFEF6666), Color(0xFFB83B32))
     val primaryTint get() = adaptive(Color(0xFFE3ECFC), Color(0xFF393025), Color(0xFFD2C79F))
     val text get() = adaptive(Color(0xFF202B3B), Color(0xFFECEEF0), Color(0xFF25271E))
     val secondaryText get() = adaptive(Color(0xFF53647A), Color(0xFFACB3BC), Color(0xFF68674E))
