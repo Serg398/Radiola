@@ -1,6 +1,7 @@
 package com.example.sdr.ui.receiver
 
 import androidx.compose.foundation.background
+import com.example.sdr.platform.WaterfallTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,6 +108,8 @@ internal fun ReceiverScreen(
     analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
     screenAlwaysOn: Boolean,
     onScreenAlwaysOnChange: (Boolean) -> Unit,
+    waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO,
+    onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
     onPlaybackStart: () -> Unit = {},
     batteryPercent: Int = -1,
     batteryCharging: Boolean = false,
@@ -374,6 +377,7 @@ internal fun ReceiverScreen(
                         signalMeterInertia = signalMeterInertia, onSignalMeterInertiaChange = onSignalMeterInertiaChange,
                         analogSignalMeter = analogSignalMeter, onAnalogSignalMeterChange = onAnalogSignalMeterChange,
                         screenAlwaysOn = screenAlwaysOn, onScreenAlwaysOnChange = onScreenAlwaysOnChange,
+                        waterfallTheme = waterfallTheme, onWaterfallThemeChange = onWaterfallThemeChange,
                         onClose = { selected = "Receiver" }
                     )
                 } else if (selected == "Favorites") {
@@ -406,7 +410,8 @@ internal fun ReceiverScreen(
             if (showSpectrum || showWaterfall) ReceiverPlots(
                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
                     passbandOffsetHz, remote, automaticDisplay, automaticLevels, showSpectrum, showWaterfall,
-                    if (!receiving) 0 else if (remote) webSession.visualFps else actualWaterfallFps),
+                    if (!receiving) 0 else if (remote) webSession.visualFps else actualWaterfallFps,
+                    warmWaterfall = waterfallTheme.usesWarmPalette(RadiolaColors.dark)),
                 spectrum = activeSpectrum, history = activeHistory, favorites = presentation.favorites.stations,
                 onAutomatic = { automaticDisplay = !automaticDisplay },
                 onFavorite = { station ->

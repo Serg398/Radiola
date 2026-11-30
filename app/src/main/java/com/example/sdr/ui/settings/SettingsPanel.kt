@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.R
 import com.example.sdr.platform.SignalMeterInertia
+import com.example.sdr.platform.WaterfallTheme
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.receiver.TuningStep
 import com.example.sdr.ui.theme.RadiolaColors
@@ -40,7 +41,7 @@ private val settingsMuted get() = RadiolaColors.secondaryText
 private enum class SettingsPage(val title: String) {
     ROOT("Settings"), DISPLAY("Display"), BACKLIGHT("Backlight"), SIGNAL_METER("S-meter"), METER_TYPE("Type"), METER_INERTIA("Inertia"),
     ENCODER("Encoder"), STEP("Tuning step"), FEEDBACK("Tactile feedback"),
-    ABOUT("About"), THEME("Theme")
+    ABOUT("About"), THEMES("Themes"), THEME("Interface"), WATERFALL("Waterfall")
 }
 
 @Composable
@@ -50,6 +51,7 @@ internal fun SettingsPanel(
     signalMeterInertia: SignalMeterInertia, onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
     analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
     screenAlwaysOn: Boolean, onScreenAlwaysOnChange: (Boolean) -> Unit,
+    waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO, onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -82,8 +84,8 @@ internal fun SettingsPanel(
                 when (page) {
                     SettingsPage.ROOT -> {
                         val sections = listOf(
+                            Triple(SettingsPage.DISPLAY, "Display", "Themes and backlight"),
                             Triple(SettingsPage.ENCODER, "Encoder", "Tuning step and tactile feedback"),
-                            Triple(SettingsPage.DISPLAY, "Display", "Theme, backlight and S-meter"),
                             Triple(SettingsPage.ABOUT, "About", stringResource(R.string.app_name))
                         )
                         sections.forEach { (next, title, subtitle) ->
@@ -97,9 +99,21 @@ internal fun SettingsPanel(
                         }
                     }
                     SettingsPage.DISPLAY -> {
-                        SettingsEntry("Theme", RadiolaColors.selected.label) { open(SettingsPage.THEME) }
+                        SettingsEntry("Themes", "Interface, waterfall and S-meter") { open(SettingsPage.THEMES) }
                         SettingsEntry("Backlight", if (screenAlwaysOn) "Lock" else "Auto") { open(SettingsPage.BACKLIGHT) }
+                    }
+                    SettingsPage.THEMES -> {
+                        SettingsEntry("Interface", RadiolaColors.selected.label) { open(SettingsPage.THEME) }
+                        SettingsEntry("Waterfall", waterfallTheme.label) { open(SettingsPage.WATERFALL) }
                         SettingsEntry("S-meter", if (analogSignalMeter) "Analog" else "Digital") { open(SettingsPage.SIGNAL_METER) }
+                    }
+                    SettingsPage.WATERFALL -> {
+                        WaterfallTheme.entries.forEach { option ->
+                            SettingsChoice(option.label, waterfallTheme == option) { onWaterfallThemeChange(option) }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("Auto follows the interface theme. Classic uses blue and yellow; Amber uses graphite and warm tones.",
+                            color = settingsMuted, fontSize = 13.sp)
                     }
                     SettingsPage.SIGNAL_METER -> {
                         SettingsEntry("Type", if (analogSignalMeter) "Analog" else "Digital") { open(SettingsPage.METER_TYPE) }

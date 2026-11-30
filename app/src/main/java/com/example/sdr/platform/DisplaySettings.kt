@@ -9,6 +9,10 @@ import com.example.sdr.receiver.TuningStep
 
 class DisplaySettings(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("display", Context.MODE_PRIVATE)
+    fun waterfallTheme(): WaterfallTheme = WaterfallTheme.fromStored(preferences.getString("waterfall_theme", null))
+    fun saveWaterfallTheme(value: WaterfallTheme) {
+        preferences.edit { putString("waterfall_theme", value.name) }
+    }
     fun signalMeterInertia(): SignalMeterInertia =
         SignalMeterInertia.fromStored(preferences.getString("signal_meter_inertia", null))
     fun saveSignalMeterInertia(value: SignalMeterInertia) {

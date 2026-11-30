@@ -23,7 +23,7 @@ internal fun NoiseReductionControl(available: Boolean, cw: Boolean) {
     val active = available && config.enabled
     val menuAnchor = rememberCompactMenuAnchor()
     Box(menuAnchor.modifier) {
-        Column(Modifier.width(48.dp).height(28.dp).toolbarButtonSurface(menuOpen = expanded)
+        Column(Modifier.width(48.dp).height(28.dp).toolbarButtonSurface(active = active, menuOpen = expanded)
             .clickable(enabled = available) { expanded = true }
             .semantics { contentDescription = "Noise reduction ${if (active) "on" else "off"}" },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

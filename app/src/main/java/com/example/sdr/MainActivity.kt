@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import com.example.sdr.platform.DisplaySettings
+import com.example.sdr.platform.WaterfallTheme
 import com.example.sdr.platform.SignalMeterInertia
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.platform.EncoderHaptics
@@ -132,6 +133,7 @@ class MainActivity : ComponentActivity() {
     private val displaySettings by lazy { DisplaySettings(this) }
     private var signalMeterInertia by mutableStateOf(SignalMeterInertia.MEDIUM)
     private var analogSignalMeter by mutableStateOf(true)
+    private var waterfallTheme by mutableStateOf(WaterfallTheme.AUTO)
     private var screenAlwaysOn by mutableStateOf(true)
     private fun applyScreenAlwaysOn(enabled: Boolean) {
         screenAlwaysOn = enabled
@@ -205,6 +207,7 @@ class MainActivity : ComponentActivity() {
         NativeSdr.setSquelch(receiverSquelch.enabled, receiverSquelch.thresholdDbfs)
         signalMeterInertia = displaySettings.signalMeterInertia()
         analogSignalMeter = displaySettings.analogSignalMeter()
+        waterfallTheme = displaySettings.waterfallTheme()
         applyScreenAlwaysOn(displaySettings.screenAlwaysOn())
         setContent {
             RadiolaTheme {
@@ -216,6 +219,11 @@ class MainActivity : ComponentActivity() {
                     displaySettings.saveSignalMeterInertia(it)
                 },
                 analogSignalMeter = analogSignalMeter,
+                waterfallTheme = waterfallTheme,
+                onWaterfallThemeChange = {
+                    waterfallTheme = it
+                    displaySettings.saveWaterfallTheme(it)
+                },
                 onAnalogSignalMeterChange = {
                     analogSignalMeter = it
                     displaySettings.saveAnalogSignalMeter(it)

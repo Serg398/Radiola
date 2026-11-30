@@ -88,13 +88,35 @@ class WaterfallView(
     private var visibleSpanHz = 2_400_000
     private val sourceRect = Rect()
     private val destinationRect = RectF()
-    private val palette = IntArray(256) { index ->
+    private val coolPalette = IntArray(256) { index ->
         val t = index / 255f
         when {
             t < 0.35f -> Color.rgb(1, (10 + t * 105).toInt(), (54 + t * 530).toInt().coerceAtMost(255))
             t < 0.67f -> Color.rgb(((t - 0.35f) * 210).toInt(), (47 + (t - 0.35f) * 550).toInt().coerceAtMost(255), 255)
             else -> Color.rgb((67 + (t - 0.67f) * 570).toInt().coerceAtMost(255), 255, (255 - (t - 0.67f) * 730).toInt().coerceAtLeast(0))
         }
+    }
+    private val warmPalette = run {
+        val stops = intArrayOf(0xFF111416.toInt(), 0xFF292622.toInt(), 0xFF62482D.toInt(),
+            0xFFAF7738.toInt(), 0xFFE8B36A.toInt(), 0xFFFFF3D4.toInt())
+        IntArray(256) { index ->
+            val position = index / 255f * (stops.size - 1)
+            val segment = position.toInt().coerceAtMost(stops.size - 2)
+            val fraction = position - segment
+            val low = stops[segment]; val high = stops[segment + 1]
+            Color.rgb(
+                (Color.red(low) + (Color.red(high) - Color.red(low)) * fraction).toInt(),
+                (Color.green(low) + (Color.green(high) - Color.green(low)) * fraction).toInt(),
+                (Color.blue(low) + (Color.blue(high) - Color.blue(low)) * fraction).toInt())
+        }
+    }
+    private var palette = coolPalette
+    internal fun setWarmPalette(enabled: Boolean) {
+        val colors = if (enabled) warmPalette else coolPalette
+        if (palette === colors) return
+        palette = colors
+        bitmap.eraseColor(palette[0])
+        cachedRevision = -1
     }
     init { bitmap.eraseColor(palette[0]) }
     fun setTuning(frequencyHz: Long, spanHz: Int) {

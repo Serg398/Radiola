@@ -17,7 +17,7 @@ import androidx.compose.ui.text.TextStyle
 
 /** Observable palette shared by Compose and native Canvas drawing. */
 internal object RadiolaColors {
-    enum class Theme(val label: String) { LIGHT("Light"), DARK("Dark"), RETRO("Classic") }
+    enum class Theme(val label: String) { LIGHT("Light"), DARK("Amber"), RETRO("Classic") }
     var selected by mutableStateOf(Theme.LIGHT)
         private set
     val dark get() = selected == Theme.DARK
