@@ -68,6 +68,9 @@ APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
 [изменения](CHANGELOG.md), [избранное](docs/FAVORITES.md), [радиофакс](docs/FAX.md),
 [DeepCW](docs/DEEPCW.md), [CWformer](docs/CWFORMER.md), [HamNoise](docs/HAMNOISE.md).
 
+Документация экспериментального API плагинов: [на русском](docs/PLUGINS.ru.md) · [English](docs/PLUGINS.en.md).
+В публичной сборке плагины отключены.
+
 Каталоги `build/`, `app/build/`, `app/.cxx/`, `.gradle/` и `.kotlin/` создаются
 инструментами сборки и не хранятся в Git. APK и отчёты проверенных выпусков
 архивируются отдельно от рабочих каталогов сборки.

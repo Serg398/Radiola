@@ -64,13 +64,8 @@ public class ReleaseSmokeInstrumentation extends Instrumentation {
                 require(HamNoiseNative.INSTANCE.process(handle, pcm, pcm.length, 1, .55f), "HamNoise JNI process");
             } finally { HamNoiseNative.INSTANCE.destroy(handle); }
             checks++;
-            if (BuildConfig.PLUGINS_ENABLED) {
-                plugin();
-            } else {
-                android.content.pm.ServiceInfo service = getTargetContext().getPackageManager().getServiceInfo(
-                    new ComponentName(getTargetContext().getPackageName(), "com.example.sdr.plugins.PluginScriptService"),
-                    android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS);
-                require(!service.enabled, "Disabled plugins must not expose an enabled script service");
+            try (InputStream bridge = getTargetContext().getAssets().open("plugins/radiola.js")) {
+                require(bridge.read() >= 0, "Plugin Worker bridge asset");
             }
             checks++;
             result.putString("status", "passed"); result.putInt("checks", checks);
@@ -129,36 +124,5 @@ public class ReleaseSmokeInstrumentation extends Instrumentation {
     private static void segment(ArrayList<Short> samples, int units, boolean mark) {
         for (int i = 0; i < units * 480; i++)
             samples.add((short) (mark ? Math.round(22000 * Math.sin(2 * Math.PI * 700 * samples.size() / 8000)) : 0));
-    }
-    private void plugin() throws Exception {
-        Context context = getTargetContext();
-        CountDownLatch connected = new CountDownLatch(1), loaded = new CountDownLatch(1), processed = new CountDownLatch(1);
-        AtomicReference<Messenger> endpoint = new AtomicReference<>();
-        AtomicReference<short[]> output = new AtomicReference<>();
-        Messenger reply = new Messenger(new Handler(Looper.getMainLooper(), message -> {
-            if (message.what == 3 && message.arg2 == 1) loaded.countDown();
-            if (message.what == 1) { output.set(message.getData().getShortArray("pcm")); processed.countDown(); }
-            return true;
-        }));
-        ServiceConnection connection = new ServiceConnection() {
-            @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-                endpoint.set(new Messenger(binder)); connected.countDown();
-            }
-            @Override public void onServiceDisconnected(ComponentName name) { }
-        };
-        Intent intent = new Intent().setComponent(new ComponentName(context.getPackageName(), "com.example.sdr.plugins.PluginScriptService"));
-        require(context.bindService(intent, connection, Context.BIND_AUTO_CREATE), "Bind isolated JS service");
-        try {
-            require(connected.await(3, TimeUnit.SECONDS), "JS service connection");
-            Message load = Message.obtain(null, 3, 1, 0); load.replyTo = reply;
-            Bundle data = new Bundle(); data.putString("script", "function processPcm(samples, gain) { for(var i=0;i<samples.length;i++) samples[i]*=gain; }");
-            load.setData(data); endpoint.get().send(load);
-            require(loaded.await(3, TimeUnit.SECONDS), "Rhino script load");
-            Message process = Message.obtain(null, 1, 2, 0); process.replyTo = reply;
-            data = new Bundle(); data.putShortArray("pcm", new short[]{1000, -2000}); data.putDouble("gain", 2);
-            process.setData(data); endpoint.get().send(process);
-            require(processed.await(3, TimeUnit.SECONDS), "Rhino PCM processing");
-            require(Arrays.equals(new short[]{2000, -4000}, output.get()), "Rhino PCM result");
-        } finally { context.unbindService(connection); }
     }
 }

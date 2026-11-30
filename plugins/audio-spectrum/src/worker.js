@@ -36,3 +36,23 @@ function analyzePcm(samples) {
     }
     return result;
 }
+const windowPcm = new Int16Array(512);
+let filled = 0, epoch = -1, next = 0, nextDraw = 0, rate = 0;
+radiola.onPcm(block => {
+  if (epoch !== block.epoch || next !== block.index || rate !== block.rate) {
+    filled = 0; nextDraw = 0; epoch = block.epoch; rate = block.rate;
+  }
+  const pcm = new DataView(block.bytes.buffer, block.bytes.byteOffset, block.bytes.byteLength);
+  const count = pcm.byteLength / 2;
+  next = block.index + count;
+  for (let i = 0; i < count; i++) {
+    windowPcm[filled++] = pcm.getInt16(i * 2, true);
+    if (filled === windowPcm.length) {
+      filled = 0;
+      if (block.index + i >= nextDraw) {
+        radiola.emit({spectrum: {sampleRate: block.rate, bins: Array.from(analyzePcm(windowPcm))}});
+        nextDraw = block.index + i + block.rate / 10;
+      }
+    }
+  }
+});

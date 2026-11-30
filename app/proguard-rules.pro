@@ -9,16 +9,5 @@
 -keep,allowoptimization class com.example.sdr.audio.HamNoiseProcessor { *; }
 -keep,allowoptimization class com.example.sdr.audio.HamNoiseSettings$Config { *; }
 
-# ONNX uses JNI; Rhino discovers built-in JS objects through reflection.
-# Keep these boundaries conservative while shrinking the Android application code.
+# ONNX uses JNI.
 -keep class ai.onnxruntime.** { *; }
--keep class !org.mozilla.javascript.tools.**,org.mozilla.javascript.** { *; }
-# Desktop shell/debugger tools depend on AWT/Swing and must not enter an Android APK.
--checkdiscard class org.mozilla.javascript.tools.debugger.**
-# Rhino's optional Java-bean JSON converter references desktop-only APIs.
-# The plugin sandbox exposes no Java objects (initSafeStandardObjects + closed ClassShutter).
--dontwarn java.beans.BeanDescriptor
--dontwarn java.beans.BeanInfo
--dontwarn java.beans.IntrospectionException
--dontwarn java.beans.Introspector
--dontwarn java.beans.PropertyDescriptor

@@ -29,7 +29,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
     fun offer(rate: Int, samples: ShortArray, signalDbm: Float? = null) {
         if (!running) return
         plugins?.observePcm(samples, samples.size, rate, 1)
-        queue.offer(WebSdrPcmQueue.Block(rate, samples, signalDbm, plugins?.submit(samples)))
+        queue.offer(WebSdrPcmQueue.Block(rate, samples, signalDbm))
         if (signal.availablePermits() == 0) signal.release()
     }
     fun close() { running = false; queue.clear(); worker.interrupt() }
@@ -37,6 +37,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
     private fun playback() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         var track: AudioTrack? = null
+        var trackMuted = false
         var rate = 0
         var announced = false
         var playing = false
@@ -71,7 +72,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
         fun release() {
             runCatching { track?.pause() }; runCatching { track?.flush() }; runCatching { track?.release() }
             noiseReduction.close()
-            track = null; playing = false; written = 0; previousHead = 0; headWrap = 0
+            track = null; trackMuted = false; playing = false; written = 0; previousHead = 0; headWrap = 0
             meter.clear(); gateTimeline.clear(); gate = WebSdrSquelch(); playedPcm.clear()
             if (reportedSignal != null) { reportedSignal = null; onSignal(null) }
         }
@@ -108,10 +109,12 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
                 if (block == null) { signal.tryAcquire(10, TimeUnit.MILLISECONDS); continue }
                 if (block.rate != rate || track == null) create(block.rate)
                 if (scratch.size < block.samples.size) scratch = ShortArray(block.samples.size)
-                val playbackSamples = plugins?.output(block.pluginBlock) ?: block.samples
+                val playbackSamples = block.samples
                 for (i in playbackSamples.indices) scratch[i] = (playbackSamples[i] * .65536f).toInt().toShort()
                 val gateOpen = gate.process(scratch, block.samples.size, rate, squelchSetting(), block.signalDbm)
                 val audible = noiseReduction.process(scratch, block.samples.size, rate, 1, noiseModel())
+                val mute = plugins?.replacesReceiverAudio == true
+                if (mute != trackMuted) { track!!.setVolume(if (mute) 0f else 1f); trackMuted = mute }
                 var offset = 0
                 while (running && offset < block.samples.size) {
                     val count = try { track!!.write(audible, offset, block.samples.size - offset, AudioTrack.WRITE_NON_BLOCKING) }

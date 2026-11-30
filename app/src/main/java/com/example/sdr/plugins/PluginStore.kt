@@ -34,7 +34,7 @@ internal class PluginStore(private val context: Context) {
         return plugin
     }
 
-    private fun readPackage(stream: InputStream): PluginManifest {
+    internal fun readPackage(stream: InputStream): PluginManifest {
         val files = mutableMapOf<String, ByteArray>()
         ZipInputStream(stream).use { zip ->
             while (true) {
@@ -50,7 +50,7 @@ internal class PluginStore(private val context: Context) {
         val json = JSONObject(required("manifest.json").decodeToString())
         val id = json.getString("id")
         require(id.matches(Regex("[a-z0-9][a-z0-9._-]{0,79}"))) { "Invalid plugin ID" }
-        require(json.getInt("apiVersion") == 1) { "Unsupported plugin API" }
+        require(json.getInt("apiVersion") == 2) { "Plugin API 2 required; reimport an updated package" }
         val input = PluginPort.valueOf(json.getString("input"))
         require(input == PluginPort.PCM || input == PluginPort.CHANNEL_IQ) { "Unsupported plugin input" }
         val name = json.getString("name").trim()
@@ -59,7 +59,7 @@ internal class PluginStore(private val context: Context) {
         val output = PluginPort.valueOf(json.getString("output"))
         require(output == PluginPort.PCM || output == PluginPort.CARD) { "Unsupported audio output" }
         val supportedSources = if (input == PluginPort.CHANNEL_IQ) setOf(pluginSources.getValue("rtl-sdr"))
-            else supportedPluginSources(output)
+            else supportedPluginSources()
         val sources = if (json.has("sources")) {
             val declared = json.getJSONArray("sources")
             require(declared.length() in 1..pluginSources.size) { "Invalid plugin sources" }
@@ -71,18 +71,14 @@ internal class PluginStore(private val context: Context) {
             }
         } else supportedSources
         val size = PluginCardSize.valueOf(json.optString("initialSize", "COMPACT"))
-        val runtime = json.optString("runtime", "rhino")
-        require(runtime == "rhino" || runtime == "web-worker") { "Unsupported plugin runtime" }
-        val webWorker = runtime == "web-worker"
-        require(!webWorker || output == PluginPort.CARD && "worker.js" in files) { "Invalid worker package" }
-        require(input != PluginPort.CHANNEL_IQ || webWorker) { "IQ input requires a web worker" }
-        val script = if (webWorker) "" else required("process.js").decodeToString()
+        require(json.getString("runtime") == "web-worker") { "Only web-worker runtime is supported" }
+        require("worker.js" in files) { "Missing worker.js" }
         files.remove("LICENSE")
         require("index.html" in files) { "Missing index.html" }
         val startMode = if (json.has("startMode")) json.getString("startMode").trim().also {
             require(it.length in 1..32) { "Invalid start mode" }
         } else null
-        return PluginManifest(id, name, version, output, size, script, files.toMap(), webWorker, sources, input, startMode)
+        return PluginManifest(id, name, version, output, size, files.toMap(), sources, input, startMode)
     }
 
     private fun InputStream.readBounded(limit: Int): ByteArray {
@@ -98,7 +94,7 @@ internal class PluginStore(private val context: Context) {
 
     private companion object {
         const val MAX_ARCHIVE = 1024 * 1024
-        val limits = mapOf("manifest.json" to 4096, "process.js" to 96 * 1024,
+        val limits = mapOf("manifest.json" to 4096,
             "index.html" to 128 * 1024, "view.js" to 256 * 1024,
             "common.css" to 128 * 1024, "api.js" to 32 * 1024, "worker.js" to 512 * 1024,
             "LICENSE" to 64 * 1024)

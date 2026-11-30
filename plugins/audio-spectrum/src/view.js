@@ -64,6 +64,10 @@ function draw() {
 
 new ResizeObserver(scheduleDraw).observe(plot);
 radiola.onState(next => {
+  next.spectrum = state?.spectrum;
   updateCard(next);
   scheduleDraw();
+});
+radiola.onData(data => {
+  if (state && data.spectrum) { state.spectrum = data.spectrum; scheduleDraw(); }
 });

@@ -2,9 +2,9 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'">
 <link rel="stylesheet" href="/common.css">
-<script defer src="/api.js"></script>
+<script defer src="/radiola.js"></script>
 <script defer src="./view.js"></script>
 <title>JS Gain</title>
 <main><label for='gain'>GAIN</label><input id='gain' type='range' min='25' max='200' value='100'><output id='level' for='gain'>100%</output></main>

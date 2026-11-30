@@ -48,7 +48,6 @@ android {
     defaultConfig {
         applicationId = "com.serg398.radiola"
         buildConfigField("boolean", "PLUGINS_ENABLED", pluginsEnabled.toString())
-        resValue("bool", "plugins_enabled", pluginsEnabled.toString())
         minSdk = 26
         targetSdk = 36
         versionCode = releaseVersion.getProperty("versionCode").toInt().also { require(it > 0) }
@@ -101,10 +100,10 @@ android {
         compose = true
         resValues = true
     }
+    sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("plugins"))
 }
 
 dependencies {
-    implementation("org.mozilla:rhino:1.7.15")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")

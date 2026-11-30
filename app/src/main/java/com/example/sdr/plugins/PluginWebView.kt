@@ -25,6 +25,8 @@ internal class PluginWebView(context: Context, plugin: PluginManifest) : WebView
         "/common.css" to "text/css",
         "/api.js" to "text/javascript",
         "/worker.js" to "text/javascript",
+        "/radiola.js" to "text/javascript",
+        "/radiola-worker.js" to "text/javascript",
     )
     private var port: WebMessagePort? = null
     private var snapshot: String? = null
@@ -44,7 +46,9 @@ internal class PluginWebView(context: Context, plugin: PluginManifest) : WebView
                 val url = request.url
                 val path = url.encodedPath.orEmpty()
                 val type = files[path]
-                val bytes = plugin.webFiles[path.removePrefix("/")]
+                val bytes = if (path == "/radiola.js" || path == "/radiola-worker.js")
+                    context.assets.open("plugins${path}").use { it.readBytes() }
+                    else plugin.webFiles[path.removePrefix("/")]
                 if (request.method == "GET" && url.scheme == origin.scheme && url.authority == origin.authority && type != null && bytes != null) {
                     return WebResourceResponse(type, "UTF-8", 200, "OK", mapOf(
                         "Content-Security-Policy" to "default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'",
@@ -64,9 +68,13 @@ internal class PluginWebView(context: Context, plugin: PluginManifest) : WebView
                     override fun onMessage(port: WebMessagePort, message: WebMessage) {
                         if (port !== this@PluginWebView.port) return
                         val data = message.data ?: return
-                        if (data.length > 4096) return
+                        if (data.length > 48000) return
                         val command = runCatching { JSONObject(data) }.getOrNull() ?: return
+                        if (command.optString("type") != "audio" && data.length > 4096) return
                         onCommand(command)
+                        if (command.optString("type") == "audio") port.postMessage(WebMessage(JSONObject()
+                            .put("type", "audioAck").put("session", command.optLong("session", -1))
+                            .put("audioId", command.optLong("audioId", -1)).toString()))
                     }
                 })
                 postWebMessage(WebMessage("radiola-plugin", arrayOf(channel[1])), origin)
@@ -85,8 +93,8 @@ internal class PluginWebView(context: Context, plugin: PluginManifest) : WebView
 
     fun open() { loadUrl(page) }
 
-    fun publishChannelIq(payload: String) {
-        port?.postMessage(WebMessage(payload))
+    fun publishChannelIq(payload: String, session: Long) {
+        port?.postMessage(WebMessage(JSONObject(payload).put("session", session).toString()))
     }
 
     fun replyReceiverCommand(request: JSONObject, error: String?) {
@@ -100,6 +108,7 @@ internal class PluginWebView(context: Context, plugin: PluginManifest) : WebView
     fun publishPcm(block: PluginManager.PcmBlock) {
         val channel = port ?: return
         val payload = JSONObject().put("type", "pcm").put("rate", block.rate)
+            .put("session", block.session).put("format", "s16le").put("channels", 1)
             .put("startMs", block.startMs).put("index", block.index)
             .put("epoch", block.epoch)
             .put("samples", android.util.Base64.encodeToString(block.bytes, android.util.Base64.NO_WRAP))

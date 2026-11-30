@@ -11,8 +11,8 @@ internal val pluginSources = mapOf(
     "openwebrx" to ReceiverSource.OPEN_WEB_RX,
 )
 
-internal fun supportedPluginSources(output: PluginPort): Set<ReceiverSource> =
-    ReceiverSource.entries.filter { it.online || output == PluginPort.CARD }.toSet()
+internal fun supportedPluginSources(): Set<ReceiverSource> =
+    ReceiverSource.entries.toSet()
 
 internal data class PluginManifest(
     val id: String,
@@ -20,10 +20,8 @@ internal data class PluginManifest(
     val version: String,
     val output: PluginPort,
     val initialSize: PluginCardSize,
-    val script: String,
     val webFiles: Map<String, ByteArray>,
-    val webWorker: Boolean = false,
-    val sources: Set<ReceiverSource> = supportedPluginSources(output),
+    val sources: Set<ReceiverSource> = supportedPluginSources(),
     val input: PluginPort = PluginPort.PCM,
     val startMode: String? = null,
 )

@@ -8,7 +8,7 @@ function begin(index) {
   window = new Float32Array(15 * rate);
 }
 
-self.onmessage = ({data}) => {
+radiola.onPcm(data => {
   if (!Number.isInteger(data.rate) || data.rate < 6000 || data.rate > 192000) return;
   const count = data.bytes.byteLength / 2;
   if (epoch !== data.epoch || next !== data.index || rate !== data.rate) {
@@ -32,7 +32,7 @@ self.onmessage = ({data}) => {
       filled = 0;
     }
   }
-};
+});
 
 function decodeSlot() {
   try {
@@ -52,8 +52,8 @@ function decodeSlot() {
       }
     }
     const rows = FtxBench.decodeFT8(samples, {sampleRate: DECODE_RATE, freqLow: 200, freqHigh: 3000, depth: 1});
-    self.postMessage({slot, rows: rows.map(({freq, snr, msg}) => ({freq, snr, msg})), ms: performance.now() - started});
+    radiola.emit({slot, rows: rows.map(({freq, snr, msg}) => ({freq, snr, msg})), ms: performance.now() - started});
   } catch (error) {
-    self.postMessage({error: String(error)});
+    radiola.emit({error: String(error)});
   }
 }

@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 
 /** The worker alone owns AudioTrack, including recreation and release. */
 class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> },
+    private val muted: () -> Boolean = { false },
     private val needsPlayedPcm: () -> Boolean = { false },
     private val onPlayedPcm: (ShortArray) -> Unit = {},
     private val noiseModel: () -> Int = { 0 },
@@ -57,6 +58,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
     private fun playback(run: Run) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         var output: AudioTrack? = null
+        var trackMuted = false
         val recovery = AudioRecovery()
         val samples = ShortArray(1920)
         var writtenFrames = 0L
@@ -78,7 +80,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
         }
         fun release() {
             output?.let { runCatching { it.pause() }; runCatching { it.flush() }; runCatching { it.release() } }
-            output = null; playedPcm.clear(); noiseReduction.close()
+            output = null; trackMuted = false; playedPcm.clear(); noiseReduction.close()
         }
         fun reopen(reason: String) {
             while (run.running) {
@@ -117,6 +119,8 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     samples.fill(0); samples.size
                 }
                 if (count == 0) { Thread.sleep(4); continue }
+                val mute = muted()
+                if (mute != trackMuted) { track.setVolume(if (mute) 0f else 1f); trackMuted = mute }
                 if (run.receiving) onSamples(samples, count)
                 if (run.receiving && run.receivingSince != lastReceivingSince) {
                     lastReceivingSince = run.receivingSince

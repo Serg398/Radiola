@@ -145,6 +145,7 @@ internal fun PluginCard(
     playable: Boolean, onReceiverCommand: (PluginManifest, JSONObject) -> String?, modifier: Modifier,
 ) {
     val plugin = manager.selected ?: return
+    DisposableEffect(plugin) { onDispose { manager.stop() } }
     var starting by remember(plugin) { mutableStateOf(false) }
     var startupError by remember(plugin) { mutableStateOf<String?>(null) }
     LaunchedEffect(starting, playable) {
@@ -171,14 +172,15 @@ internal fun PluginCard(
     var webView by remember(plugin) { mutableStateOf<PluginWebView?>(null) }
     LaunchedEffect(plugin, webView, manager.playing, playable) {
         val view = webView ?: return@LaunchedEffect
-        if (!plugin.webWorker || !manager.playing || !playable) return@LaunchedEffect
+        if (!manager.playing || !playable) return@LaunchedEffect
+        val token = manager.session
         if (plugin.input == PluginPort.CHANNEL_IQ) {
-            streamChannelIq(view::publishChannelIq)
-        } else {
-            while (true) {
-                manager.drainPcm().forEach(view::publishPcm)
-                delay(40)
-            }
+            launch { streamChannelIq { view.publishChannelIq(it, token) } }
+        }
+        while (true) {
+            if (plugin.input == PluginPort.PCM) manager.drainPcm().forEach(view::publishPcm)
+            manager.checkHealth()
+            delay(10)
         }
     }
     var processed by remember(plugin) { mutableLongStateOf(0) }
@@ -190,22 +192,15 @@ internal fun PluginCard(
             delay(500)
         }
     }
-    val spectrum = manager.spectrum
-    val plot = remember(spectrum) {
-        spectrum?.let { frame ->
-            JSONObject().put("sampleRate", frame.sampleRate)
-                .put("bins", JSONArray(frame.bins.toList()))
-        }
-    }
     fun css(color: androidx.compose.ui.graphics.Color): String =
         "#%06x".format(java.util.Locale.ROOT, color.toArgb() and 0xffffff)
     val state = JSONObject()
         .put("name", plugin.name).put("version", plugin.version)
+        .put("session", manager.session)
         .put("playing", manager.playing).put("ready", manager.ready).put("available", playable)
         .put("error", startupError ?: manager.error ?: JSONObject.NULL)
         .put("layout", layout.name.lowercase(java.util.Locale.ROOT))
         .put("gain", manager.gain).put("processedBlocks", processed).put("fallbackBlocks", fallback)
-        .put("spectrum", plot ?: JSONObject.NULL)
         .put("theme", JSONObject().put("surface", css(RadiolaColors.surface))
             .put("text", css(RadiolaColors.text)).put("muted", css(RadiolaColors.secondaryText))
             .put("border", css(RadiolaColors.border)).put("accent", css(RadiolaColors.primary))
@@ -244,6 +239,11 @@ internal fun PluginCard(
                         when (command.optString("type")) {
                             "start" -> if (playable) manager.play()
                             "stop" -> manager.stop()
+                            "workerReady" -> manager.workerReady(command.optLong("session", -1))
+                            "heartbeat" -> manager.heartbeat(command.optLong("session", -1))
+                            "workerError" -> if (manager.playing && command.optLong("session", -1) == manager.session)
+                                manager.fail(command.optString("value", "Plugin worker failed"))
+                            "audio" -> manager.acceptAudio(command)
                             "setFrequency", "setMode" -> view.replyReceiverCommand(command, onReceiverCommand(plugin, command))
                             "gain" -> command.optDouble("value").takeIf { it.isFinite() }?.let(manager::updateGain)
                             "layout" -> PluginLayout.entries.firstOrNull {

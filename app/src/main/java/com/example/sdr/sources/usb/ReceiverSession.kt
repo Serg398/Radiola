@@ -29,6 +29,7 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
         ftxDecoder.offer(samples, count, 48000, 2)
         plugins?.observePcm(samples, count, 48000, 2)
     },
+        muted = { plugins?.replacesReceiverAudio == true },
         noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(cwMode) },
         needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() },
         onPlayedPcm = { samples ->
