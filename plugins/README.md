@@ -11,11 +11,10 @@
 | JS Gain | [gain/src](gain/src/) | [gain.radiolaplugin](gain/gain.radiolaplugin) |
 | Audio Spectrum | [audio-spectrum/src](audio-spectrum/src/) | [audio-spectrum.radiolaplugin](audio-spectrum/audio-spectrum.radiolaplugin) |
 | FT8 JS | [ft8/src](ft8/src/) | [ft8.radiolaplugin](ft8/ft8.radiolaplugin) |
-| Tube S-Meter | [tube-meter/src](tube-meter/src/) | [tube-meter.radiolaplugin](tube-meter/tube-meter.radiolaplugin) |
 
 Скопируйте пакет на телефон, импортируйте через **Plugins → Import plugin**, затем выберите плагин в меню **PLUGINS** приёмника. Повторный импорт пакета с тем же `id` обновляет плагин.
 
-Для сборки JS Gain, Audio Spectrum и Tube S-Meter запустите `python plugins/build.py` из корня проекта. Можно указать один плагин, например `python plugins/build.py tube-meter`. Для FT8 JS используйте [инструкцию в папке плагина](ft8/README.md).
+Для сборки JS Gain и Audio Spectrum запустите `python plugins/build.py` из корня проекта. Можно указать один плагин, например `python plugins/build.py audio-spectrum`. Для FT8 JS используйте [инструкцию в папке плагина](ft8/README.md).
 
 ## Формат v1
 
