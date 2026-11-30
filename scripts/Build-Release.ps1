@@ -25,8 +25,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Release build or checks failed.' }
 
     $apk = 'app/build/outputs/apk/release/app-release.apk'
-    $signature = & (Join-Path $buildTools.FullName 'apksigner.bat') verify --verbose --print-certs $apk
-    if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
+    # Windows PowerShell can turn Java warnings on stderr into terminating errors.
+    # Preserve diagnostics and use the native exit code to determine verification success.
+    $previousErrorAction = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $signature = & (Join-Path $buildTools.FullName 'apksigner.bat') verify --verbose --print-certs $apk 2>&1 |
+            ForEach-Object { $_.ToString() }
+        $signatureExitCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previousErrorAction }
+    if ($signatureExitCode -ne 0) { throw 'APK signature verification failed.' }
     $signers = @($signature | Select-String '^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$')
     if ($signers.Count -ne 1 -or $signers[0].Matches[0].Groups[1].Value -ine $ExpectedSignerSha256) {
         throw 'APK signer differs from the expected release certificate.'
