@@ -605,7 +605,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         bands = emptyList(); knownBands.clear(); profiles = emptyList(); profile = ""
         modeDescriptors = emptyList(); features = emptyMap(); selectedMode = null; clearDecodedText()
         resume = null; requestedProfile = null
-        centerHz = 0; spanHz = 0; frame = null; waterfallHistory = WaterfallHistory(1024)
+        centerHz = 0; spanHz = 0; frame = null; waterfallHistory.clear()
         frames = 0; frameId = 0; retry = 0; fpsAt = SystemClock.elapsedRealtime()
         error = null; spectrumWarning = null; serverNotice = null; state = ReceiverConnectionState.Idle
         if (focusHeld) { audioManager.abandonAudioFocusRequest(focus); focusHeld = false }

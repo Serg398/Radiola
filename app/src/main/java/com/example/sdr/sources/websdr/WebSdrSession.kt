@@ -412,7 +412,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     override fun disconnect() {
         handler.removeCallbacks(persist); persist.run()
         closeStreams(); handler.removeCallbacks(health)
-        frame = null; waterfallHistory = WaterfallHistory(1024)
+        frame = null; waterfallHistory.clear()
         viewportCenterHz = null; viewportSpanHz = null; frameGeneration = 0
         reconnectAttempt = 0; audioAttempt = 0; waterAttempt = 0
         visualFps = 0; framesInWindow = 0; fpsAt = SystemClock.elapsedRealtime()

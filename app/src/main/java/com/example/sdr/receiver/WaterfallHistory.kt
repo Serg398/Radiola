@@ -20,6 +20,15 @@ class WaterfallHistory(val binCount: Int = 8192, val capacity: Int = 160) {
     fun addListener(listener: () -> Unit) { listeners.add(listener) }
     fun removeListener(listener: () -> Unit) { listeners.remove(listener) }
 
+    /** Clear pixels in the existing renderer without replacing its SurfaceView. */
+    fun clear() {
+        if (size == 0) return
+        size = 0; newestRow = 0
+        lastSession = -1; lastGeneration = -1
+        revision++
+        listeners.forEach { it() }
+    }
+
     private var lastSession = -1L
     private var lastGeneration = -1L
     val latestSpanHz get() = if (size == 0) 2_400_000 else spans[newestRow]

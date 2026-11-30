@@ -5,6 +5,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WaterfallHistoryTest {
+    @Test fun clearNotifiesTheExistingRendererAndAcceptsANewSession() {
+        val history = WaterfallHistory(16, 4)
+        history.append(frame(100000, 50, session = 10))
+        val revision = history.revision
+        var notifications = 0
+        history.addListener { notifications++ }
+        history.clear()
+        assertEquals(0, history.size)
+        assertTrue(history.revision > revision)
+        assertEquals(1, notifications)
+        history.clear()
+        assertEquals("An already empty waterfall needs no extra frame", 1, notifications)
+        assertTrue(history.append(frame(200000, 1, session = 1)))
+        assertEquals(1, history.size)
+        assertEquals(200000L, history.centerAt(history.rowAtAge(0)))
+    }
+
     @Test fun zoomAndPanRevealASignalOutsideTheOriginalCentralCrop() {
         val history = WaterfallHistory(16, 4)
         val data = FloatArray(16) { if (it == 14) -25f else -94f }

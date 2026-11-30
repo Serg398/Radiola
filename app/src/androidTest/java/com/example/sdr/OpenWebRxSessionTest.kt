@@ -229,7 +229,12 @@ class OpenWebRxSessionTest {
             }
             sockets.last().close(1011, "test cancel retry")
             await("Retry was not scheduled") { session!!.state == ReceiverConnectionState.Connecting }
-            main { session!!.disconnect() }
+            val stoppedHistory = session!!.waterfallHistory
+            main {
+                session!!.disconnect()
+                assertSame("Disconnect must preserve the waterfall surface key", stoppedHistory, session!!.waterfallHistory)
+                assertEquals(0, stoppedHistory.size)
+            }
             val connectionCount = sockets.size
             Thread.sleep(1500)
             assertEquals("Disconnected receiver reconnected", connectionCount, sockets.size)
