@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 internal suspend fun streamChannelIq(publish: (String) -> Unit) {
+    if (!com.example.sdr.BuildConfig.PLUGINS_ENABLED) return
     val samples = ByteArray(4096 * 4) // 4096 interleaved signed 16-bit I/Q pairs.
     val info = LongArray(7)
     NativeSdr.enableChannelIq(true)

@@ -30,6 +30,8 @@ val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
 }
 
 val instrumentationBuildType = providers.gradleProperty("radiola.testBuildType").getOrElse("debug")
+// Retain plugin implementation and packages, but disable all entry points for now.
+val pluginsEnabled = false
 
 android {
     namespace = "com.example.sdr"
@@ -45,6 +47,8 @@ android {
 
     defaultConfig {
         applicationId = "com.serg398.radiola"
+        buildConfigField("boolean", "PLUGINS_ENABLED", pluginsEnabled.toString())
+        resValue("bool", "plugins_enabled", pluginsEnabled.toString())
         minSdk = 26
         targetSdk = 36
         versionCode = releaseVersion.getProperty("versionCode").toInt().also { require(it > 0) }
@@ -93,6 +97,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
         resValues = true
     }

@@ -64,7 +64,15 @@ public class ReleaseSmokeInstrumentation extends Instrumentation {
                 require(HamNoiseNative.INSTANCE.process(handle, pcm, pcm.length, 1, .55f), "HamNoise JNI process");
             } finally { HamNoiseNative.INSTANCE.destroy(handle); }
             checks++;
-            plugin(); checks++;
+            if (BuildConfig.PLUGINS_ENABLED) {
+                plugin();
+            } else {
+                android.content.pm.ServiceInfo service = getTargetContext().getPackageManager().getServiceInfo(
+                    new ComponentName(getTargetContext().getPackageName(), "com.example.sdr.plugins.PluginScriptService"),
+                    android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS);
+                require(!service.enabled, "Disabled plugins must not expose an enabled script service");
+            }
+            checks++;
             result.putString("status", "passed"); result.putInt("checks", checks);
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {

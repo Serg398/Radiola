@@ -138,7 +138,7 @@ internal fun ReceiverScreen(
     val uiState = presentation.state
     val source = uiState.source
     val selectedPlugin = plugins.selected
-    val plugin = selectedPlugin?.takeIf { source in it.sources }
+    val plugin = selectedPlugin?.takeIf { com.example.sdr.BuildConfig.PLUGINS_ENABLED && source in it.sources }
     var pluginLayout by rememberSaveable(plugin?.id) {
         mutableStateOf(PluginLayout.forInitialSize(plugin?.initialSize))
     }
@@ -362,7 +362,7 @@ internal fun ReceiverScreen(
                         enabled = !remote || webSession.bandwidthAdjustable)
                     if (remote) WebSdrBandControl(webSession.bands, webSession.currentBand,
                         webSession.active, presentation::selectBand)
-                    PluginPicker(plugins, source)
+                    if (com.example.sdr.BuildConfig.PLUGINS_ENABLED) PluginPicker(plugins, source)
                     if (!remote && activeMode == DemodulationMode.WFM) StereoToggle(
                         activeMode == DemodulationMode.WFM, wfmStereoEnabled, wfmStereoLocked,
                         onWfmStereoChange
@@ -403,7 +403,7 @@ internal fun ReceiverScreen(
                     )
                 } else if (selected == "Favorites") {
                     FavoritesPanel(presentation, onEdit = { favoriteEditor = it }, onClose = { selected = "Receiver" }, usbConnected = connected)
-                } else if (selected == "Plugins") {
+                } else if (selected == "Plugins" && com.example.sdr.BuildConfig.PLUGINS_ENABLED) {
                     PluginsPage(plugins)
                 } else if (remote && webSdrPage == "MAP") {
                     mapState.SaveableStateProvider("server-map-$source") {

@@ -8,7 +8,28 @@ import com.example.sdr.plugins.PluginManifest
 import com.example.sdr.plugins.PluginPort
 
 class PluginAudioTest {
+    @Test fun disabledPluginsCannotSelectOrStart() {
+        org.junit.Assume.assumeFalse(BuildConfig.PLUGINS_ENABLED)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = instrumentation.targetContext.applicationContext as RadiolaApplication
+        instrumentation.runOnMainSync {
+            val manager = application.plugins
+            manager.select(PluginManifest("test.disabled", "Disabled", "1", PluginPort.PCM,
+                PluginCardSize.COMPACT, "function processPcm(samples) {}", emptyMap()))
+            manager.play()
+            org.junit.Assert.assertNull(manager.selected)
+            org.junit.Assert.assertFalse(manager.playing)
+            org.junit.Assert.assertNull(manager.submit(shortArrayOf(1, 2)))
+        }
+        val service = instrumentation.targetContext.packageManager.getServiceInfo(
+            android.content.ComponentName(instrumentation.targetContext,
+                com.example.sdr.plugins.PluginScriptService::class.java),
+            android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)
+        org.junit.Assert.assertFalse(service.enabled)
+    }
+
     @Test fun packageScriptProcessesPcmInIsolatedService() {
+        org.junit.Assume.assumeTrue("Plugins are disabled in this build", BuildConfig.PLUGINS_ENABLED)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = instrumentation.targetContext.applicationContext as RadiolaApplication
         val manager = application.plugins

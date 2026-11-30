@@ -33,12 +33,14 @@ internal class PluginManager(private val context: Context) {
     private var loaded = false
 
     suspend fun loadInstalled() = importLock.withLock {
+        if (!com.example.sdr.BuildConfig.PLUGINS_ENABLED) return@withLock
         if (loaded) return@withLock
         installed = withContext(Dispatchers.IO) { store.list() }
         loaded = true
     }
 
     suspend fun importPlugin(uri: Uri) = importLock.withLock {
+        check(com.example.sdr.BuildConfig.PLUGINS_ENABLED) { "Plugins are disabled" }
         val plugin = withContext(Dispatchers.IO) { store.install(uri) }
         if (selected?.id == plugin.id) select(null)
         installed = (installed.filterNot { it.id == plugin.id } + plugin).sortedBy { it.name }
@@ -158,7 +160,7 @@ internal class PluginManager(private val context: Context) {
         error = null
         processedBlocks.set(0)
         fallbackBlocks.set(0)
-        selected = plugin
+        selected = plugin.takeIf { com.example.sdr.BuildConfig.PLUGINS_ENABLED }
     }
 
     fun updateGain(value: Double) {
@@ -167,6 +169,7 @@ internal class PluginManager(private val context: Context) {
     }
 
     fun play() {
+        if (!com.example.sdr.BuildConfig.PLUGINS_ENABLED) return
         if (playing || selected == null) return
         error = null
         processedBlocks.set(0)
