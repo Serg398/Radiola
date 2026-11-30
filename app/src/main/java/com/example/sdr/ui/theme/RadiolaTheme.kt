@@ -17,10 +17,11 @@ import androidx.compose.ui.text.TextStyle
 
 /** Observable palette shared by Compose and native Canvas drawing. */
 internal object RadiolaColors {
-    enum class Theme(val label: String) { LIGHT("Standard"), DARK("Amber"), MONOCHROME("Monochrome"), OLED("OLED") }
+    enum class Theme(val label: String) { LIGHT("Standard"), DARK("Amber"), MONOCHROME("Monochrome"), OLED("OLED"), NEON_OLED("Neon OLED") }
     var selected by mutableStateOf(Theme.LIGHT)
         private set
     val dark get() = selected != Theme.LIGHT
+    private val oled get() = selected == Theme.OLED || selected == Theme.NEON_OLED
     fun select(theme: Theme, context: android.content.Context) {
         selected = theme
         context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE)
@@ -38,14 +39,31 @@ internal object RadiolaColors {
             val level = if (gray < .14f) 0f else gray
             Color(level, level, level, night.alpha)
         }
+        Theme.NEON_OLED -> {
+            val brightness = night.red * .2126f + night.green * .7152f + night.blue * .0722f
+            val chroma = maxOf(night.red, night.green, night.blue) - minOf(night.red, night.green, night.blue)
+            when {
+                brightness < .14f -> Color.Black.copy(alpha = night.alpha)
+                chroma > .12f -> Color(.15f * brightness, .62f * brightness, brightness, night.alpha)
+                else -> Color(brightness * .85f, brightness * .94f, brightness, night.alpha)
+            }
+        }
     }
     val background get() = adaptive(Color(0xFFF1F3F6), Color(0xFF101214))
-    val surface get() = if (selected == Theme.OLED) Color.Black else adaptive(Color(0xFFFFFFFF), Color(0xFF1A1D20))
+    val surface get() = if (oled) Color.Black else adaptive(Color(0xFFFFFFFF), Color(0xFF1A1D20))
     val sidebar get() = adaptive(Color(0xFFE8ECF1), Color(0xFF16191C))
     val border get() = adaptive(Color(0xFFCAD2DD), Color(0xFF3C4248))
-    val primary get() = if (selected == Theme.OLED) Color(0xFFD8D8D8) else adaptive(Color(0xFF205BCB), Color(0xFFE8B36A))
+    val primary get() = when (selected) {
+        Theme.NEON_OLED -> Color(0xFF409CFF)
+        Theme.OLED -> Color(0xFFD8D8D8)
+        else -> adaptive(Color(0xFF205BCB), Color(0xFFE8B36A))
+    }
     val receiveChannel get() = if (dark) Color(0xFFEF6666) else Color(0xFFC63737)
-    val primaryTint get() = if (selected == Theme.OLED) Color(0xFF202020) else adaptive(Color(0xFFE3ECFC), Color(0xFF393025))
+    val primaryTint get() = when (selected) {
+        Theme.NEON_OLED -> Color(0xFF071A30)
+        Theme.OLED -> Color(0xFF202020)
+        else -> adaptive(Color(0xFFE3ECFC), Color(0xFF393025))
+    }
     val text get() = adaptive(Color(0xFF202B3B), Color(0xFFECEEF0))
     val secondaryText get() = adaptive(Color(0xFF53647A), Color(0xFFACB3BC))
     val plot get() = adaptive(Color(0xFFFAFBFD), Color(0xFF111416))

@@ -29,6 +29,8 @@ internal fun optionLabel(value: String): String = when (value) {
     "Classic" -> stringResource(R.string.ui_classic)
     "Amber" -> stringResource(R.string.ui_amber)
     "Monochrome" -> stringResource(R.string.ui_monochrome)
+    "Neon OLED" -> stringResource(R.string.ui_neon_oled)
+    "Neon blue" -> stringResource(R.string.ui_neon_blue)
     "Auto" -> stringResource(R.string.ui_auto)
     "Lock" -> stringResource(R.string.ui_lock)
     "Analog" -> stringResource(R.string.ui_analog)

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_neon_oled">Neon OLED</string>
+    <string name="ui_neon_blue">Neon blue</string>
     <string name="ui_monochrome">Monochrome</string>
     <string name="app_name">Радиола</string>
     <string name="ui_settings">Settings</string>

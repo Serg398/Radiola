@@ -111,11 +111,27 @@ class WaterfallView(
         }
     }
     private val monochromePalette = IntArray(256) { index -> Color.rgb(index, index, index) }
+    private val neonPalette = IntArray(256) { index ->
+        val t = index / 255f
+        when {
+            t < .4f -> Color.rgb(0, (t * 60).toInt(), (t * 270).toInt())
+            t < .8f -> {
+                val s = (t - .4f) / .4f
+                Color.rgb((s * 35).toInt(), (24 + s * 132).toInt(), (108 + s * 147).toInt())
+            }
+            else -> {
+                val s = (t - .8f) / .2f
+                Color.rgb((35 + s * 205).toInt().coerceIn(0, 255),
+                    (156 + s * 94).toInt().coerceIn(0, 255), 255)
+            }
+        }
+    }
     private var palette = coolPalette
     internal fun setPalette(theme: com.example.sdr.platform.WaterfallTheme) {
         val colors = when (theme) {
             com.example.sdr.platform.WaterfallTheme.MONOCHROME -> monochromePalette
             com.example.sdr.platform.WaterfallTheme.AMBER -> warmPalette
+            com.example.sdr.platform.WaterfallTheme.NEON -> neonPalette
             else -> coolPalette
         }
         if (palette === colors) return
