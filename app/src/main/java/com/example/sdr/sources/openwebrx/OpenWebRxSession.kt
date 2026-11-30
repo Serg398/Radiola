@@ -144,7 +144,8 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     private var changingProfile = false
     private var frames = 0
     private var frameId = 0L
-    private var retry = 0
+    private var retry by mutableIntStateOf(0)
+    override val reconnecting get() = active && retry > 0
     @Volatile private var lastAudioAt = 0L
     @Volatile private var lastPacketAt = 0L
     @Volatile private var lastFftAt = 0L

@@ -113,9 +113,10 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     private var frameGeneration = 0L
     private var framesInWindow = 0
     private var fpsAt = 0L
-    private var reconnectAttempt = 0
-    private var audioAttempt = 0
-    private var waterAttempt = 0
+    private var reconnectAttempt by mutableIntStateOf(0)
+    private var audioAttempt by mutableIntStateOf(0)
+    private var waterAttempt by mutableIntStateOf(0)
+    override val reconnecting get() = active && (reconnectAttempt > 0 || audioAttempt > 0 || waterAttempt > 0)
     private var lastMetricsAt = 0L
     private var renderedFrames = 0
     private var lastCacheNs = 0L

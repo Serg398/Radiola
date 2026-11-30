@@ -116,6 +116,7 @@ class WebSdrLifecycleTest {
                 main { owned.tune(oldFrequency); owned.requestMode(oldMode) }
                 soundSockets.toList().forEach { it.close(1011, "test cancel retry") }
                 await("Audio retry was not scheduled") { owned.state == ReceiverConnectionState.Connecting }
+                main { assertTrue("Reconnect status was not exposed", owned.reconnecting) }
                 main { context.startService(Intent(context, WebSdrService::class.java).setAction(WebSdrService.STOP)) }
                 await("STOP failed to cancel receiver") { !owned.active && runtime.serviceOwner == null }
                 val count = server.requestCount

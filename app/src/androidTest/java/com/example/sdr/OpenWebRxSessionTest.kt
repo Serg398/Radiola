@@ -188,7 +188,9 @@ class OpenWebRxSessionTest {
             }
             assertEquals(1, sockets.size)
             sockets.first().close(1011, "test reconnect")
+            await("Reconnect status was not exposed") { session!!.reconnecting }
             await("Session did not reconnect") { sockets.size > 1 && session!!.state == ReceiverConnectionState.Connected }
+            main { assertFalse(session!!.reconnecting) }
             main {
                 assertEquals(DemodulationMode.CW, session!!.mode)
                 assertEquals(7_101_000L, session!!.frequencyHz)

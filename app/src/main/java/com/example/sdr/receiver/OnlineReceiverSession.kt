@@ -25,6 +25,7 @@ internal interface OnlineReceiverSession {
     fun requestServerMode(id: String) = Unit
     fun clearDecodedText() = Unit
     val state: ReceiverConnectionState
+    val reconnecting: Boolean get() = false
     val error: String?
     val waterfallWarning: String?
     val frequencyHz: Long
