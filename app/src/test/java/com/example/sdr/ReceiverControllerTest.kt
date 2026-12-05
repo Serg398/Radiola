@@ -36,6 +36,7 @@ class ReceiverControllerTest {
         fun drain() { repeat(100) { if (queue.isEmpty()) return; one() }; error("Unbounded command loop") }
     }
     private class Hardware : ReceiverController.Backend {
+        override var minimumTuneIntervalMs = 0L
         val calls = mutableListOf<String>()
         var connected = true
         var starting: (() -> Unit)? = null
@@ -59,6 +60,32 @@ class ReceiverControllerTest {
         val events = mutableListOf<ReceiverSnapshot>()
         val controller = ReceiverController(worker, hardware, events::add)
         fun start() { controller.start("usb", 100L, DemodulationMode.AM, ReceiverGain()); worker.drain() }
+    }
+
+    @Test fun pacedTransportKeepsOnlyLatestTuneAndAppliesFinalFrequency() {
+        val worker = Worker()
+        val hardware = Hardware().apply { minimumTuneIntervalMs = 80 }
+        var now = 0L
+        val delayed = ArrayDeque<Runnable>()
+        val controller = ReceiverController(worker, hardware, {}, nowMs = { now },
+            scheduleAfter = { delay, work -> assertEquals(80L, delay); delayed.add(work) })
+        controller.start("tcp", 100, DemodulationMode.AM, ReceiverGain()); worker.drain()
+        controller.tune(200); worker.drain()
+        controller.tune(201); worker.drain()
+        repeat(100) { controller.tune(300L + it) }
+        assertEquals(listOf("start:100", "tune:200"), hardware.calls)
+        assertEquals(1, delayed.size)
+        now = 80
+        worker.execute(delayed.removeFirst()); worker.drain()
+        assertEquals("tune:399", hardware.calls.last())
+        assertEquals(399L, controller.snapshot().appliedHz)
+        controller.tune(500); worker.drain()
+        controller.stop()
+        now = 160
+        worker.execute(delayed.removeFirst()); worker.drain()
+        assertEquals("stop", hardware.calls.last())
+        assertFalse(hardware.calls.contains("tune:500"))
+        assertEquals(ReceiverState.Idle, controller.snapshot().state)
     }
 
     @Test fun stopCancelsQueuedStart() {

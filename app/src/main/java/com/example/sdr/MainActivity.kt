@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
                     @Suppress("DEPRECATION")
                     val detached = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
-                    if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED &&
+                    if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED && !receiverSession.isTcp &&
                         detached?.deviceName == device?.deviceName &&
                         receiverSession.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running))
                         receiverSession.stop("USB device disconnected")
@@ -396,7 +396,7 @@ class MainActivity : ComponentActivity() {
         }
         receiverSnapshot = value
         if (streaming && !wasRunning) {
-            NativeSdr.tunerGains().takeIf { it.isNotEmpty() }?.let { gainSteps = it.sorted() }
+            gainSteps = NativeSdr.tunerGains().takeIf { it.isNotEmpty() }?.sorted() ?: com.example.sdr.receiver.ReceiverGain.defaultSteps
             startVisualFrames()
         } else if (!streaming) {
             choreographer.removeFrameCallback(spectrumFrameCallback)

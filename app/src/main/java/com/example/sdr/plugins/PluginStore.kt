@@ -58,7 +58,7 @@ internal class PluginStore(private val context: Context) {
         require(name.length in 1..80 && version.length in 1..24) { "Invalid plugin name or version" }
         val output = PluginPort.valueOf(json.getString("output"))
         require(output == PluginPort.PCM || output == PluginPort.CARD) { "Unsupported audio output" }
-        val supportedSources = if (input == PluginPort.CHANNEL_IQ) setOf(pluginSources.getValue("rtl-sdr"))
+        val supportedSources = if (input == PluginPort.CHANNEL_IQ) setOf(pluginSources.getValue("rtl-sdr"), pluginSources.getValue("rtl-tcp"))
             else supportedPluginSources()
         val sources = if (json.has("sources")) {
             val declared = json.getJSONArray("sources")

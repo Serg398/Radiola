@@ -15,8 +15,10 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.example.sdr.DemodulationMode
 import com.example.sdr.NativeSdr
 import com.example.sdr.RadiolaApplication
@@ -51,6 +53,16 @@ class ReceiverRuntime(private val context: Context) {
     }
     var pendingStart: UsbDevice? = null
         private set
+    var pendingTcpStart: com.example.sdr.sources.rtltcp.RtlTcpEndpoint? = null
+        private set
+    val hasPendingStart get() = pendingStart != null || pendingTcpStart != null
+    private val tcpPreferences = context.getSharedPreferences("rtl_tcp", Context.MODE_PRIVATE)
+    var tcpHost by mutableStateOf(tcpPreferences.getString("host", "").orEmpty()); private set
+    var tcpPort by mutableIntStateOf(tcpPreferences.getInt("port", 1234)); private set
+    fun saveTcpEndpoint(value: com.example.sdr.sources.rtltcp.RtlTcpEndpoint) {
+        tcpHost = value.host; tcpPort = value.port
+        tcpPreferences.edit { putString("host", value.host).putInt("port", value.port) }
+    }
     private var visible = 0
     private var focusHeld = false
     private var lastMetricsAt = 0L
@@ -74,7 +86,7 @@ class ReceiverRuntime(private val context: Context) {
         override fun onReceive(context: Context, intent: Intent) {
             @Suppress("DEPRECATION")
             val detached = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
-            if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED &&
+            if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED && !session.isTcp &&
                 (detached?.deviceName == pendingStart?.deviceName || !session.deviceAvailable())) stop("USB device disconnected")
             if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY &&
                 session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running)) stop("Headphones disconnected")
@@ -87,13 +99,21 @@ class ReceiverRuntime(private val context: Context) {
                 rds = if (mode == DemodulationMode.WFM) NativeSdr.rds().information() else RdsInformation()
                 if (SystemClock.elapsedRealtime() - lastMetricsAt > 5000) {
                     val output = session.audioMetrics()
-                    Log.d("ReceiverAudio", "ring_frames=${stats[11]} trimmed_samples=${stats[10]} overflow_samples=${stats[5]} track_frames=${output.queuedFrames} route=${output.route}")
+                    Log.d("ReceiverAudio", "ring_frames=${stats[11]} trimmed_samples=${stats[10]} overflow_samples=${stats[5]} track_frames=${output.queuedFrames} underruns=${output.underruns} route=${output.route}")
                     val visual = NativeSdr.visualStats()
+                    if (session.isTcp) {
+                        val tcp = NativeSdr.tcpStats()
+                        Log.d("ReceiverNetwork", "bytes=${tcp[0]} reads=${tcp[1]} blocks=${tcp[2]} elapsed_ms=${(tcp[4]-tcp[3])/1_000_000} max_gap_ms=${tcp[5]/1_000_000.0} gaps20=${tcp[6]} gaps50=${tcp[7]} max_queued_bytes=${tcp[8]} queued_bytes=${tcp[9]}")
+                    }
                     fun average(offset: Int) = if (visual[offset+1] == 0L) 0.0 else visual[offset] / visual[offset+1] / 1_000_000.0
                     Log.d("ReceiverVisual", "demod_ms=${average(0)} fft_ms=${average(3)} fft_count=${visual[4]} submitted=${visual[9]} replaced=${visual[10]} jni_ms=${average(6)} spectrum_draw_ms=${RenderTimings.spectrum.meanMs()} waterfall_draw_ms=${RenderTimings.waterfall.meanMs()} history_ms=${RenderTimings.history.meanMs()} cache_ms=${RenderTimings.cache.meanMs()} cache_max_ms=${RenderTimings.cache.maximumNs / 1_000_000.0} frame_age_ms=${RenderTimings.frameAge.meanMs()}")
                     lastMetricsAt = SystemClock.elapsedRealtime()
                 }
-                if (stats[2] != 1L) stop("Stream stopped: ${stats[3]}")
+                if (stats[2] != 1L) stop(if (session.isTcp) when (stats[3]) {
+                    -114L -> "RTL-TCP IQ stream timed out"
+                    -115L -> "RTL-TCP server disconnected"
+                    else -> "RTL-TCP network read failed"
+                } else "Stream stopped: ${stats[3]}")
                 else handler.postDelayed(this, 500)
             }
         }
@@ -124,10 +144,20 @@ class ReceiverRuntime(private val context: Context) {
         try { context.startForegroundService(Intent(context, ReceiverService::class.java).setAction(ReceiverService.START)) }
         catch (error: Exception) { pendingStart = null; session.stop("Cannot start receiver service: ${error.message}") }
     }
+    fun requestTcpStart(endpoint: com.example.sdr.sources.rtltcp.RtlTcpEndpoint) {
+        if (session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) || hasPendingStart) return
+        saveTcpEndpoint(endpoint)
+        pendingTcpStart = endpoint
+        session.prepareTcpStart(endpoint, session.snapshot().requestedHz, mode, gain)
+        try { context.startForegroundService(Intent(context, ReceiverService::class.java).setAction(ReceiverService.START)) }
+        catch (error: Exception) { pendingTcpStart = null; session.stop("Cannot start receiver service: ${error.message}") }
+    }
     fun startFromService() {
-        val device = pendingStart ?: return
-        pendingStart = null
-        if (usb.deviceList[device.deviceName] == null || !usb.hasPermission(device)) { stop("USB device disconnected"); return }
+        val device = pendingStart
+        val tcp = pendingTcpStart
+        if (device == null && tcp == null) return
+        pendingStart = null; pendingTcpStart = null
+        if (tcp == null && (device == null || usb.deviceList[device.deviceName] == null || !usb.hasPermission(device))) { stop("USB device disconnected"); return }
         if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             stop("Audio focus unavailable"); return
         }
@@ -135,7 +165,7 @@ class ReceiverRuntime(private val context: Context) {
         session.activateStart()
     }
     fun stop(error: String? = null) {
-        pendingStart = null
+        pendingStart = null; pendingTcpStart = null
         session.stop(error)
     }
     private fun accept(value: ReceiverSnapshot) {

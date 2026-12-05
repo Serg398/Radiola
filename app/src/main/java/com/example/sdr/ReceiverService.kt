@@ -21,6 +21,7 @@ class ReceiverService : Service() {
     private var lastNotificationAt = 0L
     private var lastState = ReceiverState.Idle
     private var ownedSessionId = -1L
+    private var networkWakeLock: android.os.PowerManager.WakeLock? = null
     private val observer: (ReceiverSnapshot) -> Unit = { value ->
         val now = android.os.SystemClock.elapsedRealtime()
         if (value.state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) &&
@@ -44,9 +45,13 @@ class ReceiverService : Service() {
         else startForeground(1, notification(runtime.snapshot))
         when (intent?.action) {
             STOP -> runtime.stop()
-            START -> { ownedSessionId = runtime.session.snapshot().sessionId; runtime.startFromService() }
+            START -> {
+                ownedSessionId = runtime.session.snapshot().sessionId
+                if (runtime.session.isTcp && networkWakeLock == null) acquireNetworkWakeLock()
+                runtime.startFromService()
+            }
         }
-        if (runtime.pendingStart == null && runtime.session.snapshot().state in listOf(ReceiverState.Idle, ReceiverState.Error)) {
+        if (!runtime.hasPendingStart && runtime.session.snapshot().state in listOf(ReceiverState.Idle, ReceiverState.Error)) {
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
         }
         return START_NOT_STICKY
@@ -56,7 +61,7 @@ class ReceiverService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, ReceiverService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val title = "%.3f %s · %s".format(java.util.Locale.US, value.requestedHz/1_000_000.0, AppLanguages.wrap(this).getString(R.string.ui_mhz), runtime.mode.label)
-        val text = "${AppLanguages.wrap(this).getString(R.string.app_name)} · RTL-SDR"
+        val text = "${AppLanguages.wrap(this).getString(R.string.app_name)} · ${if (runtime.session.isTcp) "RTL-TCP" else "RTL-SDR"}"
         val builder = Notification.Builder(this, "receiver").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setContentText(text)
@@ -64,6 +69,7 @@ class ReceiverService : Service() {
         return playback.decorate(builder, title, text, open, stop, value.state == ReceiverState.Running)
     }
     override fun onDestroy() {
+        networkWakeLock?.let { if (it.isHeld) it.release() }; networkWakeLock = null
         playback.release()
         runtime.removeObserver(observer)
         if (runtime.serviceOwner === this) {
@@ -76,6 +82,11 @@ class ReceiverService : Service() {
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
+    @android.annotation.SuppressLint("WakelockTimeout") // Owned by the foreground media service, released in onDestroy.
+    private fun acquireNetworkWakeLock() {
+        networkWakeLock = getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Radiola:RTL-TCP").apply { setReferenceCounted(false); acquire() }
+    }
     companion object {
         const val START = "com.example.sdr.START"
         const val STOP = "com.example.sdr.STOP"

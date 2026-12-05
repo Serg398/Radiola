@@ -141,6 +141,13 @@ internal fun ReceiverScreen(
     val online = presentation.online
     val uiState = presentation.state
     val source = uiState.source
+    val rtlTcp = source == ReceiverSource.RTL_TCP
+    var showTcpAddress by remember { mutableStateOf(false) }
+    if (showTcpAddress) RtlTcpAddressDialog(presentation.rtlTcpHost, presentation.rtlTcpPort,
+        onDismiss = { showTcpAddress = false }, onConnect = { endpoint ->
+            showTcpAddress = false
+            if (onTune()) { onPlaybackStart(); presentation.startRtlTcp(endpoint) }
+        })
     val selectedPlugin = plugins.selected
     val plugin = selectedPlugin?.takeIf { com.example.sdr.BuildConfig.PLUGINS_ENABLED && source in it.sources }
     var pluginLayout by rememberSaveable(plugin?.id) {
@@ -293,16 +300,16 @@ internal fun ReceiverScreen(
                                 selected = "Receiver"
                             }
                         },
-                        connected = if (remote) webSession.state == ReceiverConnectionState.Connected else connected && permitted,
+                        connected = if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else connected && permitted,
                         action = if (remote) {
                             if (online.pending) "CANCEL" else when (webSession.state) {
                                 ReceiverConnectionState.Connecting -> "CANCEL"
                                 ReceiverConnectionState.Connected -> "DISCONNECT"
                                 else -> "CONNECT"
                             }
-                        } else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!permitted) "ACCESS" else "START",
+                        } else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!permitted && !rtlTcp) "ACCESS" else "START",
                         enabled = if (remote) webSdrReceiverUrl != null || webSession.active || online.pending
-                            else ((!streamPending && connected) || starting),
+                            else ((!streamPending && (connected || rtlTcp)) || starting),
                         onAction = {
                         if (remote) {
                             if (webSession.active || online.pending) online.disconnect()
@@ -310,6 +317,7 @@ internal fun ReceiverScreen(
                         } else {
                         when {
                             streaming || starting -> onStopStream()
+                            rtlTcp -> { showTcpAddress = true }
                             !permitted -> onRequestPermission()
                             else -> onStartStream()
                         }
@@ -483,7 +491,8 @@ internal fun ReceiverScreen(
                 }
                 if (!remote && selected == "Receiver") {
                     ReceiverErrorNotice(receiverError,
-                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp))
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp),
+                        sourceLabel = source.storedValue)
                 }
             }
         }

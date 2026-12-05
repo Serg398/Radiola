@@ -49,7 +49,7 @@ LICENSE             # необязательно
   "runtime": "web-worker",
   "input": "PCM",
   "output": "CARD",
-  "sources": ["rtl-sdr", "websdr", "openwebrx"],
+  "sources": ["rtl-sdr", "rtl-tcp", "websdr", "openwebrx"],
   "initialSize": "EXPANDED"
 }
 ```
@@ -61,11 +61,11 @@ LICENSE             # необязательно
 | `apiVersion`, `runtime` | Обязательные `2` и `"web-worker"` |
 | `input` | `PCM` или `CHANNEL_IQ` |
 | `output` | `CARD` или `PCM`. В обоих случаях плагин имеет карточку |
-| `sources` | Непустой список уникальных `rtl-sdr`, `websdr`, `openwebrx`; для IQ — только `rtl-sdr` |
+| `sources` | Непустой список уникальных `rtl-sdr`, `rtl-tcp`, `websdr`, `openwebrx`; для IQ — `rtl-sdr` и `rtl-tcp` |
 | `initialSize` | `COMPACT` (по умолчанию), `EXPANDED`, `FULL` |
 | `startMode` | Необязательный режим, который хост запрашивает при нажатии START, например `USB` |
 
-Без `sources` PCM-плагин доступен всем трём источникам, IQ-плагин — USB.
+Без `sources` PCM-плагин доступен всем четырём источникам, IQ-плагин — USB и RTL-TCP.
 Плагин не выбирает источник и не подключается к серверу: это делает пользователь.
 Выбор в списке сам по себе не меняет модуляцию. `startMode` применяется только кнопкой START в шапке.
 
@@ -156,8 +156,8 @@ radiola.onPcm(block => {
 
 ## Вход IQ
 
-Манифест: `"input": "CHANNEL_IQ"`, `"sources": ["rtl-sdr"]`. Регистрируйте `radiola.onIq`.
-Это копия IQ настроенного канала **до фильтра модуляции**, а не весь широкополосный USB-поток.
+Манифест: `"input": "CHANNEL_IQ"`, `"sources": ["rtl-sdr", "rtl-tcp"]`. Регистрируйте `radiola.onIq`.
+Это копия IQ настроенного канала **до фильтра модуляции**, а не весь широкополосный входной поток.
 Текущий тракт выдаёт 240000 комплексных отсчётов/с; всегда проверяйте `rate`.
 
 Поля: `bytes`, `format: "s16le"`, `rate`, `frequencyHz`, `bandwidthHz`, `passbandOffsetHz`,

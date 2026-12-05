@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_rtl_tcp_timeout">RTL-TCP: no IQ data for 5 seconds. Check the server and network.</string>
+    <string name="ui_rtl_tcp_disconnected">RTL-TCP server disconnected</string>
+    <string name="ui_rtl_tcp_read_failed">RTL-TCP network read failed</string>
+    <string name="ui_rtl_tcp_host">Server address</string>
+    <string name="ui_rtl_tcp_port">Port</string>
     <string name="ui_neon_oled">Neon OLED</string>
     <string name="ui_neon_blue">Neon blue</string>
     <string name="ui_monochrome">Monochrome</string>

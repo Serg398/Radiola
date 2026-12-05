@@ -49,7 +49,7 @@ Example PCM analyzer:
   "runtime": "web-worker",
   "input": "PCM",
   "output": "CARD",
-  "sources": ["rtl-sdr", "websdr", "openwebrx"],
+  "sources": ["rtl-sdr", "rtl-tcp", "websdr", "openwebrx"],
   "initialSize": "EXPANDED"
 }
 ```
@@ -61,11 +61,11 @@ Example PCM analyzer:
 | `apiVersion`, `runtime` | Required: `2` and `"web-worker"` |
 | `input` | `PCM` or `CHANNEL_IQ` |
 | `output` | `CARD` or `PCM`; both have a card UI |
-| `sources` | Nonempty list of unique `rtl-sdr`, `websdr`, `openwebrx`; IQ supports only `rtl-sdr` |
+| `sources` | Nonempty list of unique `rtl-sdr`, `rtl-tcp`, `websdr`, `openwebrx`; IQ supports `rtl-sdr` and `rtl-tcp` |
 | `initialSize` | `COMPACT` (default), `EXPANDED`, `FULL` |
 | `startMode` | Optional mode requested by the host's START button, e.g. `USB` |
 
-If `sources` is omitted, PCM supports all three sources and IQ supports USB only.
+If `sources` is omitted, PCM supports all four sources and IQ supports USB and RTL-TCP.
 The user chooses and connects the source. Selecting a plugin does not change modulation.
 `startMode` is applied by the card header's START button.
 
@@ -157,8 +157,8 @@ next index. Sample count is `block.bytes.byteLength / 2`.
 
 ## IQ input
 
-Use `"input": "CHANNEL_IQ"`, `"sources": ["rtl-sdr"]`, and `radiola.onIq`.
-This is a copy of the tuned channel IQ **before the modulation filter**, not the complete wideband USB stream.
+Use `"input": "CHANNEL_IQ"`, `"sources": ["rtl-sdr", "rtl-tcp"]`, and `radiola.onIq`.
+This is a copy of the tuned channel IQ **before the modulation filter**, not the complete wideband input stream.
 The current path supplies 240000 complex samples/s; always read `rate`.
 
 Fields: `bytes`, `format: "s16le"`, `rate`, `frequencyHz`, `bandwidthHz`, `passbandOffsetHz`,

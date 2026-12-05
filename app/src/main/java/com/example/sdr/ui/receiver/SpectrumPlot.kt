@@ -123,8 +123,8 @@ internal fun AmberSpectrum(
             ),
             Offset(channelLeft, top), Size(channelWidth, height)
         )
-        drawLine(RadiolaColors.receiveChannel.copy(alpha = 0.5f), Offset(channelLeft, top), Offset(channelLeft, bottom), 1.dp.toPx())
-        drawLine(RadiolaColors.receiveChannel.copy(alpha = 0.5f), Offset(channelRight, top), Offset(channelRight, bottom), 1.dp.toPx())
+        drawLine(RadiolaColors.receiveChannel.copy(alpha = if (passbandOffsetHz > 0) .08f else .22f), Offset(channelLeft, top), Offset(channelLeft, bottom), .65.dp.toPx())
+        drawLine(RadiolaColors.receiveChannel.copy(alpha = if (passbandOffsetHz < 0) .08f else .22f), Offset(channelRight, top), Offset(channelRight, bottom), .65.dp.toPx())
         drawLine(RadiolaColors.receiveChannel.copy(alpha = 201f / 255f), Offset(center, top), Offset(center, bottom), 1.dp.toPx())
         }
         RenderTimings.spectrum.record(System.nanoTime() - started)

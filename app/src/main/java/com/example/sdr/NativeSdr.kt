@@ -6,9 +6,14 @@ object NativeSdr {
     }
 
     external fun startStream(fd: Int, frequencyHz: Long): Int
+    external fun startTcpStream(fd: Int, frequencyHz: Long, tunerType: Int, gainCount: Int): Int
+    external fun cancelTcpStream()
     external fun stopStream()
     external fun streamStats(): LongArray
     external fun visualStats(): LongArray
+    /** bytes, recv calls, blocks, start/last/max-gap ns, gaps >20/>50 ms, max/current socket backlog bytes.
+     * Counters are sampled independently; this is diagnostic telemetry, not a transactional snapshot. */
+    external fun tcpStats(): LongArray
     external fun rds(): RdsFrame
     external fun receiverRates(): IntArray
     external fun setFrequency(frequencyHz: Long): Int

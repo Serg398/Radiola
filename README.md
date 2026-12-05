@@ -1,7 +1,9 @@
 # Радиола — SDR-приёмник для Android
 
 Радиола принимает сигналы через **RTL-SDR Blog V4 по USB OTG** и подключается к
-удалённым приёмникам **WebSDR** и **OpenWebRX**. Для онлайн-приёма нужен интернет, донгл не требуется.
+удалённым приёмникам **WebSDR** и **OpenWebRX**. Также доступен **RTL-TCP**:
+донгл подключается к серверу, а IQ и звук обрабатываются на телефоне, как при USB-приёме.
+Для онлайн-приёма через WebSDR/OpenWebRX донгл не требуется.
 
 **[Скачать актуальный APK](https://github.com/Serg398/Radiola/releases/latest)** ·
 [Все версии](https://github.com/Serg398/Radiola/releases) · [Список изменений](CHANGELOG.md)
@@ -67,6 +69,8 @@ APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
 Подробнее: [архитектура](docs/ARCHITECTURE.md), [выпуск и подпись](docs/RELEASING.md),
 [изменения](CHANGELOG.md), [избранное](docs/FAVORITES.md), [радиофакс](docs/FAX.md),
 [DeepCW](docs/DEEPCW.md), [CWformer](docs/CWFORMER.md), [HamNoise](docs/HAMNOISE.md).
+
+Подключение и устройство сетевого IQ-тракта: [RTL-TCP](docs/RTL_TCP.md).
 
 Документация экспериментального API плагинов: [на русском](docs/PLUGINS.ru.md) · [English](docs/PLUGINS.en.md).
 В публичной сборке плагины отключены.

@@ -33,6 +33,9 @@ internal class ReceiverPresentation(
     private val usbBandwidth: (Int?) -> Unit,
     initialFtx: FtxMode? = null, private val onFtxChange: (FtxMode?) -> Unit = {},
 ) {
+    val rtlTcpHost get() = usb.tcpHost
+    val rtlTcpPort get() = usb.tcpPort
+    fun startRtlTcp(endpoint: com.example.sdr.sources.rtltcp.RtlTcpEndpoint) = usb.requestTcpStart(endpoint)
     var favoriteError by mutableStateOf<String?>(null); private set
     var applyingFavorite by mutableStateOf<String?>(null); private set
     private var favoriteJob: kotlinx.coroutines.Job? = null
@@ -47,8 +50,9 @@ internal class ReceiverPresentation(
             frequencyHz = current.frequencyHz, mode = current.mode,
             bandwidthHz = if (if (current.source.online) session.bandwidthDefault else defaultBandwidth) null else current.bandwidthHz,
             source = current.source,
-            serverUrl = if (!current.source.online) null else if (current.source == ReceiverSource.OPEN_WEB_RX) online.openWebRxReceiver?.url else online.receiverUrl,
-            serverName = if (current.source.online) online.selectedName else "",
+            serverUrl = if (current.source == ReceiverSource.RTL_TCP) runCatching { com.example.sdr.sources.rtltcp.RtlTcpEndpoint(usb.tcpHost, usb.tcpPort).key }.getOrNull()
+                else if (!current.source.online) null else if (current.source == ReceiverSource.OPEN_WEB_RX) online.openWebRxReceiver?.url else online.receiverUrl,
+            serverName = if (current.source == ReceiverSource.RTL_TCP) usb.tcpHost else if (current.source.online) online.selectedName else "",
             bandId = if (current.source.online) session.bandIds.getOrNull(session.currentBand) else null,
             bandName = band?.name.orEmpty(), serverMode = if (current.source.online && ftxMode == null) session.serverModeId else null,
             ftx = ftxMode)
@@ -88,6 +92,11 @@ internal class ReceiverPresentation(
                         online.selectPage("Radio")
                     } else {
                         online.disconnect()
+                        if (value.source == ReceiverSource.RTL_TCP && value.serverUrl != null) {
+                            val endpoint = com.example.sdr.sources.rtltcp.RtlTcpEndpoint.fromKey(value.serverUrl)
+                            if (endpoint.host != usb.tcpHost || endpoint.port != usb.tcpPort) usb.stop()
+                            usb.saveTcpEndpoint(endpoint)
+                        }
                         changeMode(value.mode)
                         usbStep(value.frequencyHz - local().frequencyHz)
                     }
@@ -164,7 +173,7 @@ internal class ReceiverPresentation(
                     hz != kotlin.math.floor(hz)) return "Frequency must be a positive integer in Hz"
                 val frequency = hz.toLong()
                 val inRange = when (source) {
-                    ReceiverSource.USB -> frequency in localTuningRange
+                    ReceiverSource.USB, ReceiverSource.RTL_TCP -> frequency in localTuningRange
                     ReceiverSource.WEB_SDR -> session.bands.any { it.contains(frequency) }
                     ReceiverSource.OPEN_WEB_RX -> session.bands.getOrNull(session.currentBand)
                         ?.contains(frequency) == true

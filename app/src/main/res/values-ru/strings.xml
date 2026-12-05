@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_rtl_tcp_timeout">RTL-TCP: нет IQ-данных более 5 секунд. Проверьте сервер и сеть.</string>
+    <string name="ui_rtl_tcp_disconnected">Сервер RTL-TCP отключился</string>
+    <string name="ui_rtl_tcp_read_failed">Ошибка чтения потока RTL-TCP</string>
+    <string name="ui_rtl_tcp_host">Адрес сервера</string>
+    <string name="ui_rtl_tcp_port">Порт</string>
     <string name="ui_neon_oled">Неон OLED</string>
     <string name="ui_neon_blue">Синий неон</string>
     <string name="ui_monochrome">Монохромная</string>

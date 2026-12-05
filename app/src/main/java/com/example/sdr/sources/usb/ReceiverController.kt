@@ -19,9 +19,12 @@ data class ReceiverSnapshot(
 class ReceiverController(
     private val executor: Executor,
     private val backend: Backend,
-    private val listener: (ReceiverSnapshot) -> Unit
+    private val listener: (ReceiverSnapshot) -> Unit,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val scheduleAfter: ((Long, Runnable) -> Unit)? = null
 ) {
     interface Backend {
+        val minimumTuneIntervalMs: Long get() = 0
         fun available(device: String): Boolean
         fun start(device: String, hz: Long, mode: DemodulationMode, gain: ReceiverGain): Int
         fun stop()
@@ -57,6 +60,7 @@ class ReceiverController(
     private var gainId = 0L
     private var scheduled = false
     private var closed = false
+    private var lastTuneAtMs: Long? = null
 
     fun snapshot(): ReceiverSnapshot = synchronized(lock) { snapshot }
     private fun publish(value: ReceiverSnapshot = snapshot) {
@@ -117,6 +121,16 @@ class ReceiverController(
         val next = synchronized(lock) {
             val result = stop ?: start.takeIf { startReady } ?:
                 (if (snapshot.state == ReceiverState.Running) listOfNotNull(tune, modeCommand, gainCommand).minByOrNull { it.id } else null) ?: warm
+            // Keep the latest pending frequency until the transport can accept
+            // another retune. Do not sleep with a stale Tune already dequeued.
+            if (result?.action is Action.Tune && scheduleAfter != null) {
+                val previous = lastTuneAtMs
+                val delay = if (previous == null) 0 else backend.minimumTuneIntervalMs - (nowMs() - previous)
+                if (delay > 0) {
+                    scheduleAfter.invoke(delay, Runnable(::runOne))
+                    return
+                }
+            }
             when (result?.action) {
                 Action.Stop -> stop = null
                 is Action.Start -> start = null
@@ -142,6 +156,7 @@ class ReceiverController(
         try {
             when (action) {
                 is Action.Start -> {
+                    lastTuneAtMs = null
                     val settings = synchronized(lock) { Triple(snapshot.requestedHz, mode, gain) }
                     val result = if (backend.available(action.device))
                         backend.start(action.device, settings.first, settings.second, settings.third) else -101
@@ -165,6 +180,7 @@ class ReceiverController(
                 }
                 is Action.Tune -> {
                     val result = backend.tune(action.hz)
+                    lastTuneAtMs = nowMs()
                     synchronized(lock) {
                         if (command.session == snapshot.sessionId && command.id == tuneId)
                             publish(snapshot.copy(appliedHz = if (result == 0) action.hz else snapshot.appliedHz,

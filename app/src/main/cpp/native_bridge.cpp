@@ -22,6 +22,7 @@
 #include "tuning_plan.h"
 #include "squelch.h"
 #include "rf_gain_controller.h"
+#include "rtl_tcp_transport.h"
 
 namespace {
 constexpr int spectrumSize = 8192;
@@ -34,6 +35,9 @@ struct SpectrumJob {
 struct StreamState {
     rtlsdr_dev_t *device = nullptr;
     int fd = -1;
+    bool tcp = false;
+    int tcp_tuner = 0, tcp_gain_count = 0;
+    RtlTcpReceiveMetrics tcp_metrics;
     std::thread worker;
     std::atomic<uint64_t> bytes{0};
     std::atomic<uint64_t> blocks{0};
@@ -48,6 +52,7 @@ struct StreamState {
     std::atomic<uint64_t> spectrum_session{0}, spectrum_submitted{0};
     uint64_t spectrum_timestamp_ns = 0, spectrum_frame_session = 0;
     uint64_t next_spectrum_ns = 0; // IQ producer only; no IQ rate limit.
+    uint64_t tcp_spectrum_samples = 0; // Sample clock survives bursty TCP delivery.
     int64_t spectrum_center_hz = 0; // Protected by spectrum_mutex.
     std::atomic<uint64_t> tuning{0}; // Upper 32 bits: RF center; lower 32: signed channel offset.
     std::atomic<uint64_t> hardware_tunes{0};
@@ -96,6 +101,12 @@ uint64_t pack_tuning(const TuningPlan& plan) {
 }
 
 int apply_rf_gain() {
+    if (stream.tcp) {
+        const bool combinedManual = stream.tcp_tuner == 5 || stream.tcp_tuner == 6;
+        return stream.rf_gain_controller.apply(stream.rf_agc, stream.gain_tenths_db, combinedManual,
+            [](int mode) { return rtl_tcp_command(stream.fd, 0x03, mode); },
+            [](int gain) { return rtl_tcp_command(stream.fd, 0x04, static_cast<uint32_t>(gain)); });
+    }
     if (!stream.device) return 0;
     int selectedGain = stream.gain_tenths_db;
     if (!stream.rf_agc) {
@@ -194,13 +205,25 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.demod_timing.record(visualNowNs() - demodStarted);
     if (length < spectrumSize * 2) return;
 
-    const uint64_t now = visualNowNs();
-    constexpr uint64_t interval = 1000000000ULL / 30;
-    if (now < stream.next_spectrum_ns) return;
-    stream.next_spectrum_ns = stream.next_spectrum_ns == 0 ? now + interval : stream.next_spectrum_ns + interval;
-    if (stream.next_spectrum_ns <= now) stream.next_spectrum_ns = now + interval;
+    if (stream.tcp) {
+        // The server delivers many USB samples in one TCP burst. Wall-clock
+        // gating always selects the beginning of that burst and can miss a
+        // retune already present later in the same data. Use the IQ clock:
+        // 30 FFT jobs per second of samples, with no additional IQ queue.
+        constexpr uint64_t samplesPerFrame = WfmDemodulator::inputSampleRate / 30;
+        stream.tcp_spectrum_samples += length / 2;
+        if (stream.tcp_spectrum_samples < samplesPerFrame) return;
+        stream.tcp_spectrum_samples %= samplesPerFrame;
+    } else {
+        const uint64_t now = visualNowNs();
+        constexpr uint64_t interval = 1000000000ULL / 30;
+        if (now < stream.next_spectrum_ns) return;
+        stream.next_spectrum_ns = stream.next_spectrum_ns == 0 ? now + interval : stream.next_spectrum_ns + interval;
+        if (stream.next_spectrum_ns <= now) stream.next_spectrum_ns = now + interval;
+    }
     stream.spectrum_mailbox.submit([&](SpectrumJob& job) {
-        std::memcpy(job.samples.data(), samples, job.samples.size());
+        const auto* latest = stream.tcp ? samples + length - job.samples.size() : samples;
+        std::memcpy(job.samples.data(), latest, job.samples.size());
         job.tuning = tuning; job.timestampNs = demodStarted;
         job.session = stream.spectrum_session.load(std::memory_order_relaxed);
         job.bandwidth = bandwidth; job.passbandOffset = passband_offset; job.mode = mode;
@@ -280,30 +303,8 @@ void calculate_spectrum(const SpectrumJob& job) {
     stream.spectrum_frame_session = job.session;
     stream.spectrum_generation.fetch_add(1, std::memory_order_relaxed);
 }
-}
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong frequency_hz) {
-    std::lock_guard<std::mutex> lock(stream_mutex);
-    if (stream.device != nullptr) return -100;
-    stream.fd = dup(fd);
-    if (stream.fd < 0) return -101;
-    int result = rtlsdr_open_fd(&stream.device, stream.fd);
-    const auto plan = TuningPlan::forFrequency(frequency_hz, 0);
-    if (result == 0) result = rtlsdr_set_sample_rate(stream.device, WfmDemodulator::inputSampleRate);
-    if (result == 0) result = rtlsdr_set_center_freq(stream.device, static_cast<uint32_t>(plan.centerHz));
-    if (result == 0) result = rtlsdr_set_agc_mode(stream.device, 0);
-    stream.rf_gain_controller.reset();
-    if (result == 0) result = apply_rf_gain();
-    if (result == 0) result = rtlsdr_set_bias_tee(stream.device, stream.bias_t ? 1 : 0);
-    if (result == 0) result = rtlsdr_reset_buffer(stream.device);
-    if (result != 0) {
-        if (stream.device) rtlsdr_close(stream.device);
-        stream.device = nullptr;
-        close(stream.fd);
-        stream.fd = -1;
-        return result;
-    }
+void initialize_processing(const TuningPlan& plan) {
     stream.bytes = 0;
     stream.blocks = 0;
     stream.last_error = 0;
@@ -312,7 +313,7 @@ Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong fre
         stream.spectrum_generation = 0; stream.spectrum_timestamp_ns = 0; stream.spectrum_frame_session = 0;
     }
     stream.spectrum_session.fetch_add(1);
-    stream.spectrum_submitted = 0; stream.next_spectrum_ns = 0;
+    stream.spectrum_submitted = 0; stream.next_spectrum_ns = 0; stream.tcp_spectrum_samples = 0;
     stream.spectrum_mailbox.reset();
     stream.demod_timing.reset(); stream.fft_timing.reset(); stream.jni_timing.reset();
     stream.tuning.store(pack_tuning(plan), std::memory_order_release);
@@ -345,6 +346,33 @@ Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong fre
         SpectrumJob job;
         while (stream.spectrum_mailbox.take(job)) calculate_spectrum(job);
     });
+}
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong frequency_hz) {
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    if (stream.fd >= 0) return -100;
+    stream.tcp = false;
+    stream.fd = dup(fd);
+    if (stream.fd < 0) return -101;
+    int result = rtlsdr_open_fd(&stream.device, stream.fd);
+    const auto plan = TuningPlan::forFrequency(frequency_hz, 0);
+    if (result == 0) result = rtlsdr_set_sample_rate(stream.device, WfmDemodulator::inputSampleRate);
+    if (result == 0) result = rtlsdr_set_center_freq(stream.device, static_cast<uint32_t>(plan.centerHz));
+    if (result == 0) result = rtlsdr_set_agc_mode(stream.device, 0);
+    stream.rf_gain_controller.reset();
+    if (result == 0) result = apply_rf_gain();
+    if (result == 0) result = rtlsdr_set_bias_tee(stream.device, stream.bias_t ? 1 : 0);
+    if (result == 0) result = rtlsdr_reset_buffer(stream.device);
+    if (result != 0) {
+        if (stream.device) rtlsdr_close(stream.device);
+        stream.device = nullptr;
+        close(stream.fd);
+        stream.fd = -1;
+        return result;
+    }
+    initialize_processing(plan);
     stream.worker = std::thread([] {
         int result = rtlsdr_read_async(stream.device, on_iq, nullptr, 8, 32768);
         stream.last_error = result;
@@ -356,12 +384,48 @@ Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong fre
 }
 
 extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_startTcpStream(JNIEnv *, jobject, jint fd, jlong frequency_hz, jint tuner, jint gains) {
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    if (stream.fd >= 0) return -100;
+    stream.fd = dup(fd);
+    if (stream.fd < 0) return -101;
+    stream.tcp = true; stream.tcp_tuner = tuner; stream.tcp_gain_count = gains;
+    const auto plan = TuningPlan::forFrequency(frequency_hz, 0);
+    int result = rtl_tcp_command(stream.fd, 0x02, WfmDemodulator::inputSampleRate);
+    if (!result) result = rtl_tcp_command(stream.fd, 0x01, static_cast<uint32_t>(plan.centerHz));
+    if (!result) result = rtl_tcp_command(stream.fd, 0x08, 0);
+    stream.rf_gain_controller.reset();
+    if (!result) result = apply_rf_gain();
+    if (!result) result = rtl_tcp_command(stream.fd, 0x0e, stream.bias_t ? 1 : 0);
+    if (result) { close(stream.fd); stream.fd = -1; stream.tcp = false; return result; }
+    initialize_processing(plan);
+    stream.worker = std::thread([] {
+        stream.tcp_metrics.reset();
+        const int result = read_rtl_tcp(stream.fd, stream.running, stream.tcp_metrics,
+            [](unsigned char* samples, size_t size) { on_iq(samples, static_cast<uint32_t>(size), nullptr); });
+        stream.last_error = result; stream.running = 0;
+        stream.spectrum_running = false; stream.spectrum_mailbox.stop();
+    });
+    return 0;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_cancelTcpStream(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    if (!stream.tcp || stream.fd < 0) return;
+    if (stream.running.load()) rtl_tcp_command(stream.fd, 0x0e, 0);
+    stream.running = 0;
+    shutdown(stream.fd, SHUT_RDWR);
+}
+
+extern "C" JNIEXPORT jint JNICALL
 Java_com_example_sdr_NativeSdr_setFrequency(JNIEnv *, jobject, jlong frequency_hz) {
     std::lock_guard<std::mutex> lock(stream_mutex);
-    if (!stream.device) return -1;
+    if (!stream.device && !stream.tcp) return -1;
     const auto plan = TuningPlan::forFrequency(frequency_hz, static_cast<int64_t>(stream.tuning.load() >> 32));
     if (plan.hardwareRetune) {
-        const int result = rtlsdr_set_center_freq(stream.device, static_cast<uint32_t>(plan.centerHz));
+        const int result = stream.tcp ? rtl_tcp_command(stream.fd, 0x01, static_cast<uint32_t>(plan.centerHz))
+            : rtlsdr_set_center_freq(stream.device, static_cast<uint32_t>(plan.centerHz));
         if (result != 0) return result;
         stream.hardware_tunes.fetch_add(1, std::memory_order_relaxed);
         stream.retune_audio = true;
@@ -392,8 +456,9 @@ Java_com_example_sdr_NativeSdr_setGainControls(JNIEnv *, jobject, jboolean rf_ag
     stream.gain_tenths_db = std::clamp(static_cast<int>(gain), -100, 600);
     stream.audio_agc_enabled = audio_agc;
     if (stream.bias_t != static_cast<bool>(bias_t)) {
-        if (stream.device) {
-            const int result = rtlsdr_set_bias_tee(stream.device, bias_t ? 1 : 0);
+        if (stream.device || stream.tcp) {
+            const int result = stream.tcp ? rtl_tcp_command(stream.fd, 0x0e, bias_t ? 1 : 0)
+                : rtlsdr_set_bias_tee(stream.device, bias_t ? 1 : 0);
             if (result != 0) return result;
         }
         stream.bias_t = bias_t;
@@ -405,6 +470,12 @@ extern "C" JNIEXPORT jintArray JNICALL
 Java_com_example_sdr_NativeSdr_tunerGains(JNIEnv *env, jobject) {
     std::lock_guard<std::mutex> lock(stream_mutex);
     std::array<int, 64> gains{};
+    if (stream.tcp && (stream.tcp_tuner == 5 || stream.tcp_tuner == 6) && stream.tcp_gain_count == 29) {
+        constexpr jint supported[] = {0,9,14,27,37,77,87,125,144,157,166,197,207,229,254,280,297,328,338,364,372,386,402,421,434,439,445,480,496};
+        jintArray result = env->NewIntArray(29);
+        if (result) env->SetIntArrayRegion(result, 0, 29, supported);
+        return result;
+    }
     const int count = stream.device ? rtlsdr_get_tuner_gains(stream.device, nullptr) : 0;
     if (count <= 0 || count > static_cast<int>(gains.size())) return env->NewIntArray(0);
     rtlsdr_get_tuner_gains(stream.device, gains.data());
@@ -521,8 +592,9 @@ Java_com_example_sdr_NativeSdr_rds(JNIEnv* env, jobject) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_sdr_NativeSdr_stopStream(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lock(stream_mutex);
-    if (!stream.device) return;
-    for (int attempt = 0; attempt < 100 && stream.running.load(); ++attempt) {
+    if (stream.fd < 0) return;
+    if (stream.tcp) { stream.running = 0; shutdown(stream.fd, SHUT_RDWR); }
+    for (int attempt = 0; !stream.tcp && attempt < 100 && stream.running.load(); ++attempt) {
         rtlsdr_cancel_async(stream.device);
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -530,12 +602,12 @@ Java_com_example_sdr_NativeSdr_stopStream(JNIEnv *, jobject) {
     stream.spectrum_running = false;
     stream.spectrum_mailbox.stop();
     if (stream.spectrum_worker.joinable()) stream.spectrum_worker.join();
-    rtlsdr_set_bias_tee(stream.device, 0);
-    rtlsdr_close(stream.device);
+    if (stream.device) { rtlsdr_set_bias_tee(stream.device, 0); rtlsdr_close(stream.device); }
     stream.device = nullptr;
     stream.rf_gain_controller.reset();
     close(stream.fd);
     stream.fd = -1;
+    stream.tcp = false;
     stream.running = 0;
 }
 
@@ -557,6 +629,18 @@ Java_com_example_sdr_NativeSdr_streamStats(JNIEnv *env, jobject) {
     };
     jlongArray result = env->NewLongArray(12);
     if (result) env->SetLongArrayRegion(result, 0, 12, values);
+    return result;
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_example_sdr_NativeSdr_tcpStats(JNIEnv* env, jobject) {
+    auto& m = stream.tcp_metrics;
+    const jlong values[] = {static_cast<jlong>(m.bytes.load()), static_cast<jlong>(m.reads.load()),
+        static_cast<jlong>(m.blocks.load()), static_cast<jlong>(m.started.load()), static_cast<jlong>(m.lastBlock.load()),
+        static_cast<jlong>(m.maxGap.load()), static_cast<jlong>(m.gaps20.load()), static_cast<jlong>(m.gaps50.load()),
+        static_cast<jlong>(m.maxQueued.load()), static_cast<jlong>(m.queued.load())};
+    auto result = env->NewLongArray(10);
+    if (result) env->SetLongArrayRegion(result, 0, 10, values);
     return result;
 }
 

@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.example.sdr.ui.theme.RadiolaColors
 
 @Composable
-internal fun ReceiverErrorNotice(message: String?, modifier: Modifier = Modifier) {
-    var dismissed by remember(message) { mutableStateOf(false) }
+internal fun ReceiverErrorNotice(message: String?, modifier: Modifier = Modifier, sourceLabel: String = "USB") {
+    var dismissed by remember(message, sourceLabel) { mutableStateOf(false) }
     if (message == null || dismissed) return
     val dismissDescription = stringResource(R.string.ui_dismiss_error)
     Row(modifier.widthIn(max = 440.dp)
@@ -38,7 +38,7 @@ internal fun ReceiverErrorNotice(message: String?, modifier: Modifier = Modifier
         .semantics { liveRegion = LiveRegionMode.Polite }
         .padding(start = 12.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("USB · ${receiverMessage(message)}", Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
+        Text("$sourceLabel · ${receiverMessage(message)}", Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
             color = RadiolaColors.warning, fontSize = 12.sp, maxLines = 2)
         Text("×", Modifier.semantics { contentDescription = dismissDescription }
             .clickable { dismissed = true }.padding(horizontal = 10.dp, vertical = 8.dp),

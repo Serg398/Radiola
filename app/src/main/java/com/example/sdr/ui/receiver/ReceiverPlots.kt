@@ -126,8 +126,8 @@ internal fun ReceiverPlots(
                             ),
                             Offset(channelLeft, 0f), Size(channelWidth, size.height)
                         )
-                        drawLine(RadiolaColors.receiveChannel.copy(alpha = 0.5f), Offset(channelLeft, 0f), Offset(channelLeft, size.height), 1.dp.toPx())
-                        drawLine(RadiolaColors.receiveChannel.copy(alpha = 0.5f), Offset(channelRight, 0f), Offset(channelRight, size.height), 1.dp.toPx())
+                        drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz > 0) .08f else .22f), Offset(channelLeft, 0f), Offset(channelLeft, size.height), .65.dp.toPx())
+                        drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz < 0) .08f else .22f), Offset(channelRight, 0f), Offset(channelRight, size.height), .65.dp.toPx())
                         drawLine(RadiolaColors.receiveChannel.copy(alpha = 201f / 255f), Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
                     }
                     Text(
