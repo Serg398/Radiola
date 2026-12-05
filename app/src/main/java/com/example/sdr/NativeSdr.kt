@@ -8,6 +8,16 @@ object NativeSdr {
     external fun startStream(fd: Int, frequencyHz: Long): Int
     external fun startTcpStream(fd: Int, frequencyHz: Long, tunerType: Int, gainCount: Int): Int
     external fun cancelTcpStream()
+    external fun openUsbServer(fd: Int): Int
+    external fun beginUsbServer(): Int
+    external fun cancelUsbServer()
+    external fun endUsbServer()
+    external fun closeUsbServer()
+    external fun readUsbServer(buffer: java.nio.ByteBuffer): Int
+    external fun commandUsbServer(command: Int, value: Long): Int
+    /** tuner, gain count, captured bytes, queued blocks, error, sample rate,
+     * manual gain (0.1 dB), RF auto, Bias-T, queued IQ bytes, discarded bytes/blocks. */
+    external fun usbServerStats(): LongArray
     external fun stopStream()
     external fun streamStats(): LongArray
     external fun visualStats(): LongArray

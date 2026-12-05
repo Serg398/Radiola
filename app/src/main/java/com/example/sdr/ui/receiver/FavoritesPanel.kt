@@ -103,7 +103,8 @@ private object FavoriteColumns {
 }
 
 @Composable
-internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (FavoriteStation) -> Unit, onClose: () -> Unit, usbConnected: Boolean) {
+internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (FavoriteStation) -> Unit, onClose: () -> Unit, usbConnected: Boolean,
+    onActivate: () -> Unit = {}) {
     var filter by rememberSaveable { mutableStateOf<ReceiverSource?>(null) }
     var sort by rememberSaveable { mutableStateOf(FavoriteSort.NAME) }
     var descending by rememberSaveable { mutableStateOf(false) }
@@ -160,7 +161,7 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
                             val actionDescription = stringResource(R.string.ui_actions_for, value.name)
                             Row(Modifier.fillMaxWidth().height(44.dp)
                                 .background(if (loading) C.primary.copy(alpha = .07f) else Color.Transparent)
-                                .clickable(enabled = enabled) { presentation.activateFavorite(value, onClose) }
+                                .clickable(enabled = enabled) { onActivate(); presentation.activateFavorite(value, onClose) }
                                 .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FavoriteCell(value.name, Modifier.weight(FavoriteColumns.nameWeight), color = C.text)
                                 FavoriteCell(String.format(Locale.US, "%.6f", value.frequencyHz / 1e6) + " " + stringResource(R.string.ui_mhz),

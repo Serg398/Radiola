@@ -134,10 +134,14 @@ class ReceiverRuntime(private val context: Context) {
         updateAudioWarmup()
     }
     internal fun updateAudioWarmup() {
+        if ((context.applicationContext as? RadiolaApplication)?.tcpServer?.active == true) {
+            session.releaseIdleAudio(); return
+        }
         val online = (context.applicationContext as? RadiolaApplication)?.webSdr?.source?.online == true
         if (visible > 0 && !online) session.prepareAudio() else session.releaseIdleAudio()
     }
     fun requestStart(device: UsbDevice) {
+        if ((context.applicationContext as? RadiolaApplication)?.tcpServer?.active == true) return
         if (session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) || pendingStart != null) return
         pendingStart = device
         session.prepareStart(device, session.snapshot().requestedHz, mode, gain)
@@ -145,6 +149,7 @@ class ReceiverRuntime(private val context: Context) {
         catch (error: Exception) { pendingStart = null; session.stop("Cannot start receiver service: ${error.message}") }
     }
     fun requestTcpStart(endpoint: com.example.sdr.sources.rtltcp.RtlTcpEndpoint) {
+        if ((context.applicationContext as? RadiolaApplication)?.tcpServer?.active == true) return
         if (session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) || hasPendingStart) return
         saveTcpEndpoint(endpoint)
         pendingTcpStart = endpoint

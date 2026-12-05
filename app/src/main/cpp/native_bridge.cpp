@@ -23,6 +23,7 @@
 #include "squelch.h"
 #include "rf_gain_controller.h"
 #include "rtl_tcp_transport.h"
+#include "rtl_tcp_usb_capture.h"
 
 namespace {
 constexpr int spectrumSize = 8192;
@@ -95,6 +96,7 @@ struct StreamState {
 
 StreamState stream;
 std::mutex stream_mutex;
+RtlTcpUsbCapture usb_server;
 
 uint64_t pack_tuning(const TuningPlan& plan) {
     return (static_cast<uint64_t>(plan.centerHz) << 32) | static_cast<uint32_t>(plan.offsetHz);
@@ -352,7 +354,7 @@ void initialize_processing(const TuningPlan& plan) {
 extern "C" JNIEXPORT jint JNICALL
 Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong frequency_hz) {
     std::lock_guard<std::mutex> lock(stream_mutex);
-    if (stream.fd >= 0) return -100;
+    if (stream.fd >= 0 || usb_server.opened()) return -100;
     stream.tcp = false;
     stream.fd = dup(fd);
     if (stream.fd < 0) return -101;
@@ -386,7 +388,7 @@ Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong fre
 extern "C" JNIEXPORT jint JNICALL
 Java_com_example_sdr_NativeSdr_startTcpStream(JNIEnv *, jobject, jint fd, jlong frequency_hz, jint tuner, jint gains) {
     std::lock_guard<std::mutex> lock(stream_mutex);
-    if (stream.fd >= 0) return -100;
+    if (stream.fd >= 0 || usb_server.opened()) return -100;
     stream.fd = dup(fd);
     if (stream.fd < 0) return -101;
     stream.tcp = true; stream.tcp_tuner = tuner; stream.tcp_gain_count = gains;
@@ -641,6 +643,50 @@ Java_com_example_sdr_NativeSdr_tcpStats(JNIEnv* env, jobject) {
         static_cast<jlong>(m.maxQueued.load()), static_cast<jlong>(m.queued.load())};
     auto result = env->NewLongArray(10);
     if (result) env->SetLongArrayRegion(result, 0, 10, values);
+    return result;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_openUsbServer(JNIEnv*, jobject, jint fd) {
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    return stream.fd >= 0 ? -100 : usb_server.open(fd);
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_beginUsbServer(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(stream_mutex); return usb_server.begin();
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_cancelUsbServer(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(stream_mutex); usb_server.cancel();
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_endUsbServer(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(stream_mutex); usb_server.end();
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_closeUsbServer(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(stream_mutex); usb_server.close();
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_readUsbServer(JNIEnv* env, jobject, jobject buffer) {
+    auto* output = env->GetDirectBufferAddress(buffer);
+    const auto capacity = env->GetDirectBufferCapacity(buffer);
+    return output && capacity >= 32768 ? usb_server.read(output, capacity) : -122;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_commandUsbServer(JNIEnv*, jobject, jint command, jlong value) {
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    return usb_server.command(command, static_cast<uint32_t>(value));
+}
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_example_sdr_NativeSdr_usbServerStats(JNIEnv* env, jobject) {
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    const jlong values[] = {usb_server.tuner(), usb_server.gains(), static_cast<jlong>(usb_server.receivedBytes()),
+        usb_server.queuedBlocks(), usb_server.lastError(), usb_server.sampleRate(), usb_server.gainTenths(),
+        usb_server.rfAgc(), usb_server.biasT(), static_cast<jlong>(usb_server.pendingBytes()),
+        static_cast<jlong>(usb_server.droppedBytes()), static_cast<jlong>(usb_server.droppedBlocks())};
+    auto result = env->NewLongArray(12);
+    if (result) env->SetLongArrayRegion(result, 0, 12, values);
     return result;
 }
 

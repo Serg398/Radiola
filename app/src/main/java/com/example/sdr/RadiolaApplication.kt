@@ -12,6 +12,7 @@ class RadiolaApplication : Application() {
         }
     }
     val receiver by lazy { ReceiverRuntime(this) }
+    internal val tcpServer by lazy { com.example.sdr.sources.rtltcp.RtlTcpServerRuntime(this) }
     internal val webSdr by lazy { WebSdrRuntime(this) }
     internal val plugins by lazy { com.example.sdr.plugins.PluginManager(this) }
 }

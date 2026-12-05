@@ -71,6 +71,7 @@ APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
 [DeepCW](docs/DEEPCW.md), [CWformer](docs/CWFORMER.md), [HamNoise](docs/HAMNOISE.md).
 
 Подключение и устройство сетевого IQ-тракта: [RTL-TCP](docs/RTL_TCP.md).
+Телефон с USB-донглом как источник IQ для других устройств: [сервер RTL-TCP](docs/RTL_TCP_SERVER.md).
 
 Документация экспериментального API плагинов: [на русском](docs/PLUGINS.ru.md) · [English](docs/PLUGINS.en.md).
 В публичной сборке плагины отключены.

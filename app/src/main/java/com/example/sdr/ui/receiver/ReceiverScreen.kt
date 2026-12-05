@@ -138,6 +138,10 @@ internal fun ReceiverScreen(
     }
     val context = LocalContext.current
     val plugins = (context.applicationContext as RadiolaApplication).plugins
+    val usbServer = (context.applicationContext as RadiolaApplication).tcpServer
+    var serverMode by rememberSaveable { mutableStateOf(usbServer.active) }
+    LaunchedEffect(usbServer.active) { if (usbServer.active) serverMode = true }
+    LaunchedEffect(serverMode) { if (serverMode) usbServer.refreshDetails() }
     val online = presentation.online
     val uiState = presentation.state
     val source = uiState.source
@@ -274,6 +278,7 @@ internal fun ReceiverScreen(
         ) {
             Box(Modifier.fillMaxWidth().height(84.dp)) {
                 Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!serverMode) {
                 if (remote) {
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
                         webSdrReceiverName, webSession, online.startError)
@@ -287,11 +292,27 @@ internal fun ReceiverScreen(
                     }, tuningStep = tuningStep, favorite = matchingFavorite != null, favoriteEnabled = favoriteSnapshot != null,
                     onFavorite = { favoriteEditor = matchingFavorite ?: favoriteSnapshot },
                     onRemoveFavorite = { matchingFavorite?.let { presentation.favorites.delete(it.id) } }, modifier = Modifier.weight(1f))
+                } else RtlTcpServerAddress(usbServer, Modifier.weight(1f))
                 Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SourcePlaybackControl(
                         source = source,
+                        serverSelected = serverMode,
+                        onServerSelect = {
+                            presentation.cancelFavorite()
+                            ftxMode = null
+                            presentation.faxMode = false
+                            webSession.disconnect()
+                            if (streaming || starting) onStopStream()
+                            encoderBrakeRequest++
+                            encoderRotating = false
+                            online.selectSource(ReceiverSource.USB)
+                            serverMode = true
+                            selected = "Receiver"
+                        },
                         onSourceChange = {
-                            if (it != source) {
+                            if (it != source || serverMode) {
+                                if (usbServer.active) usbServer.stop()
+                                serverMode = false
                                 presentation.cancelFavorite()
                                 ftxMode = null
                                 presentation.faxMode = false
@@ -303,18 +324,26 @@ internal fun ReceiverScreen(
                                 selected = "Receiver"
                             }
                         },
-                        connected = if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else connected && permitted,
-                        action = if (remote) {
+                        connected = if (serverMode) usbServer.state.phase in listOf(com.example.sdr.sources.rtltcp.UsbServerPhase.LISTENING, com.example.sdr.sources.rtltcp.UsbServerPhase.CONNECTED)
+                            else if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else connected && permitted,
+                        action = if (serverMode) {
+                            if (usbServer.state.phase == com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING) "STOPPING" else if (usbServer.active) "STOP" else "START"
+                        } else if (remote) {
                             if (online.pending) "CANCEL" else when (webSession.state) {
                                 ReceiverConnectionState.Connecting -> "CANCEL"
                                 ReceiverConnectionState.Connected -> "DISCONNECT"
                                 else -> "CONNECT"
                             }
                         } else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!permitted && !rtlTcp) "ACCESS" else "START",
-                        enabled = if (remote) webSdrReceiverUrl != null || webSession.active || online.pending
-                            else ((!streamPending && (connected || rtlTcp)) || starting),
+                        enabled = if (serverMode) usbServer.state.phase != com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING &&
+                            (usbServer.active || usbServer.portInput.toIntOrNull() in 1..65535)
+                            else !usbServer.active && (if (remote) webSdrReceiverUrl != null || webSession.active || online.pending
+                            else ((!streamPending && (connected || rtlTcp)) || starting)),
                         onAction = {
-                        if (remote) {
+                        if (serverMode) {
+                            if (usbServer.active) usbServer.stop()
+                            else { onPlaybackStart(); usbServer.portInput.toIntOrNull()?.let(usbServer::start) }
+                        } else if (remote) {
                             if (webSession.active || online.pending) online.disconnect()
                             else { onPlaybackStart(); onStopStream(); online.connect() }
                         } else {
@@ -330,7 +359,10 @@ internal fun ReceiverScreen(
                     BatteryBacklightStatus(batteryPercent, batteryCharging, screenAlwaysOn, onScreenAlwaysOnChange)
                 }
                 }
-                BoxWithConstraints(
+                if (serverMode) RtlTcpServerStatusRow(usbServer,
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
+                        .background(surface, RoundedCornerShape(5.dp)))
+                else BoxWithConstraints(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
                         .background(surface, RoundedCornerShape(5.dp)),
                 ) {
@@ -396,9 +428,12 @@ internal fun ReceiverScreen(
                         onClose = { selected = "Receiver" }
                     )
                 } else if (selected == "Favorites") {
-                    FavoritesPanel(presentation, onEdit = { favoriteEditor = it }, onClose = { selected = "Receiver" }, usbConnected = connected)
+                    FavoritesPanel(presentation, onEdit = { favoriteEditor = it }, onClose = { selected = "Receiver" }, usbConnected = connected,
+                        onActivate = { if (usbServer.active) usbServer.stop(); serverMode = false })
                 } else if (selected == "Plugins" && com.example.sdr.BuildConfig.PLUGINS_ENABLED) {
                     PluginsPage(plugins)
+                } else if (serverMode) {
+                    RtlTcpServerPanel()
                 } else if (remote && webSdrPage == "MAP") {
                     mapState.SaveableStateProvider("server-map-$source") {
                     androidx.compose.runtime.key(source) {
@@ -492,7 +527,7 @@ internal fun ReceiverScreen(
                     modifier = Modifier.align(Alignment.CenterEnd).width(ReceiverPlotGeometry.encoderWidth).fillMaxHeight()
                 )
                 }
-                if (!remote && selected == "Receiver") {
+                if (!remote && !serverMode && selected == "Receiver") {
                     ReceiverErrorNotice(receiverError,
                         Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp),
                         sourceLabel = source.storedValue)

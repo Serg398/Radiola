@@ -30,8 +30,13 @@ internal fun SourcePlaybackControl(
     action: String,
     enabled: Boolean,
     onAction: () -> Unit,
+    serverSelected: Boolean = false,
+    onServerSelect: () -> Unit = {},
 ) {
-    val sourceDescription = stringResource(R.string.ui_choose_source, source.storedValue)
+    val clientLabel = stringResource(R.string.ui_rtl_tcp_client)
+    val serverLabel = stringResource(R.string.ui_rtl_tcp_server_source)
+    val sourceDescription = stringResource(R.string.ui_choose_source,
+        if (serverSelected) serverLabel else if (source == ReceiverSource.RTL_TCP) clientLabel else source.storedValue)
     val actionLabel = optionLabel(action).uppercase(java.util.Locale.ROOT)
     val accessDescription = stringResource(R.string.ui_usb_access)
     val shape = RoundedCornerShape(4.dp)
@@ -55,7 +60,13 @@ internal fun SourcePlaybackControl(
             Box(Modifier.size(5.dp).background(
                 if (connected) RadiolaColors.success else muted, RoundedCornerShape(3.dp),
             ))
-            Text(source.storedValue, color = RadiolaColors.text, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            if (serverSelected || source == ReceiverSource.RTL_TCP) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("RTL-TCP", color = RadiolaColors.text, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(if (serverSelected) R.string.ui_tcp_server_role else R.string.ui_tcp_client_role).uppercase(java.util.Locale.ROOT),
+                        color = muted, fontSize = 7.sp, lineHeight = 8.sp)
+                }
+            } else Text(source.storedValue, color = RadiolaColors.text, fontSize = 10.sp, fontWeight = FontWeight.Medium)
             Text(if (expanded) "▴" else "▾", color = warm, fontSize = 11.sp)
         }
         DropdownMenu(
@@ -63,16 +74,22 @@ internal fun SourcePlaybackControl(
             onDismissRequest = { expanded = false },
             containerColor = RadiolaColors.surface,
             shape = RoundedCornerShape(6.dp),
-            modifier = Modifier.width(160.dp).border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp)),
+            modifier = Modifier.width(180.dp).border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp)),
         ) {
             ReceiverSource.entries.forEach { option ->
-                val label = option.storedValue
+                val label = if (option == ReceiverSource.RTL_TCP) clientLabel else option.storedValue
+                val checked = !serverSelected && source == option
                 Row(Modifier.fillMaxWidth().height(36.dp)
                     .clickable { onSourceChange(option); expanded = false }
                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = if (source == option) warm else RadiolaColors.text,
+                    Text(label, color = if (checked) warm else RadiolaColors.text,
                         fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    if (source.storedValue == label) Text("✓", color = warm, fontSize = 13.sp)
+                    if (checked) Text("✓", color = warm, fontSize = 13.sp)
+                }
+                if (option == ReceiverSource.RTL_TCP) Row(Modifier.fillMaxWidth().height(36.dp)
+                    .clickable { onServerSelect(); expanded = false }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(serverLabel, color = if (serverSelected) warm else RadiolaColors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    if (serverSelected) Text("✓", color = warm, fontSize = 13.sp)
                 }
             }
         }
