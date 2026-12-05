@@ -141,6 +141,9 @@ internal fun ReceiverScreen(
     val online = presentation.online
     val uiState = presentation.state
     val source = uiState.source
+    val plotFavorites = remember(presentation.favorites.stations, source) {
+        presentation.favorites.stations.filter { it.source == source }
+    }
     val rtlTcp = source == ReceiverSource.RTL_TCP
     var showTcpAddress by remember { mutableStateOf(false) }
     if (showTcpAddress) RtlTcpAddressDialog(presentation.rtlTcpHost, presentation.rtlTcpPort,
@@ -426,7 +429,7 @@ internal fun ReceiverScreen(
                     waterfallPalette = waterfallTheme.resolved(RadiolaColors.dark,
                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
                         RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
-                spectrum = activeSpectrum, history = activeHistory, favorites = presentation.favorites.stations,
+                spectrum = activeSpectrum, history = activeHistory, favorites = plotFavorites,
                 onAutomatic = { automaticDisplay = !automaticDisplay },
                 onFavorite = { station ->
                     encoderBrakeRequest++
