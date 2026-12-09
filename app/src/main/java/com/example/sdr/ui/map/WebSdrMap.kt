@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -64,9 +63,7 @@ internal fun WebSdrMap(
     modifier: Modifier = Modifier,
     selectedReceiverUrl: String? = null,
     source: ReceiverSource = ReceiverSource.WEB_SDR,
-    onConnect: (WebSdrReceiver) -> Unit = {},
-    connecting: Boolean = false,
-    connected: Boolean = false,
+    onReceiverSelected: (WebSdrReceiver) -> Unit = {},
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -121,6 +118,11 @@ internal fun WebSdrMap(
     var panX by rememberSaveable { mutableFloatStateOf(0f) }
     var panY by rememberSaveable { mutableFloatStateOf(0f) }
     var selectedUrl by rememberSaveable { mutableStateOf(selectedReceiverUrl) }
+    val currentSelectionCallback by rememberUpdatedState(onReceiverSelected)
+    fun selectReceiver(receiver: WebSdrReceiver?) {
+        selectedUrl = receiver?.url
+        receiver?.let(currentSelectionCallback)
+    }
     val selectedReceiver = mapReceivers.firstOrNull { it.url == selectedUrl }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val warm = RadiolaColors.primary
@@ -175,7 +177,7 @@ internal fun WebSdrMap(
                 onTap = { tap ->
                     val receiver = mapReceivers.minByOrNull { (point(it) - tap).getDistance() }
                         ?.takeIf { (point(it) - tap).getDistance() < 28.dp.toPx() }
-                    selectedUrl = receiver?.url
+                    selectReceiver(receiver)
                 },
             ) }) {
             val unit = min(size.width / 360f, size.height / 180f) * zoom
@@ -254,7 +256,7 @@ internal fun WebSdrMap(
             }
         }
         if (listMode) WebSdrServerList(mapReceivers, selectedUrl,
-            onSelect = { selectedUrl = it.url },
+            onSelect = { selectReceiver(it) },
             modifier = Modifier.fillMaxSize().padding(top = 100.dp, start = 12.dp, end = 12.dp, bottom = 12.dp))
         TextButton(onClick = { listMode = !listMode },
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 56.dp)) {
@@ -285,24 +287,11 @@ internal fun WebSdrMap(
                 }
             }
             if (!listMode) selectedReceiver?.let { receiver ->
-                val receiverConnecting = receiver.url == selectedReceiverUrl && connecting
-                val receiverConnected = receiver.url == selectedReceiverUrl && connected
                 val receiverName = Html.fromHtml(receiver.name, Html.FROM_HTML_MODE_LEGACY).toString().trim()
                 val location = Html.fromHtml(receiver.location, Html.FROM_HTML_MODE_LEGACY).toString().trim()
                 Column(Modifier.fillMaxWidth()
                     .background(RadiolaColors.adaptive(Color(0xF5FCFDFF), Color(0xF5151719)), RoundedCornerShape(6.dp))
                     .border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))) {
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        TextButton(onClick = { onConnect(receiver) }, enabled = !receiverConnecting && !receiverConnected,
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            modifier = Modifier.fillMaxWidth().height(30.dp)
-                                .background(if (receiverConnecting || receiverConnected) RadiolaColors.primaryTint else RadiolaColors.primary,
-                                    RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))) {
-                            Text(when { receiverConnecting -> stringResource(R.string.ui_connecting); receiverConnected -> stringResource(R.string.ui_connected); else -> stringResource(R.string.ui_connect_full) },
-                                color = if (receiverConnecting || receiverConnected) muted else RadiolaColors.onPrimary, fontSize = 11.sp,
-                                maxLines = 1)
-                        }
-                    }
                     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(receiverName, color = warm, fontSize = 12.sp, lineHeight = 15.sp,
