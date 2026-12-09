@@ -59,8 +59,8 @@ private fun ServerMetric(label: String, value: String, modifier: Modifier,
 internal fun RtlTcpServerAddress(server: RtlTcpServerRuntime, modifier: Modifier = Modifier) {
     val state = server.state
     val status = stringResource(when (state.phase) {
-        UsbServerPhase.CONNECTED -> R.string.ui_tcp_connected
-        UsbServerPhase.LISTENING -> R.string.ui_tcp_no_client
+        UsbServerPhase.CONNECTED, UsbServerPhase.LISTENING ->
+            if (state.addresses.isEmpty()) R.string.ui_tcp_no_wifi else R.string.ui_tcp_server_running
         UsbServerPhase.STARTING -> R.string.ui_usb_server_starting
         UsbServerPhase.STOPPING -> R.string.ui_usb_server_stopping
         UsbServerPhase.PERMISSION -> R.string.ui_tcp_usb_permission
@@ -68,7 +68,7 @@ internal fun RtlTcpServerAddress(server: RtlTcpServerRuntime, modifier: Modifier
         UsbServerPhase.OFF -> R.string.ui_usb_server_off
     })
     val statusColor = when (state.phase) {
-        UsbServerPhase.CONNECTED -> C.success
+        UsbServerPhase.CONNECTED, UsbServerPhase.LISTENING -> if (state.addresses.isNotEmpty()) C.success else C.secondaryText
         UsbServerPhase.ERROR -> C.primary
         else -> C.secondaryText
     }
@@ -79,7 +79,7 @@ internal fun RtlTcpServerAddress(server: RtlTcpServerRuntime, modifier: Modifier
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.width(if (compact) 112.dp else 144.dp).padding(start = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(stringResource(R.string.ui_tcp_connection).uppercase(Locale.ROOT),
+                Text(stringResource(R.string.ui_tcp_server_status).uppercase(Locale.ROOT),
                     color = C.secondaryText, fontSize = 8.sp, lineHeight = 10.sp, letterSpacing = .7.sp,
                     maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -94,7 +94,7 @@ internal fun RtlTcpServerAddress(server: RtlTcpServerRuntime, modifier: Modifier
                     Text(state.addresses.firstOrNull() ?: "—", color = C.text, fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Light, fontSize = if (small) 20.sp else if (compact) 24.sp else 30.sp,
                         maxLines = 1, modifier = Modifier.alignByBaseline())
-                    Text(":" + if (server.active) server.port.toString() else server.portInput.ifEmpty { "—" },
+                    Text(":${server.port}",
                         color = C.secondaryText, fontFamily = FontFamily.Monospace,
                         fontSize = if (small) 15.sp else if (compact) 17.sp else 20.sp,
                         maxLines = 1, modifier = Modifier.alignByBaseline())

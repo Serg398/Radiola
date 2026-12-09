@@ -251,7 +251,6 @@
     <string name="ui_language">Language</string>
     <string name="ui_system_language">System default</string>
     <string name="ui_usb_server">RTL-TCP server</string>
-    <string name="ui_usb_server_hint">One client controls the receiver. Local reception is paused while the server is running.</string>
     <string name="ui_usb_server_no_usb">Connect an RTL-SDR dongle to this phone.</string>
     <string name="ui_usb_server_denied">USB access was not granted.</string>
     <string name="ui_usb_server_detached">USB receiver disconnected.</string>
@@ -261,7 +260,7 @@
     <string name="ui_usb_server_listening">Waiting for a client</string>
     <string name="ui_usb_server_connected">Client: %1$s</string>
     <string name="ui_usb_server_stopping">Stopping…</string>
-    <string name="ui_usb_server_network">Connect the phone to a local network to see its address.</string>
+    <string name="ui_usb_server_network">Connect to Wi-Fi or enable the phone’s hotspot.</string>
     <string name="ui_usb_server_notification">USB receiver · port %1$d</string>
     <string name="ui_usb_server_rate">%1$.2f MB/s · %2$.1f MB sent</string>
     <string name="ui_rtl_tcp_client">RTL-TCP client</string>
@@ -280,5 +279,10 @@
     <string name="ui_tcp_gain_value">%1$.1f dB</string>
     <string name="ui_tcp_sent_volume">Sent %1$.1f MB</string>
     <string name="ui_tcp_dropped_blocks">IQ read stalls: %1$d old blocks discarded</string>
-    <string name="ui_tcp_connection">Connection</string>
+    <string name="ui_tcp_server_status">Server status</string>
+    <string name="ui_tcp_server_running">Running</string>
+    <string name="ui_tcp_no_wifi">No network</string>
+    <string name="ui_tcp_transfer_diagram">IQ data flows from the phone to the client</string>
+    <string name="ui_tcp_clients">Clients</string>
+    <string name="ui_tcp_no_connections">No connections</string>
 </resources>

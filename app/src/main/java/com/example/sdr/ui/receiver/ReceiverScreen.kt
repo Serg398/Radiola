@@ -36,6 +36,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.example.sdr.RadiolaApplication
 import com.example.sdr.plugins.PluginCard
 import com.example.sdr.plugins.pluginCardLayout
@@ -141,7 +146,15 @@ internal fun ReceiverScreen(
     val usbServer = (context.applicationContext as RadiolaApplication).tcpServer
     var serverMode by rememberSaveable { mutableStateOf(usbServer.active) }
     LaunchedEffect(usbServer.active) { if (usbServer.active) serverMode = true }
-    LaunchedEffect(serverMode) { if (serverMode) usbServer.refreshDetails() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(serverMode, lifecycle) {
+        if (serverMode) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                if (!usbServer.active) usbServer.refreshDetails()
+                delay(3000)
+            }
+        }
+    }
     val online = presentation.online
     val uiState = presentation.state
     val source = uiState.source
@@ -336,13 +349,13 @@ internal fun ReceiverScreen(
                             }
                         } else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!permitted && !rtlTcp) "ACCESS" else "START",
                         enabled = if (serverMode) usbServer.state.phase != com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING &&
-                            (usbServer.active || usbServer.portInput.toIntOrNull() in 1..65535)
+                            (usbServer.active || usbServer.state.addresses.isNotEmpty())
                             else !usbServer.active && (if (remote) webSdrReceiverUrl != null || webSession.active || online.pending
                             else ((!streamPending && (connected || rtlTcp)) || starting)),
                         onAction = {
                         if (serverMode) {
                             if (usbServer.active) usbServer.stop()
-                            else { onPlaybackStart(); usbServer.portInput.toIntOrNull()?.let(usbServer::start) }
+                            else { onPlaybackStart(); usbServer.start() }
                         } else if (remote) {
                             if (webSession.active || online.pending) online.disconnect()
                             else { onPlaybackStart(); onStopStream(); online.connect() }

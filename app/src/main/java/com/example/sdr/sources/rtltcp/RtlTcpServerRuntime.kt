@@ -4,11 +4,12 @@ import android.app.PendingIntent
 import android.content.*
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import com.example.sdr.NativeSdr
 import com.example.sdr.R
 import com.example.sdr.RadiolaApplication
@@ -32,7 +33,7 @@ internal class RtlTcpServerRuntime(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val usb = context.getSystemService(UsbManager::class.java)
-    private val preferences = context.getSharedPreferences("rtl_tcp_server", Context.MODE_PRIVATE)
+    private val networks = context.getSystemService(ConnectivityManager::class.java)
     private val permissionAction = "${context.packageName}.USB_SERVER_PERMISSION"
     private val generation = AtomicLong()
     private var pendingDevice: UsbDevice? = null
@@ -45,12 +46,8 @@ internal class RtlTcpServerRuntime(private val context: Context) {
     var serviceOwner: Any? = null
     private var launchedGeneration = -1L
     var state by mutableStateOf(UsbServerState()); private set
-    var port by mutableIntStateOf(preferences.getInt("port", 1234)); private set
-    var portInput by mutableStateOf(port.toString()); private set
+    var port by mutableIntStateOf(1234); private set
     var deviceName by mutableStateOf<String?>(null); private set
-    fun editPort(value: String) {
-        if (!active && value.length <= 5 && value.all(Char::isDigit)) portInput = value
-    }
     val active get() = state.phase !in listOf(UsbServerPhase.OFF, UsbServerPhase.ERROR)
     private fun message(id: Int) = AppLanguages.wrap(context).getString(id)
     private val receiver = object : BroadcastReceiver() {
@@ -59,7 +56,7 @@ internal class RtlTcpServerRuntime(private val context: Context) {
             val device = pendingDevice ?: return
             if (intent.action == permissionAction && state.phase == UsbServerPhase.PERMISSION) {
                 if (usb.hasPermission(device)) launchService()
-                else { pendingDevice = null; state = UsbServerState(UsbServerPhase.ERROR, error = message(R.string.ui_usb_server_denied)) }
+                else { pendingDevice = null; state = UsbServerState(UsbServerPhase.ERROR, addresses = state.addresses, error = message(R.string.ui_usb_server_denied)) }
             } else if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) {
                 @Suppress("DEPRECATION") val removed = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
                 if (removed?.deviceName == device.deviceName) stop(message(R.string.ui_usb_server_detached))
@@ -73,33 +70,60 @@ internal class RtlTcpServerRuntime(private val context: Context) {
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
     private fun findDevice() = usb.deviceList.values.firstOrNull { it.vendorId == 0x0bda && it.productId in listOf(0x2838, 0x2832) }
-    private fun localAddresses(): List<String> = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>()
-            .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }.mapNotNull { it.hostAddress }.distinct()
-    }.getOrDefault(emptyList())
+    private fun localAddresses(): List<String> {
+        // Enumeration order is not a routing preference. In particular rmnet
+        // (cellular) can precede wlan0 and its private address is not a LAN IP.
+        val primary = runCatching {
+            @Suppress("DEPRECATION")
+            networks.allNetworks.mapNotNull { network ->
+                val capabilities = networks.getNetworkCapabilities(network) ?: return@mapNotNull null
+                val priority = when {
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> return@mapNotNull null
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 0
+                    else -> return@mapNotNull null
+                }
+                priority to networks.getLinkProperties(network)?.linkAddresses.orEmpty()
+                    .map { it.address }.filterIsInstance<Inet4Address>()
+                    .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }.mapNotNull { it.hostAddress }
+            }.sortedBy { it.first }.flatMap { it.second }
+        }.getOrDefault(emptyList())
+        // Hotspot/tethering interfaces need not appear as ConnectivityManager
+        // networks. Only wireless interfaces are eligible, not wired tethering.
+        val fallback = runCatching {
+            NetworkInterface.getNetworkInterfaces().toList().filter { network ->
+                network.isUp && !network.isLoopback && isServerWifiInterface(network.name)
+            }.sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("swlan")) 0 else 1 }
+                .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>()
+                .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }.mapNotNull { it.hostAddress }
+        }.getOrDefault(emptyList())
+        return (primary + fallback).distinct()
+    }
     fun refreshDetails() {
         deviceName = findDevice()?.let { it.productName?.takeIf(String::isNotBlank) ?: "RTL-SDR" }
         val id = generation.get()
         worker.execute {
             val addresses = localAddresses()
-            main.post { if (generation.get() == id) state = state.copy(addresses = addresses) }
+            main.post { if (generation.get() == id) {
+                val recovered = addresses.isNotEmpty() && state.error == message(R.string.ui_usb_server_network)
+                state = state.copy(addresses = addresses, error = if (recovered) null else state.error,
+                    phase = if (recovered && state.phase == UsbServerPhase.ERROR) UsbServerPhase.OFF else state.phase)
+            } }
         }
     }
-    fun start(port: Int) {
+    fun start(port: Int = 1234) {
         if (active || port !in 1..65535) return
         val device = findDevice()
-        if (device == null) { state = UsbServerState(UsbServerPhase.ERROR, error = message(R.string.ui_usb_server_no_usb)); return }
+        if (device == null) { state = UsbServerState(UsbServerPhase.ERROR, addresses = state.addresses, error = message(R.string.ui_usb_server_no_usb)); return }
         deviceName = device.productName?.takeIf(String::isNotBlank) ?: "RTL-SDR"
-        this.port = port; portInput = port.toString(); preferences.edit { putInt("port", port) }
+        this.port = port
         pendingDevice = device; generation.incrementAndGet()
-        state = UsbServerState(UsbServerPhase.PERMISSION)
+        state = UsbServerState(UsbServerPhase.PERMISSION, addresses = state.addresses)
         if (usb.hasPermission(device)) launchService()
         else try {
             usb.requestPermission(device, PendingIntent.getBroadcast(context, 19,
                 Intent(permissionAction).setPackage(context.packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
         } catch (error: Exception) {
-            pendingDevice = null; state = UsbServerState(UsbServerPhase.ERROR, error = error.message)
+            pendingDevice = null; state = UsbServerState(UsbServerPhase.ERROR, addresses = state.addresses, error = error.message)
         }
     }
     private fun launchService() {
@@ -127,6 +151,8 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                     Thread.sleep(10)
                 }
                 if (generation.get() != id) return@execute
+                val availableAddresses = localAddresses()
+                check(availableAddresses.isNotEmpty()) { message(R.string.ui_usb_server_network) }
                 connection = usb.openDevice(device) ?: error(message(R.string.ui_usb_server_denied))
                 val opened = NativeSdr.openUsbServer(connection!!.fileDescriptor)
                 check(opened == 0) { "USB open failed: $opened" }
@@ -134,7 +160,7 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                 val transport = RtlTcpServerEngine(object : RtlTcpServerBackend {
                     override val tuner = info[0].toInt()
                     override val gainCount = info[1].toInt()
-                    override fun begin() = NativeSdr.beginUsbServer()
+                    override fun begin() = if (localAddresses().isNotEmpty()) NativeSdr.beginUsbServer() else -124
                     override fun read(output: ByteBuffer) = NativeSdr.readUsbServer(output)
                     override fun command(command: Int, value: Long) = NativeSdr.commandUsbServer(command, value)
                     override fun cancel() = NativeSdr.cancelUsbServer()
@@ -155,7 +181,7 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                 } }
             } catch (error: Exception) {
                 closeResources()
-                main.post { if (generation.get() == id) { state = UsbServerState(UsbServerPhase.ERROR, error = error.message); pendingDevice = null; onStopped?.invoke() } }
+                main.post { if (generation.get() == id) { state = UsbServerState(UsbServerPhase.ERROR, addresses = state.addresses, error = error.message); pendingDevice = null; onStopped?.invoke() } }
             }
         }
     }
@@ -170,7 +196,9 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                 val queued = settings[9] + (engine?.pendingBytes?.get() ?: 0)
                 val rate = settings[5].toInt()
                 val now = android.os.SystemClock.elapsedRealtime()
+                var addresses: List<String>? = null
                 if (now - lastNetworkLogAt >= 5000) {
+                    addresses = localAddresses()
                     android.util.Log.d("RtlTcpServer", "sample_rate=$rate captured=${settings[2]} sent=$bytes queued_bytes=$queued dropped_blocks=${settings[11]}")
                     lastNetworkLogAt = now
                 }
@@ -178,6 +206,7 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                     if (generation.get() != id) return@post
                     val elapsed = (now - previousReportAt).coerceAtLeast(1)
                     state = state.copy(sentBytes = bytes,
+                        addresses = addresses ?: state.addresses,
                         bytesPerSecond = if (state.client == null) 0 else (bytes - previousBytes).coerceAtLeast(0) * 1000 / elapsed,
                         sampleRate = rate, queueMs = if (rate > 0) queued * 1000.0 / (rate * 2.0) else 0.0,
                         gainTenthsDb = settings[6].toInt(), rfAgc = settings[7] != 0L, biasT = settings[8] != 0L,
