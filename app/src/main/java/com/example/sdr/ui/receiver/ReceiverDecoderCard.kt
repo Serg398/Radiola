@@ -34,6 +34,7 @@ internal fun ReceiverDecoderCard(
 ) {
     val webSession = presentation.online.session
     val cardKind = when {
+        presentation.sstvSelected -> "sstv"
         presentation.faxSelected -> "fax"
         openWebRx && webSession.serverDataMode -> "server"
         activeMode == DemodulationMode.CW || ftxMode != null -> "local"
@@ -52,7 +53,9 @@ internal fun ReceiverDecoderCard(
             animationSpec = androidx.compose.animation.core.tween(180), shrinkTowards = Alignment.Bottom) +
             androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
     ) {
-    if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(
+    if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
+        presentation.sstvInformation, presentation.sstvDecoder, activeMode, presentation::sstvTransport)
+    else if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(
         presentation.faxInformation, presentation.faxDecoder, onExpand = onFaxExpand)
     else if (card.first == "server") ServerDecodedInformationPanel(
         webSession.modeLabel, webSession.decodedText, webSession::clearDecodedText,

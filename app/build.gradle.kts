@@ -102,6 +102,8 @@ android {
     }
     bundle { language { enableSplit = false } }
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("plugins"))
+    sourceSets.getByName("test").kotlin.directories.add("src/testSupport/java")
+    sourceSets.getByName("androidTest").kotlin.directories.add("src/testSupport/java")
 }
 
 dependencies {

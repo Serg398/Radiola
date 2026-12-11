@@ -153,19 +153,18 @@ internal fun FaxImageViewer(info: FaxInformation, onClose: () -> Unit) {
 @Composable
 private fun FaxCloseButton(onClose: () -> Unit) {
     val color = RadiolaColors.primary
-    Row(Modifier.clip(RoundedCornerShape(50)).background(RadiolaColors.primaryTint, RoundedCornerShape(50))
-        .border(.65.dp, RadiolaColors.border, RoundedCornerShape(50))
-        .clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Canvas(Modifier.size(10.dp)) {
+    val closeLabel = stringResource(R.string.ui_close)
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(50))
+        .semantics { contentDescription = closeLabel }
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClose),
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(14.dp)) {
             val inset = 1.dp.toPx()
             drawLine(color, Offset(inset, inset), Offset(size.width - inset, size.height - inset),
                 1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
             drawLine(color, Offset(size.width - inset, inset), Offset(inset, size.height - inset),
                 1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
-        Text(stringResource(R.string.ui_close), color = color, fontSize = 10.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, letterSpacing = .5.sp)
     }
 }
 

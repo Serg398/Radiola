@@ -8,7 +8,7 @@
     <string name="ui_neon_oled">Neon OLED</string>
     <string name="ui_neon_blue">Neon blue</string>
     <string name="ui_monochrome">Monochrome</string>
-    <string name="app_name">Радиола</string>
+    <string name="app_name">Р Р°РґРёРѕР»Р°</string>
     <string name="ui_settings">Settings</string>
     <string name="ui_display">Display</string>
     <string name="ui_receiver">Receiver</string>
@@ -72,8 +72,8 @@
     <string name="ui_stopping">STOPPING</string>
     <string name="ui_access">ACCESS</string>
     <string name="ui_connected">CONNECTED</string>
-    <string name="ui_connecting">CONNECTING…</string>
-    <string name="ui_reconnecting">RECONNECTING…</string>
+    <string name="ui_connecting">CONNECTINGвЂ¦</string>
+    <string name="ui_reconnecting">RECONNECTINGвЂ¦</string>
     <string name="ui_disconnected">DISCONNECTED</string>
     <string name="ui_live">LIVE</string>
     <string name="ui_offline">OFFLINE</string>
@@ -83,7 +83,7 @@
     <string name="ui_radio">RADIO</string>
     <string name="ui_refresh">Refresh</string>
     <string name="ui_map_unavailable">Map unavailable</string>
-    <string name="ui_loading_receivers">Loading receivers…</string>
+    <string name="ui_loading_receivers">Loading receiversвЂ¦</string>
     <string name="ui_load_receivers_failed">Unable to load receivers</string>
     <string name="ui_saved">saved</string>
     <string name="ui_no_receivers">No receivers</string>
@@ -129,8 +129,8 @@
     <string name="ui_independent_feed">LIVE FEED / INDEPENDENT OF TUNING</string>
     <string name="ui_flight">FLIGHT</string>
     <string name="ui_aircraft_reg">ICAO / REG</string>
-    <string name="ui_altitude">ALT · ft</string>
-    <string name="ui_speed">SPD · kt</string>
+    <string name="ui_altitude">ALT В· ft</string>
+    <string name="ui_speed">SPD В· kt</string>
     <string name="ui_track">TRACK</string>
     <string name="ui_squawk">SQUAWK</string>
     <string name="ui_last_seen">LAST SEEN</string>
@@ -169,7 +169,7 @@
     <string name="ui_mode_bandwidth">%1$s bandwidth</string>
     <string name="ui_band_number">Band %1$d</string>
     <string name="ui_receiver_count">Receivers: %1$d</string>
-    <string name="ui_update_failed_saved">Update failed · saved: %1$d</string>
+    <string name="ui_update_failed_saved">Update failed В· saved: %1$d</string>
     <string name="ui_listener_count">Listeners: %1$d</string>
     <string name="ui_line_count">Lines: %1$d</string>
     <string name="ui_message_count">Messages: %1$d</string>
@@ -206,8 +206,8 @@
     <string name="ui_complete">Complete</string>
     <string name="ui_fax_failed">FAX decoding failed</string>
     <string name="ui_image_limit">Image limit reached</string>
-    <string name="ui_audio_gap">Audio gap — restart Decode</string>
-    <string name="ui_audio_rate_changed">Audio rate changed — restart Decode</string>
+    <string name="ui_audio_gap">Audio gap вЂ” restart Decode</string>
+    <string name="ui_audio_rate_changed">Audio rate changed вЂ” restart Decode</string>
     <string name="ui_decode_failed">Decode failed</string>
     <string name="ui_step_short">STEP</string>
     <string name="ui_classic_decoder">Classic</string>
@@ -242,10 +242,10 @@
     <string name="ui_signal_relative">Relative signal %1$s, %2$d dBFS</string>
     <string name="ui_rf_gain">RF gain</string>
     <string name="ui_relative">REL</string>
-    <string name="ui_distance_km">≈%1$d km</string>
+    <string name="ui_distance_km">в‰€%1$d km</string>
     <string name="ui_location_access">LOCATION ACCESS</string>
     <string name="ui_enable_location">ENABLE LOCATION</string>
-    <string name="ui_locating">LOCATING…</string>
+    <string name="ui_locating">LOCATINGвЂ¦</string>
     <string name="ui_modulation_column">Modulation</string>
     <string name="ui_connect_full">CONNECT</string>
     <string name="ui_language">Language</string>
@@ -256,13 +256,13 @@
     <string name="ui_usb_server_detached">USB receiver disconnected.</string>
     <string name="ui_usb_server_off">Stopped</string>
     <string name="ui_usb_server_permission">Waiting for USB permission</string>
-    <string name="ui_usb_server_starting">Starting…</string>
+    <string name="ui_usb_server_starting">StartingвЂ¦</string>
     <string name="ui_usb_server_listening">Waiting for a client</string>
     <string name="ui_usb_server_connected">Client: %1$s</string>
-    <string name="ui_usb_server_stopping">Stopping…</string>
-    <string name="ui_usb_server_network">Connect to Wi-Fi or enable the phone’s hotspot.</string>
-    <string name="ui_usb_server_notification">USB receiver · port %1$d</string>
-    <string name="ui_usb_server_rate">%1$.2f MB/s · %2$.1f MB sent</string>
+    <string name="ui_usb_server_stopping">StoppingвЂ¦</string>
+    <string name="ui_usb_server_network">Connect to Wi-Fi or enable the phoneвЂ™s hotspot.</string>
+    <string name="ui_usb_server_notification">USB receiver В· port %1$d</string>
+    <string name="ui_usb_server_rate">%1$.2f MB/s В· %2$.1f MB sent</string>
     <string name="ui_rtl_tcp_client">RTL-TCP client</string>
     <string name="ui_rtl_tcp_server_source">RTL-TCP server</string>
     <string name="ui_tcp_client_role">Client</string>
@@ -285,4 +285,10 @@
     <string name="ui_tcp_transfer_diagram">IQ data flows from the phone to the client</string>
     <string name="ui_tcp_clients">Clients</string>
     <string name="ui_tcp_no_connections">No connections</string>
+    <string name="ui_sstv_waiting">Waiting for SSTV header</string>
+    <string name="ui_sstv_paused">Paused</string>
+    <string name="ui_sstv_audio_gap">Audio gap вЂ” restart Decode</string>
+    <string name="ui_sstv_low_rate">SSTV needs audio at 6 kHz or higher</string>
+    <string name="ui_sstv_failed">SSTV decoding failed вЂ” restart Decode</string>
+    <string name="ui_sstv_saved">Image saved</string>
 </resources>

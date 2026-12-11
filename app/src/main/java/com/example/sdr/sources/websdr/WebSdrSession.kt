@@ -47,6 +47,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     override fun clearCw() = cwDecoder.clear()
     override fun enableCw(value: Boolean) = cwDecoder.requestDecoding(value)
     override val faxDecoder = com.example.sdr.decoders.fax.FaxDecodeWorker()
+    override val sstvDecoder = com.example.sdr.decoders.sstv.SstvDecodeWorker()
     private val cwDecoder = CwDecodeWorker(context)
     private val ftxDecoder = FtxDecodeWorker()
     override var state by mutableStateOf(ReceiverConnectionState.Idle)
@@ -242,11 +243,11 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                 if (epoch == audioGeneration) squelchOpen = value
             } },
             noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(mode) },
-            needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() },
+            needsPlayedPcm = { cwDecoder.acceptsAudio() || sstvDecoder.acceptsAudio() },
             onPlayedPcm = { rate, samples, offset, count ->
                 if (generation == token && audioGeneration == epoch) {
                     cwDecoder.offer(samples, count, rate, 1, offset)
-                    faxDecoder.offer(samples, count, rate, 1, offset)
+                    sstvDecoder.offer(samples, count, rate, 1, offset)
                 }
             })
         output = ownedOutput
@@ -255,6 +256,8 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
             onAudio = { rate, samples, signal ->
                 if (generation == token && audioGeneration == epoch) {
                     lastAudioAt = SystemClock.elapsedRealtime()
+                    // FAX line timing must survive PCM discarded by the listening buffer.
+                    faxDecoder.offer(samples, samples.size, rate, 1)
                     ownedOutput.offer(rate, samples, signal)
                     ftxDecoder.offer(samples, samples.size, rate, 1)
                 }

@@ -233,6 +233,7 @@ internal fun ReceiverScreen(
     val frequencyMotion = remember { FrequencyMotion(tunedHz.toDouble()) }
     val latestFrequencyHz by rememberUpdatedState(tunedHz)
     val latestSpanHz by rememberUpdatedState(captureSpanHz)
+    val latestTuningRange by rememberUpdatedState(presentation.tuningRange)
     // One frame loop per rotation: individual tuning steps never restart it.
     LaunchedEffect(encoderRotating) {
         if (!encoderRotating) {
@@ -247,7 +248,10 @@ internal fun ReceiverScreen(
                 previousFrame = frame
                 val target = latestFrequencyHz.toDouble()
                 if (abs(target - frequencyMotion.positionHz) > latestSpanHz * 2.0) frequencyMotion.snapTo(target)
-                displayFrequencyHz = frequencyMotion.advance(target, dt)
+                val position = frequencyMotion.advance(target, dt)
+                val bounded = latestTuningRange?.let { position.coerceIn(it.first.toDouble(), it.last.toDouble()) } ?: position
+                if (bounded != position) frequencyMotion.snapTo(bounded)
+                displayFrequencyHz = bounded
             }
         }
     }
@@ -314,6 +318,7 @@ internal fun ReceiverScreen(
                             presentation.cancelFavorite()
                             ftxMode = null
                             presentation.faxMode = false
+                            presentation.sstvMode = false
                             webSession.disconnect()
                             if (streaming || starting) onStopStream()
                             encoderBrakeRequest++
@@ -329,6 +334,7 @@ internal fun ReceiverScreen(
                                 presentation.cancelFavorite()
                                 ftxMode = null
                                 presentation.faxMode = false
+                                presentation.sstvMode = false
                                 webSession.disconnect()
                                 if (streaming || starting) onStopStream()
                                 encoderBrakeRequest++
@@ -392,7 +398,8 @@ internal fun ReceiverScreen(
                         serverModeLabel = webSession.modeLabel,
                         onServerMode = presentation::selectServerMode,
                         onMode = changeMode, onFtx = presentation::selectFtx,
-                        faxMode = presentation.faxSelected, onFax = presentation::selectFax)
+                        faxMode = presentation.faxSelected, onFax = presentation::selectFax,
+                        sstvMode = presentation.sstvSelected, onSstv = presentation::selectSstv)
                     BandwidthControl(activeMode, activeBandwidth,
                         if (remote) webSession.bandwidthDefault else bandwidthDefault, changeBandwidth,
                         if (remote) webSession.bandwidthOptions else BandwidthOptions.forMode(activeMode),

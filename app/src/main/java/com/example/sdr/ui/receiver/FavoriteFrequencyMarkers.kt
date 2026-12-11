@@ -31,6 +31,9 @@ import com.example.sdr.ui.theme.RadiolaColors
 
 private data class FavoriteLabelGroup(val stations: MutableList<FavoriteStation>, var left: Float, var width: Float)
 
+private fun favoriteLabel(stations: List<FavoriteStation>): String =
+    stations.first().name + if (stations.size > 1) " +${stations.size - 1}" else ""
+
 /** Only the spectrum carries interactive labels; all RF anchors stay at their actual frequency. */
 @Composable
 internal fun FavoriteFrequencyMarkers(stations: List<FavoriteStation>, centerHz: Double, spanHz: Int,
@@ -51,20 +54,23 @@ internal fun FavoriteFrequencyMarkers(stations: List<FavoriteStation>, centerHz:
             val padding = with(density) { 12.dp.toPx() }
             val gap = with(density) { 4.dp.toPx() }
             val result = mutableListOf<FavoriteLabelGroup>()
+            fun labelWidth(title: String) =
+                (measurer.measure(title, style, softWrap = false).size.width + padding).coerceAtMost(maxLabelWidth)
             visible.forEach { station ->
-                val width = (measurer.measure(station.name, style, softWrap = false).size.width + padding).coerceAtMost(maxLabelWidth)
+                val width = labelWidth(station.name)
                 val left = (x(station) - width / 2).coerceIn(0f, (available - width).coerceAtLeast(0f))
                 val previous = result.lastOrNull()
                 if (previous != null && left < previous.left + previous.width + gap) {
                     previous.stations.add(station)
-                    previous.width = maxLabelWidth
-                    previous.left = previous.left.coerceAtMost((available - maxLabelWidth).coerceAtLeast(0f))
+                    previous.width = labelWidth(favoriteLabel(previous.stations))
+                    previous.left = previous.left.coerceAtMost(available - previous.width)
                     // A widened cluster can reach the preceding cluster near an edge.
                     while (result.size > 1) {
                         val before = result[result.lastIndex - 1]
                         if (previous.left >= before.left + before.width + gap) break
                         previous.stations.addAll(0, before.stations)
-                        previous.left = before.left.coerceAtMost((available - maxLabelWidth).coerceAtLeast(0f))
+                        previous.width = labelWidth(favoriteLabel(previous.stations))
+                        previous.left = before.left.coerceAtMost(available - previous.width)
                         result.removeAt(result.lastIndex - 1)
                     }
                 } else result.add(FavoriteLabelGroup(mutableListOf(station), left, width))
@@ -77,7 +83,7 @@ internal fun FavoriteFrequencyMarkers(stations: List<FavoriteStation>, centerHz:
                 val multiple = group.stations.size > 1
                 val description = if (multiple) stringResource(R.string.ui_favorite_count, group.stations.size)
                     else stringResource(R.string.ui_tune_to, group.stations.first().name)
-                val title = if (multiple) "${group.stations.first().name} +${group.stations.size - 1}" else group.stations.first().name
+                val title = favoriteLabel(group.stations)
                 Box(Modifier.align(Alignment.CenterStart).offset(x = with(density) { group.left.toDp() })
                     .width(with(density) { group.width.toDp() })) {
                     Text(title, color = accent, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,

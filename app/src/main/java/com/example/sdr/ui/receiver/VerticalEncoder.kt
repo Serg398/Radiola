@@ -2,7 +2,6 @@ package com.example.sdr.ui.receiver
 
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
-import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,13 +10,19 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.receiver.TuningStep
+import com.example.sdr.ui.components.CompactMenuEntry
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -240,34 +246,45 @@ internal fun VerticalEncoder(
             .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
                 if (tuningStep == TuningStep.AUTO) "${stringResource(R.string.ui_auto_short)}\n${tuningStep.shortLabel(activeStepHz)}" else "${stringResource(R.string.ui_step_short)}\n${tuningStep.shortLabel(tuningStep.fixedHz!!)}",
                 modifier = Modifier.clickable { menuExpanded = true }.padding(horizontal = 3.dp, vertical = 2.dp),
                 color = RadiolaColors.primary, fontSize = 10.sp, lineHeight = 11.sp
             )
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                modifier = Modifier.background(RadiolaColors.surface).width(132.dp),
-                containerColor = RadiolaColors.surface
-            ) {
-                TuningStep.entries.forEach { option ->
-                    Row(
-                        Modifier.fillMaxWidth().height(36.dp).clickable {
-                            flingJob?.cancel()
-                            idleJob?.cancel()
-                            motionIdleJob?.cancel()
-                            currentBrake()
-                            carrySpeed = 0f
-                            lastRotationTime = 0L
-                            activeStepHz = option.fixedHz ?: 1_000L
-                            onTuningStepChange(option)
-                            menuExpanded = false
-                        }.padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(optionLabel(option.label), color = if (option == tuningStep) RadiolaColors.primary else RadiolaColors.text, fontSize = 13.sp)
+            if (menuExpanded) {
+                // The button anchor sits inside the encoder's 6 × 4 dp padding.
+                val encoderInset = with(LocalDensity.current) { IntOffset(6.dp.roundToPx(), 4.dp.roundToPx()) }
+                val position = remember(encoderInset) {
+                    object : PopupPositionProvider {
+                        override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
+                            layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                            return IntOffset(
+                                (anchorBounds.left - encoderInset.x - popupContentSize.width).coerceAtLeast(0),
+                                (anchorBounds.top - encoderInset.y).coerceAtLeast(0),
+                            )
+                        }
+                    }
+                }
+                Popup(position, onDismissRequest = { menuExpanded = false },
+                    properties = PopupProperties(focusable = true)) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = RadiolaColors.surface,
+                        border = BorderStroke(1.dp, RadiolaColors.border), shadowElevation = 6.dp) {
+                        Column(Modifier.width(96.dp).padding(vertical = 6.dp)) {
+                            TuningStep.entries.forEach { option ->
+                                CompactMenuEntry(option.label, selected = option == tuningStep) {
+                                    flingJob?.cancel()
+                                    idleJob?.cancel()
+                                    motionIdleJob?.cancel()
+                                    currentBrake()
+                                    carrySpeed = 0f
+                                    lastRotationTime = 0L
+                                    activeStepHz = option.fixedHz ?: 1_000L
+                                    onTuningStepChange(option)
+                                    menuExpanded = false
+                                }
+                            }
+                        }
                     }
                 }
             }

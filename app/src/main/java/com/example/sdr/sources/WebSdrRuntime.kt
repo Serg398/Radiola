@@ -22,6 +22,10 @@ internal class WebSdrRuntime(private val context: Context) {
         webSdrSession.faxDecoder.configure(active && source == ReceiverSource.WEB_SDR, hz)
         openWebRxSession.faxDecoder.configure(active && source == ReceiverSource.OPEN_WEB_RX, hz)
     }
+    fun configureSstv(active: Boolean, hz: Long) {
+        webSdrSession.sstvDecoder.configure(active && source == ReceiverSource.WEB_SDR, hz)
+        openWebRxSession.sstvDecoder.configure(active && source == ReceiverSource.OPEN_WEB_RX, hz)
+    }
     var source by mutableStateOf(ReceiverSource.fromStored(preferences.getString("source", "USB")))
         private set
     var receiverUrl by mutableStateOf(preferences.getString("server_url", null))

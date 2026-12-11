@@ -74,6 +74,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     override fun clearCw() = cwDecoder.clear()
     override fun enableCw(value: Boolean) = cwDecoder.requestDecoding(value)
     override val faxDecoder = com.example.sdr.decoders.fax.FaxDecodeWorker()
+    override val sstvDecoder = com.example.sdr.decoders.sstv.SstvDecodeWorker()
     private val cwDecoder = CwDecodeWorker(context)
     private val ftxDecoder = FtxDecodeWorker()
     override var state by mutableStateOf(ReceiverConnectionState.Idle); private set
@@ -278,10 +279,10 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             squelchSetting = { squelchSetting },
             onSquelchOpen = { value -> if (squelchOpen != value) publish(token) { squelchOpen = value } },
             noiseModel = { if (serverDataMode) 0 else com.example.sdr.audio.HamNoiseSettings.model(mode) },
-            needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() },
+            needsPlayedPcm = { cwDecoder.acceptsAudio() || sstvDecoder.acceptsAudio() },
             onPlayedPcm = { rate, samples, offset, count -> if (token == generation) {
                 cwDecoder.offer(samples, count, rate, 1, offset)
-                faxDecoder.offer(samples, count, rate, 1, offset)
+                sstvDecoder.offer(samples, count, rate, 1, offset)
             } })
         output = ownedOutput
         socket = OpenWebRxStream(client, request, object : OpenWebRxStream.Listener {
@@ -357,6 +358,8 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
                 if (token != generation) return
                 lastAudioAt = SystemClock.elapsedRealtime()
                 receivedAudio.incrementAndGet()
+                // FAX line timing must survive PCM discarded by the listening buffer.
+                faxDecoder.offer(samples, samples.size, rate, 1)
                 ownedOutput.offer(rate, samples, signalDbm)
                 ftxDecoder.offer(samples, samples.size, rate, 1)
                 if (audioSampleRate != rate) publish(token) { audioSampleRate = rate }

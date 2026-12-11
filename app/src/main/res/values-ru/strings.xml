@@ -285,4 +285,10 @@
     <string name="ui_tcp_transfer_diagram">Поток IQ от телефона к клиенту</string>
     <string name="ui_tcp_clients">Клиенты</string>
     <string name="ui_tcp_no_connections">Нет подключений</string>
+    <string name="ui_sstv_waiting">Ожидание заголовка SSTV</string>
+    <string name="ui_sstv_paused">Пауза</string>
+    <string name="ui_sstv_audio_gap">Пропуск звука — включите DECODE заново</string>
+    <string name="ui_sstv_low_rate">Для SSTV нужен звук с частотой от 6 кГц</string>
+    <string name="ui_sstv_failed">Ошибка SSTV — включите DECODE заново</string>
+    <string name="ui_sstv_saved">Изображение сохранено</string>
 </resources>

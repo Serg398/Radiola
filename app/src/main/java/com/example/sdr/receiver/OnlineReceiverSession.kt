@@ -44,6 +44,7 @@ internal interface OnlineReceiverSession {
     val audioMetrics: ReceiverAudioMetrics
     val bandwidthLimit: Int
     val faxDecoder: com.example.sdr.decoders.fax.FaxDecodeWorker
+    val sstvDecoder: com.example.sdr.decoders.sstv.SstvDecodeWorker
     fun configureFtx(mode: FtxMode?, frequency: Long)
     fun ftxInformation(): FtxInformation
     fun clearFtx()

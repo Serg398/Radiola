@@ -26,6 +26,7 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
     @Volatile private var tcpCancelled = false
     val isTcp get() = requestedTcp != null
     internal val faxDecoder = com.example.sdr.decoders.fax.FaxDecodeWorker()
+    internal val sstvDecoder = com.example.sdr.decoders.sstv.SstvDecodeWorker()
     internal val cwDecoder = CwDecodeWorker(context)
     internal val ftxDecoder = FtxDecodeWorker()
     @Volatile private var cwMode = DemodulationMode.WFM
@@ -37,10 +38,11 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
     },
         muted = { plugins?.replacesReceiverAudio == true },
         noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(cwMode) },
-        needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() },
+        needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() || sstvDecoder.acceptsAudio() },
         onPlayedPcm = { samples, offset, count ->
             cwDecoder.offer(samples, count, 48000, 2, offset)
             faxDecoder.offer(samples, count, 48000, 2, offset)
+            sstvDecoder.offer(samples, count, 48000, 2, offset)
         }) {
         message -> onAudioError(message, controller.snapshot().sessionId)
     }
@@ -114,7 +116,7 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
             audioWarmupEnabled = enabled
             if (enabled) audio.start() else if (connection == null && tcpConnection == null) audio.stop()
         }
-        override fun close() { try { audio.stop() } finally { cwDecoder.close(); ftxDecoder.close(); faxDecoder.close(); executor.shutdown() } }
+        override fun close() { try { audio.stop() } finally { cwDecoder.close(); ftxDecoder.close(); faxDecoder.close(); sstvDecoder.close(); executor.shutdown() } }
     }, listener = { value ->
         if (value.state != lastLoggedState) {
             Log.d("ReceiverControl", "state=${value.state} session=${value.sessionId} version=${value.version}")

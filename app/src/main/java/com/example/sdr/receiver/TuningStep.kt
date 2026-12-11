@@ -2,6 +2,7 @@ package com.example.sdr.receiver
 
 enum class TuningStep(val label: String, val fixedHz: Long?) {
     AUTO("AUTO", null),
+    KHZ_0_1("0,1 kHz", 100L),
     KHZ_0_5("0,5 kHz", 500L),
     KHZ_1("1 kHz", 1_000L),
     KHZ_10("10 kHz", 10_000L),
@@ -23,6 +24,7 @@ enum class TuningStep(val label: String, val fixedHz: Long?) {
     }
 
     fun shortLabel(hz: Long): String = when {
+        hz == 100L -> "0,1k"
         hz == 500L -> "0,5k"
         hz == 12_500L -> "12,5k"
         hz >= 1_000_000L -> "${hz / 1_000_000}M"
