@@ -10,11 +10,17 @@ internal class PlaybackPcmTimeline(private val channels: Int) {
         if (count > 0) entries.addLast(Entry(frame, samples.copyOfRange(offset, offset + count)))
     }
     fun advance(played: Long, consume: (ShortArray) -> Unit) {
+        advanceSlices(played) { samples, offset, count ->
+            consume(samples.copyOfRange(offset, offset + count))
+        }
+    }
+    /** Slices are borrowed for the callback; asynchronous consumers must take ownership. */
+    fun advanceSlices(played: Long, consume: (ShortArray, Int, Int) -> Unit) {
         while (entries.isNotEmpty()) {
             val entry = entries.first
             val end = ((played - entry.frame).coerceAtLeast(0) * channels).coerceAtMost(entry.samples.size.toLong()).toInt()
             if (end <= entry.consumed) break
-            consume(entry.samples.copyOfRange(entry.consumed, end))
+            consume(entry.samples, entry.consumed, end - entry.consumed)
             entry.consumed = end
             if (end < entry.samples.size) break
             entries.removeFirst()

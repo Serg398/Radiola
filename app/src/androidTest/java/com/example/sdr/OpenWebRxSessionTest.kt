@@ -23,6 +23,38 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OpenWebRxSessionTest {
+    @Test fun malformedServerGeometryFailsTheSessionWithoutCrashingMainThread() {
+        val server = MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.path == "/ws/") MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        webSocket.send("""{"type":"config","value":{"center_freq":7100000,"samp_rate":-1}}""")
+                    }
+                }) else MockResponse().setBody("OpenWebRX")
+        }
+        server.start()
+        val address = server.url("/").toString()
+        val activity = ActivityScenario.launch(MainActivity::class.java)
+        var session: OpenWebRxSession? = null
+        try {
+            main {
+                session = OpenWebRxSession(instrumentation.targetContext.applicationContext)
+                session!!.connect(address)
+            }
+            await("Malformed configuration did not fail the session") {
+                session!!.state == ReceiverConnectionState.Error
+            }
+            main {
+                assertTrue(session!!.error.orEmpty().startsWith("Invalid OpenWebRX configuration:"))
+                assertFalse(session!!.active)
+            }
+        } finally {
+            main { session?.disconnect() }
+            activity.close(); server.shutdown()
+        }
+    }
+
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private fun main(action: () -> Unit) = instrumentation.runOnMainSync(action)
     private fun await(label: String, timeout: Long = 12_000, predicate: () -> Boolean) {

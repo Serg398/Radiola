@@ -27,10 +27,8 @@ internal class DeepCwDecoder(context: Context) : AutoCloseable {
         options.setInterOpNumThreads(1)
         env.createSession(context.assets.open("deepcw/model.onnx").use { it.readBytes() }, options)
     }
-    private val window = DoubleArray(fft) { .5 - .5 * cos(2 * PI * it / fft) }
-    private val cosines = Array(bins) { b -> DoubleArray(fft) { cos(2 * PI * (firstBin + b) * it / fft) } }
-    private val sines = Array(bins) { b -> DoubleArray(fft) { sin(2 * PI * (firstBin + b) * it / fft) } }
     private val audio = FloatArray(rate * 12 + rate * 2)
+    private val spectrogram = DeepCwSpectrogram(fft, hop, bins, firstBin, audio.size)
     private var count = 0
     private var baseSample = 0L
     private var nextRun = rate * 2L
@@ -76,20 +74,7 @@ internal class DeepCwDecoder(context: Context) : AutoCloseable {
 
     private fun infer() {
         val frames = 1 + count / hop
-        val features = FloatArray(frames * bins)
-        for (t in 0 until frames) {
-            val start = t * hop - fft / 2
-            val frame = DoubleArray(fft) { j ->
-                val index = start + j
-                val reflected = when { index < 0 -> -index; index >= count -> 2 * count - 2 - index; else -> index }
-                audio[reflected] * window[j]
-            }
-            for (b in 0 until bins) {
-                var real = 0.0; var imaginary = 0.0
-                for (j in 0 until fft) { real += frame[j] * cosines[b][j]; imaginary -= frame[j] * sines[b][j] }
-                features[t * bins + b] = hypot(real, imaginary).toFloat()
-            }
-        }
+        val features = spectrogram.calculate(audio, count, baseSample)
         val sorted = features.sortedArray()
         val quantile = meta.getDouble("noise_level_quantile")
         val noise = maxOf(sorted[floor(quantile * sorted.lastIndex).toInt()] / sqrt(-2 * ln(1 - quantile)), sorted.last() * .001, .00001)
@@ -118,6 +103,7 @@ internal class DeepCwDecoder(context: Context) : AutoCloseable {
     fun reset() {
         count = 0; baseSample = 0; nextRun = rate * 2L; inputRate = 0
         sourceIndex = 0; nextPosition = 0.0; previous = 0f
+        spectrogram.reset()
         stitcher.reset(); text.clear(); preview = ""
     }
     override fun close() = session.close()

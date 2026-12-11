@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> },
     private val muted: () -> Boolean = { false },
     private val needsPlayedPcm: () -> Boolean = { false },
-    private val onPlayedPcm: (ShortArray) -> Unit = {},
+    private val onPlayedPcm: (ShortArray, Int, Int) -> Unit = { _, _, _ -> },
     private val noiseModel: () -> Int = { 0 },
     private val onFatal: (String) -> Unit = {}) {
     private class Run {
@@ -75,7 +75,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
             val head = output?.playbackHeadPosition?.toLong()?.and(0xffffffffL) ?: return 0L
             if (head < previousHead) headWrap += 1L shl 32
             previousHead = head
-            if (needsPlayedPcm()) playedPcm.advance(headWrap + head, onPlayedPcm) else playedPcm.clear()
+            if (needsPlayedPcm()) playedPcm.advanceSlices(headWrap + head, onPlayedPcm) else playedPcm.clear()
             return head
         }
         fun release() {

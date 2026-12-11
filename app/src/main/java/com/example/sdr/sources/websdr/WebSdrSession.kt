@@ -243,10 +243,10 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
             } },
             noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(mode) },
             needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() },
-            onPlayedPcm = { rate, samples ->
+            onPlayedPcm = { rate, samples, offset, count ->
                 if (generation == token && audioGeneration == epoch) {
-                    cwDecoder.offer(samples, samples.size, rate, 1)
-                    faxDecoder.offer(samples, samples.size, rate, 1)
+                    cwDecoder.offer(samples, count, rate, 1, offset)
+                    faxDecoder.offer(samples, count, rate, 1, offset)
                 }
             })
         output = ownedOutput

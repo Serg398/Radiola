@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackPcmTimelineTest {
+    @Test fun borrowedSlicesUseTheOwnedBufferAndPreserveStereoOffsets() {
+        val timeline = PlaybackPcmTimeline(2)
+        val input = shortArrayOf(1, 2, 3, 4, 5, 6)
+        timeline.record(10, input, 0, input.size)
+        input.fill(0)
+        var owned: ShortArray? = null
+        timeline.advanceSlices(11) { buffer, offset, count ->
+            assertNotSame(input, buffer)
+            assertEquals(0, offset); assertEquals(2, count)
+            assertArrayEquals(shortArrayOf(1, 2, 3, 4, 5, 6), buffer)
+            owned = buffer
+        }
+        timeline.advanceSlices(13) { buffer, offset, count ->
+            assertSame(owned, buffer)
+            assertEquals(2, offset); assertEquals(4, count)
+        }
+        timeline.advanceSlices(14) { _, _, _ -> fail("Repeated PCM") }
+    }
     @Test fun onlyPlayedSamplesReachDecoderAndAreNotRepeated() {
         val timeline = PlaybackPcmTimeline(1)
         timeline.record(0, shortArrayOf(10, 20, 30, 40), 0, 4)

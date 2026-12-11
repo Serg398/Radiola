@@ -8,6 +8,38 @@ import org.junit.Assume.assumeNotNull
 import org.junit.Test
 
 class RtlTcpServiceTest {
+    @Test fun stopCancelsStalledHandshakeWithoutWaitingOnMainThread() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
+        val context = instrumentation.targetContext
+        val session = com.example.sdr.sources.usb.ReceiverSession(
+            context.getSystemService(android.hardware.usb.UsbManager::class.java), {})
+        java.net.ServerSocket(0).use { server ->
+            val accepted = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val producer = kotlin.concurrent.thread(name = "StalledRtlHandshake") {
+                runCatching { server.accept().use { accepted.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) } }
+            }
+            try {
+                session.prepareTcpStart(RtlTcpEndpoint("127.0.0.1", server.localPort),
+                    100_000_000, DemodulationMode.WFM, com.example.sdr.receiver.ReceiverGain())
+                session.activateStart()
+                assertTrue(accepted.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                instrumentation.runOnMainSync {
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    session.stop()
+                    assertTrue("STOP blocked the main thread", android.os.SystemClock.elapsedRealtime() - started < 500)
+                }
+                val deadline = System.nanoTime() + 3_000_000_000L
+                while (session.snapshot().state == ReceiverState.Stopping && System.nanoTime() < deadline) Thread.sleep(10)
+                assertEquals(ReceiverState.Idle, session.snapshot().state)
+            } finally {
+                session.stop(); session.close(); release.countDown(); server.close(); producer.join(3000)
+                activity.close()
+            }
+        }
+    }
+
     @Test fun foregroundServiceOwnsNetworkAudioWithoutVisibleActivity() {
         val host = InstrumentationRegistry.getArguments().getString("rtlTcpHost")
         assumeNotNull(host)

@@ -127,7 +127,13 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     private var requestedGeometryRevision = -1L
     private var configScheduled = false
     private var profileRequestedAt = 0L
-    private val applyConfig = Runnable { configScheduled = false; configure(serverConfig) }
+    private val applyConfig = Runnable {
+        configScheduled = false
+        try { configure(serverConfig) }
+        catch (error: IllegalArgumentException) {
+            fail("Invalid OpenWebRX configuration: ${error.message}")
+        }
+    }
     private fun queueConfig(config: JSONObject) {
         if (config.has("center_freq") || config.has("samp_rate")) geometryRevision++
         // Servers may send only the relative start frequency for the next profile.
@@ -193,7 +199,8 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
                 Log.i("OpenWebRx", "Stream ${url.toHttpUrlOrNull()?.host}: window=${seconds}s " +
                     "fft=${receivedFft.getAndSet(0)} rendered=$renderedFft dropped=${pendingRows.takeDropped()} " +
                     "audio=${receivedAudio.getAndSet(0)} audioAge=${now - lastAudioAt}ms " +
-                    "fftAge=${if (lastFftAt > 0) now - lastFftAt else -1}ms packetAge=${now - lastPacketAt}ms state=$state profileChange=$changingProfile")
+                    "fftAge=${if (lastFftAt > 0) now - lastFftAt else -1}ms packetAge=${now - lastPacketAt}ms " +
+                    "audioMetrics=$audioMetrics state=$state profileChange=$changingProfile")
                 renderedFft = 0; diagnosticsAt = now
             }
             if (changingProfile && now - openedAt > 15_000) {
@@ -272,9 +279,9 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             onSquelchOpen = { value -> if (squelchOpen != value) publish(token) { squelchOpen = value } },
             noiseModel = { if (serverDataMode) 0 else com.example.sdr.audio.HamNoiseSettings.model(mode) },
             needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() },
-            onPlayedPcm = { rate, samples -> if (token == generation) {
-                cwDecoder.offer(samples, samples.size, rate, 1)
-                faxDecoder.offer(samples, samples.size, rate, 1)
+            onPlayedPcm = { rate, samples, offset, count -> if (token == generation) {
+                cwDecoder.offer(samples, count, rate, 1, offset)
+                faxDecoder.offer(samples, count, rate, 1, offset)
             } })
         output = ownedOutput
         socket = OpenWebRxStream(client, request, object : OpenWebRxStream.Listener {

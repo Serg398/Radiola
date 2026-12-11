@@ -25,7 +25,8 @@ class FaxAndroidTest {
                 phase += 2 * PI * frequency / 8000
                 (20000 * cos(phase)).roundToInt().toShort()
             }
-            worker.offer(pcm, pcm.size, 8000, 1)
+            val padded = ShortArray(8000) + pcm + ShortArray(8000)
+            worker.offer(padded, pcm.size, 8000, 1, offset = 8000)
             await { worker.snapshot().lines == 6 }
             val original = worker.snapshot()
             assertEquals(6, original.pages.sumOf { it.height })

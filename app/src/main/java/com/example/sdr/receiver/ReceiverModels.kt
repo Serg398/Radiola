@@ -23,4 +23,5 @@ internal data class ReceiverBand(
 }
 
 internal data class ReceiverAudioMetrics(val queuedMs: Int = 0, val droppedMs: Long = 0,
-    val underruns: Int = 0, val recoveries: Int = 0, val targetMs: Int = 40, val route: Int = 0)
+    val underruns: Int = 0, val recoveries: Int = 0, val targetMs: Int = 40, val route: Int = 0,
+    val maxPacketGapMs: Long = 0, val rebufferings: Int = 0)

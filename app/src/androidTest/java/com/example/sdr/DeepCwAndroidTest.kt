@@ -14,6 +14,38 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DeepCwAndroidTest {
+    @Test fun cachedSpectrogramPreservesValuesWithLessRepeatedWork() {
+        val rate = 3200
+        val length = rate * 12
+        val stride = 48 * 64
+        val pcm = FloatArray(length + stride * 7) { sin(2 * PI * 700 * it / rate).toFloat() }
+        val windows = (0 until 8).map { base -> pcm.copyOfRange(base * stride, base * stride + length) }
+        val transform = com.example.sdr.decoders.cw.DeepCwSpectrogram(256, 48, 65, 16, length)
+        // Warm the same transform before measuring; reset invalidates only cached frames.
+        transform.calculate(windows[0], length, 0)
+        val expected = ArrayList<FloatArray>()
+        var fullFrames = 0L
+        val fullStart = android.os.Debug.threadCpuTimeNanos()
+        windows.forEachIndexed { index, window ->
+            transform.reset()
+            expected += transform.calculate(window, length, index * stride.toLong())
+            fullFrames += transform.computedFrames
+        }
+        val fullNs = android.os.Debug.threadCpuTimeNanos() - fullStart
+        transform.reset()
+        val cachedStart = android.os.Debug.threadCpuTimeNanos()
+        val actual = windows.mapIndexed { index, window ->
+            transform.calculate(window, length, index * stride.toLong())
+        }
+        val cachedNs = android.os.Debug.threadCpuTimeNanos() - cachedStart
+        actual.forEachIndexed { index, values -> assertArrayEquals(expected[index], values, 0f) }
+        assertTrue(transform.computedFrames < fullFrames / 3)
+        val report = "DeepCW spectrogram: full_cpu_ms=${fullNs / 1_000_000.0} cached_cpu_ms=${cachedNs / 1_000_000.0} " +
+            "full_frames=$fullFrames computed_frames=${transform.computedFrames}\n"
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(2,
+            android.os.Bundle().apply { putString("stream", report) })
+    }
+
     @Test fun decodesStreamingPcmAcrossWindowsAndResets() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val patterns = mapOf('C' to "-.-.", 'Q' to "--.-", 'T' to "-", 'E' to ".", 'S' to "...", 'D' to "-..")

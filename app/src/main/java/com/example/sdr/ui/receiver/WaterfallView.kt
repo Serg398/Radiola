@@ -26,6 +26,19 @@ class WaterfallView(
     private var surfaceReady = false
     private val surface = if (separateSurface) SurfaceView(context) else null
     private val historyListener: () -> Unit = { refresh() }
+    private var renderPosted = false
+    private val render = Runnable {
+        renderPosted = false
+        renderSurface()
+    }
+
+    private fun requestRender() {
+        if (!separateSurface) { invalidate(); return }
+        if (surfaceReady && isAttachedToWindow && !renderPosted) {
+            renderPosted = true
+            postOnAnimation(render)
+        }
+    }
 
     init {
         setWillNotDraw(separateSurface)
@@ -37,7 +50,7 @@ class WaterfallView(
                 }
                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                     refresh()
-                    renderSurface()
+                    requestRender()
                 }
                 override fun surfaceDestroyed(holder: SurfaceHolder) {
                     surfaceReady = false
@@ -53,6 +66,8 @@ class WaterfallView(
 
     override fun onDetachedFromWindow() {
         history.removeListener(historyListener)
+        removeCallbacks(render)
+        renderPosted = false
         super.onDetachedFromWindow()
     }
 
@@ -144,7 +159,7 @@ class WaterfallView(
         if (tuningFrequencyHz == frequencyHz && visibleSpanHz == spanHz) return
         tuningFrequencyHz = frequencyHz; visibleSpanHz = spanHz.coerceAtLeast(1)
         refresh()
-        if (separateSurface) renderSurface() else invalidate()
+        requestRender()
     }
     fun refresh() {
         val started = System.nanoTime()
@@ -173,7 +188,7 @@ class WaterfallView(
         for (age in 0 until rows) renderRow(history.rowAtAge(age))
         cachedRevision = history.revision
         RenderTimings.cache.record(System.nanoTime() - started)
-        if (separateSurface) renderSurface() else invalidate()
+        requestRender()
     }
     private fun renderRow(row: Int) {
         for (x in 0 until renderWidth) {

@@ -32,7 +32,8 @@ class CwAndroidTest {
             worker.configure(true, 7_030_000)
             worker.requestDecoding(true)
             val input = pcm.toShortArray()
-            worker.offer(input, input.size, 8000, 1)
+            val padded = ShortArray(8000) { 15000 } + input + ShortArray(8000) { -15000 }
+            worker.offer(padded, input.size, 8000, 1, offset = 8000)
             val deadline = System.nanoTime() + 5_000_000_000L
             while (worker.snapshot().text.trim() != "CQ" && System.nanoTime() < deadline) Thread.sleep(10)
             val result = worker.snapshot()

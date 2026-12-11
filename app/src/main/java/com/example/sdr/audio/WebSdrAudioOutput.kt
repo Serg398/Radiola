@@ -17,9 +17,13 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
     private val onSquelchOpen: (Boolean) -> Unit = {},
     private val noiseModel: () -> Int = { 0 },
     private val needsPlayedPcm: () -> Boolean = { false },
-    private val onPlayedPcm: (Int, ShortArray) -> Unit = { _, _ -> },
+    private val onPlayedPcm: (Int, ShortArray, Int, Int) -> Unit = { _, _, _, _ -> },
     private val plugins: com.example.sdr.plugins.PluginManager? = null) {
-    private val queue = WebSdrPcmQueue()
+    // Normal OpenWebRX packets can contain 3072 samples at 12 kHz (256 ms).
+    // Keep a packet plus a following short packet without trimming ordinary audio.
+    // This bounds backlog; it does not increase the adaptive startup reserve.
+    private val queue = WebSdrPcmQueue(maximumMs = 400)
+    private val buffer = NetworkAudioBuffer()
     private val signal = Semaphore(0)
     @Volatile private var running = true
     @Volatile var metrics = ReceiverAudioMetrics()
@@ -28,6 +32,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
 
     fun offer(rate: Int, samples: ShortArray, signalDbm: Float? = null) {
         if (!running) return
+        buffer.offer(SystemClock.elapsedRealtime(), rate, samples.size)
         plugins?.observePcm(samples, samples.size, rate, 1)
         queue.offer(WebSdrPcmQueue.Block(rate, samples, signalDbm))
         if (signal.availablePermits() == 0) signal.release()
@@ -44,11 +49,12 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
         var buffering = true
         var scratch = ShortArray(128)
         var written = 0L
-        val targetMs = 40
         var prebufferAt = SystemClock.elapsedRealtime()
         var lastUnderruns = 0
         var underruns = 0
         var recoveries = 0
+        var rebufferings = 0
+        var lastMetricsAt = 0L
         var previousHead = 0L
         var headWrap = 0L
         val recovery = AudioRecovery()
@@ -63,7 +69,9 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
             if (head < previousHead) headWrap += 1L shl 32
             previousHead = head
             val played = headWrap + head
-            if (needsPlayedPcm()) playedPcm.advance(played) { onPlayedPcm(rate, it) } else playedPcm.clear()
+            if (needsPlayedPcm()) playedPcm.advanceSlices(played) { samples, offset, count ->
+                onPlayedPcm(rate, samples, offset, count)
+            } else playedPcm.clear()
             val value = meter.advance(played)
             onSquelchOpen(gateTimeline.advance(played) == 1f)
             if (value != reportedSignal) { reportedSignal = value; onSignal(value) }
@@ -89,6 +97,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
                 .setTransferMode(AudioTrack.MODE_STREAM).build()
             check(track!!.state == AudioTrack.STATE_INITIALIZED)
             lastUnderruns = 0
+            prebufferAt = SystemClock.elapsedRealtime()
         }
         fun reopen(reason: String) {
             while (running) {
@@ -98,15 +107,41 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
                 catch (_: IllegalStateException) { Thread.sleep(100) }
             }
         }
+        fun queuedTrackMs() = if (rate > 0) ((written - playbackHead()).coerceAtLeast(0) * 1000 / rate).toInt() else 0
+        fun updateMetrics() {
+            val current = track ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastMetricsAt < 100) return
+            lastMetricsAt = now
+            val count = current.underrunCount
+            if (count > lastUnderruns) {
+                underruns += count - lastUnderruns
+                if (playing && buffer.underrun(now, queuedTrackMs() + queue.milliseconds())) {
+                    current.pause()
+                    rebufferings++
+                    playing = false; buffering = true; prebufferAt = SystemClock.elapsedRealtime()
+                }
+            }
+            lastUnderruns = count
+            metrics = ReceiverAudioMetrics(queuedTrackMs() + queue.milliseconds(), queue.droppedUs / 1000,
+                underruns, recoveries, buffer.targetMs, current.routedDevice?.type ?: 0,
+                buffer.maximumGapMs, rebufferings)
+        }
         try {
             while (running) {
                 if (playing) playbackHead()
-                if (buffering && queue.milliseconds() < targetMs && SystemClock.elapsedRealtime() - prebufferAt < 250) {
+                updateMetrics()
+                if (buffering && queue.milliseconds() + queuedTrackMs() < buffer.targetMs && SystemClock.elapsedRealtime() - prebufferAt < 250) {
                     signal.tryAcquire(20, TimeUnit.MILLISECONDS); continue
                 }
                 buffering = false
                 val block = queue.poll()
-                if (block == null) { signal.tryAcquire(10, TimeUnit.MILLISECONDS); continue }
+                if (block == null) {
+                    if (!playing && track != null && written > 0 && SystemClock.elapsedRealtime() - prebufferAt >= 250) {
+                        track!!.play(); playing = true
+                    }
+                    signal.tryAcquire(10, TimeUnit.MILLISECONDS); continue
+                }
                 if (block.rate != rate || track == null) create(block.rate)
                 if (scratch.size < block.samples.size) scratch = ShortArray(block.samples.size)
                 val playbackSamples = block.samples
@@ -136,20 +171,11 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
                     }
                     if (needsPlayedPcm()) playedPcm.record(written, block.samples, offset, count)
                     offset += count; written += count
-                    if (!playing && written >= rate * targetMs / 1000) { track!!.play(); playing = true }
+                    if (!playing && (queuedTrackMs() >= buffer.targetMs ||
+                        SystemClock.elapsedRealtime() - prebufferAt >= 250)) { track!!.play(); playing = true }
                 }
                 if (!announced && playing && running) { announced = true; onPlaying() }
-                val current = track ?: continue
-                val count = current.underrunCount
-                if (count > lastUnderruns) {
-                    // Do not withhold the next available PCM to refill a jitter
-                    // target while the track is already playing: that prolongs a gap.
-                    underruns += count - lastUnderruns
-                }
-                lastUnderruns = count
-                val played = playbackHead()
-                val queued = ((written - played).coerceAtLeast(0) * 1000 / rate).toInt() + queue.milliseconds()
-                metrics = ReceiverAudioMetrics(queued, queue.droppedUs / 1000, underruns, recoveries, targetMs, current.routedDevice?.type ?: 0)
+                updateMetrics()
             }
         } catch (_: InterruptedException) {
             // close() interrupts waits and write recovery.

@@ -97,17 +97,18 @@ internal class CwDecodeWorker(context: android.content.Context? = null) {
     }
     fun snapshot(): CwInformation = information
     fun acceptsAudio(): Boolean = enabled && !closed
-    @Synchronized fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int) {
+    @Synchronized fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int, offset: Int = 0) {
         if (!enabled || closed || count <= 0) return
-        require(count <= samples.size && rate in 4000..48000 && channels in 1..2 && count % channels == 0)
+        require(offset >= 0 && count <= samples.size - offset && rate in 4000..48000 &&
+            channels in 1..2 && count % channels == 0 && offset % channels == 0)
         if (pendingRate != 0 && (pendingRate != rate || pendingChannels != channels)) clear()
         pendingRate = rate; pendingChannels = channels
         // Playback heads can advance by just one sample. Queue roughly 50 ms of
         // PCM per entry rather than overflowing while inference blocks briefly.
         val target = rate / 20 * channels
-        val pcm = if (pendingCount == 0 && count >= target) samples.copyOf(count) else {
+        val pcm = if (pendingCount == 0 && count >= target) samples.copyOfRange(offset, offset + count) else {
             if (pendingPcm.size < pendingCount + count) pendingPcm = pendingPcm.copyOf(maxOf(target, pendingCount + count))
-            samples.copyInto(pendingPcm, pendingCount, 0, count); pendingCount += count
+            samples.copyInto(pendingPcm, pendingCount, offset, offset + count); pendingCount += count
             if (pendingCount < target) return
             pendingPcm.copyOf(pendingCount).also { pendingCount = 0 }
         }

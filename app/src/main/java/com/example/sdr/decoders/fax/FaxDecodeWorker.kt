@@ -91,9 +91,11 @@ internal class FaxDecodeWorker : AutoCloseable {
     }
     fun acceptsAudio() = available && decoding && !closed
     fun snapshot() = info
-    @Synchronized fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int) {
+    @Synchronized fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int, offset: Int = 0) {
         if (!acceptsAudio() || count == 0) return
-        if (!queue.offer(Message(epoch, samples.copyOf(count), rate, channels))) {
+        require(offset >= 0 && count > 0 && count <= samples.size - offset && rate > 0 &&
+            channels in 1..2 && count % channels == 0 && offset % channels == 0)
+        if (!queue.offer(Message(epoch, samples.copyOfRange(offset, offset + count), rate, channels))) {
             epoch++; queue.clear(); decoding = false
             command { decoder.stop(); publish("Audio gap — restart Decode") }
         }

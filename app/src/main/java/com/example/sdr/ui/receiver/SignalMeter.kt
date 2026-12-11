@@ -63,9 +63,13 @@ import com.example.sdr.ui.components.ToolbarValueStyle
 import com.example.sdr.ui.components.toolbarButtonSurface
 import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
-import kotlin.math.exp
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 
 private const val SIGNAL_METER_MAXIMUM = 124f // S9 (54 dB above S0) + 70 dB.
 
@@ -91,25 +95,26 @@ internal fun SignalMeter(
     val currentSignalAvailable by rememberUpdatedState(signalAvailable)
     var displayedSignal by remember { mutableFloatStateOf(dbfs.coerceIn(-90f, 34f)) }
     val inertiaEnabled = inertia != SignalMeterInertia.DISABLED
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Critically damped movement retains velocity when readings change, like a moving-coil meter.
     // A quicker attack and slower release follow speech without snapping between samples.
-    LaunchedEffect(inertiaEnabled) {
+    LaunchedEffect(inertiaEnabled, analog, lifecycle) {
         if (!inertiaEnabled) return@LaunchedEffect
-        displayedSignal = currentSignal.coerceIn(-90f, 34f)
-        var velocity = 0f
-        var previousTime = android.os.SystemClock.elapsedRealtimeNanos()
-        while (true) {
-            delay(33)
-            val now = android.os.SystemClock.elapsedRealtimeNanos()
-            val dt = ((now - previousTime) / 1_000_000_000f).coerceIn(0f, .1f)
-            previousTime = now
-            val target = if (currentSignalAvailable) currentSignal.coerceIn(-90f, 34f) else -90f
-            val omega = if (target > displayedSignal) currentInertia.attack else currentInertia.release
-            val error = displayedSignal - target
-            val momentum = velocity + omega * error
-            val decay = exp(-omega * dt)
-            displayedSignal = target + (error + momentum * dt) * decay
-            velocity = (velocity - omega * momentum * dt) * decay
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val motion = SignalMeterMotion(displayedSignal)
+            var previousTime = System.nanoTime()
+            snapshotFlow { (if (currentSignalAvailable) currentSignal else -90f) to currentInertia }.collectLatest { (target, inertia) ->
+                val now = System.nanoTime()
+                if (now - previousTime > 100_000_000L) previousTime = now
+                var moving = true
+                while (moving) {
+                    val time = withFrameNanos { it }
+                    if (time - previousTime < 33_000_000L) continue
+                    moving = motion.advance(target, (time - previousTime) / 1_000_000_000f, inertia)
+                    previousTime = time
+                    displayedSignal = motion.readout(analog)
+                }
+            }
         }
     }
     val changeSquelch by rememberUpdatedState(onSquelchChange)

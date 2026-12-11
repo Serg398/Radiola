@@ -100,6 +100,7 @@ android {
         compose = true
         resValues = true
     }
+    bundle { language { enableSplit = false } }
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("plugins"))
 }
 

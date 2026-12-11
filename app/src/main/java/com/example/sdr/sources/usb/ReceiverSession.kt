@@ -38,9 +38,9 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
         muted = { plugins?.replacesReceiverAudio == true },
         noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(cwMode) },
         needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() },
-        onPlayedPcm = { samples ->
-            cwDecoder.offer(samples, samples.size, 48000, 2)
-            faxDecoder.offer(samples, samples.size, 48000, 2)
+        onPlayedPcm = { samples, offset, count ->
+            cwDecoder.offer(samples, count, 48000, 2, offset)
+            faxDecoder.offer(samples, count, 48000, 2, offset)
         }) {
         message -> onAudioError(message, controller.snapshot().sessionId)
     }
@@ -85,6 +85,9 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
             return 0
         }
         override fun stop() {
+            // Native cancellation can wait for a control command or the stream mutex.
+            // Keep it on the hardware worker; the caller only cancels DNS/the Java socket.
+            if (isTcp) NativeSdr.cancelTcpStream()
             cwDecoder.configure(false, cwFrequency)
             ftxDecoder.configure(null, cwFrequency)
             audio.setReceiving(false)
@@ -146,7 +149,7 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
     }
     fun stop(error: String? = null) {
         controller.stop(error)
-        if (requestedTcp != null) { tcpCancelled = true; tcpConnection?.close(); NativeSdr.cancelTcpStream() }
+        if (requestedTcp != null) { tcpCancelled = true; tcpConnection?.close() }
     }
     fun setMode(mode: DemodulationMode) = controller.mode(mode)
     fun setGain(gain: ReceiverGain) = controller.gain(gain)
