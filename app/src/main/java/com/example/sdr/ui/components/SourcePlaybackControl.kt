@@ -33,10 +33,12 @@ internal fun SourcePlaybackControl(
     serverSelected: Boolean = false,
     onServerSelect: () -> Unit = {},
 ) {
+    val rtlSdrLabel = "RTL-SDR"
+    val selectedLabel = if (source == ReceiverSource.USB) rtlSdrLabel else source.storedValue
     val clientLabel = stringResource(R.string.ui_rtl_tcp_client)
     val serverLabel = stringResource(R.string.ui_rtl_tcp_server_source)
     val sourceDescription = stringResource(R.string.ui_choose_source,
-        if (serverSelected) serverLabel else if (source == ReceiverSource.RTL_TCP) clientLabel else source.storedValue)
+        if (serverSelected) serverLabel else if (source == ReceiverSource.RTL_TCP) clientLabel else selectedLabel)
     val actionLabel = optionLabel(action).uppercase(java.util.Locale.ROOT)
     val accessDescription = stringResource(R.string.ui_usb_access)
     val shape = RoundedCornerShape(4.dp)
@@ -66,7 +68,7 @@ internal fun SourcePlaybackControl(
                     Text(stringResource(if (serverSelected) R.string.ui_tcp_server_role else R.string.ui_tcp_client_role).uppercase(java.util.Locale.ROOT),
                         color = muted, fontSize = 7.sp, lineHeight = 8.sp)
                 }
-            } else Text(source.storedValue, color = RadiolaColors.text, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            } else Text(selectedLabel, color = RadiolaColors.text, fontSize = 10.sp, fontWeight = FontWeight.Medium)
             Text(if (expanded) "▴" else "▾", color = warm, fontSize = 11.sp)
         }
         DropdownMenu(
@@ -76,8 +78,12 @@ internal fun SourcePlaybackControl(
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier.width(180.dp).border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp)),
         ) {
-            ReceiverSource.entries.forEach { option ->
-                val label = if (option == ReceiverSource.RTL_TCP) clientLabel else option.storedValue
+            listOf(ReceiverSource.USB, ReceiverSource.WEB_SDR, ReceiverSource.OPEN_WEB_RX, ReceiverSource.RTL_TCP).forEach { option ->
+                val label = when (option) {
+                    ReceiverSource.USB -> rtlSdrLabel
+                    ReceiverSource.RTL_TCP -> clientLabel
+                    else -> option.storedValue
+                }
                 val checked = !serverSelected && source == option
                 Row(Modifier.fillMaxWidth().height(36.dp)
                     .clickable { onSourceChange(option); expanded = false }

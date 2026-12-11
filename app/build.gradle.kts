@@ -82,7 +82,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             if (releaseSigningAvailable) signingConfig = signingConfigs.getByName("release")
         }
         create("verification") {
