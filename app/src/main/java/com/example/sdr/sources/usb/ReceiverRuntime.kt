@@ -25,7 +25,8 @@ import com.example.sdr.RadiolaApplication
 import com.example.sdr.RdsInformation
 import com.example.sdr.ReceiverService
 import com.example.sdr.platform.DisplaySettings
-import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.receiver.ReceiverRetryPolicy
+import com.example.sdr.sources.rtltcp.RtlTcpEndpoint
 import com.example.sdr.telemetry.RenderTimings
 
 /** One process-wide hardware owner, independent of Activity and ViewModel recreation. */
@@ -53,16 +54,29 @@ class ReceiverRuntime(private val context: Context) {
     }
     var pendingStart: UsbDevice? = null
         private set
-    var pendingTcpStart: com.example.sdr.sources.rtltcp.RtlTcpEndpoint? = null
+    var pendingTcpStart: RtlTcpEndpoint? = null
         private set
     val hasPendingStart get() = pendingStart != null || pendingTcpStart != null
     private val tcpPreferences = context.getSharedPreferences("rtl_tcp", Context.MODE_PRIVATE)
     var tcpHost by mutableStateOf(tcpPreferences.getString("host", "").orEmpty()); private set
     var tcpPort by mutableIntStateOf(tcpPreferences.getInt("port", 1234)); private set
-    fun saveTcpEndpoint(value: com.example.sdr.sources.rtltcp.RtlTcpEndpoint) {
+    fun saveTcpEndpoint(value: RtlTcpEndpoint) {
         tcpHost = value.host; tcpPort = value.port
         tcpPreferences.edit { putString("host", value.host).putInt("port", value.port) }
     }
+    private var tcpEndpoint: RtlTcpEndpoint? = null
+    internal var tcpReconnecting by mutableStateOf(false)
+        private set
+    private var tcpRetryAttempt = 0
+    private val retryTcp = Runnable {
+        val endpoint = tcpEndpoint ?: return@Runnable
+        if (!tcpReconnecting || serviceOwner == null) return@Runnable
+        if (session.snapshot().state !in listOf(ReceiverState.Idle, ReceiverState.Error)) return@Runnable
+        pendingTcpStart = endpoint
+        session.prepareTcpStart(endpoint, session.snapshot().requestedHz, mode, gain)
+        startFromService()
+    }
+
     private var visible = 0
     private var focusHeld = false
     private var lastMetricsAt = 0L
@@ -109,12 +123,16 @@ class ReceiverRuntime(private val context: Context) {
                     Log.d("ReceiverVisual", "demod_ms=${average(0)} fft_ms=${average(3)} fft_count=${visual[4]} submitted=${visual[9]} replaced=${visual[10]} jni_ms=${average(6)} spectrum_draw_ms=${RenderTimings.spectrum.meanMs()} waterfall_draw_ms=${RenderTimings.waterfall.meanMs()} history_ms=${RenderTimings.history.meanMs()} cache_ms=${RenderTimings.cache.meanMs()} cache_max_ms=${RenderTimings.cache.maximumNs / 1_000_000.0} frame_age_ms=${RenderTimings.frameAge.meanMs()}")
                     lastMetricsAt = SystemClock.elapsedRealtime()
                 }
-                if (stats[2] != 1L) stop(if (session.isTcp) when (stats[3]) {
-                    -114L -> "RTL-TCP IQ stream timed out"
-                    -115L -> "RTL-TCP server disconnected"
-                    else -> "RTL-TCP network read failed"
-                } else "Stream stopped: ${stats[3]}")
-                else handler.postDelayed(this, 500)
+                if (stats[2] == 1L) {
+                    handler.postDelayed(this, 500)
+                } else if (session.isTcp && tcpEndpoint != null && serviceOwner != null) {
+                    tcpReconnecting = true
+                    session.stop(when (stats[3]) {
+                        -114L -> "RTL-TCP IQ stream timed out"
+                        -115L -> "RTL-TCP server disconnected"
+                        else -> "RTL-TCP network read failed"
+                    })
+                } else stop("Stream stopped: ${stats[3]}")
             }
         }
     }
@@ -142,20 +160,21 @@ class ReceiverRuntime(private val context: Context) {
     }
     fun requestStart(device: UsbDevice) {
         if ((context.applicationContext as? RadiolaApplication)?.tcpServer?.active == true) return
-        if (session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) || pendingStart != null) return
+        if (session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) || hasPendingStart || tcpReconnecting) return
         pendingStart = device
         session.prepareStart(device, session.snapshot().requestedHz, mode, gain)
         try { context.startForegroundService(Intent(context, ReceiverService::class.java).setAction(ReceiverService.START)) }
         catch (error: Exception) { pendingStart = null; session.stop("Cannot start receiver service: ${error.message}") }
     }
-    fun requestTcpStart(endpoint: com.example.sdr.sources.rtltcp.RtlTcpEndpoint) {
+    fun requestTcpStart(endpoint: RtlTcpEndpoint) {
         if ((context.applicationContext as? RadiolaApplication)?.tcpServer?.active == true) return
-        if (session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) || hasPendingStart) return
+        if (session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) || hasPendingStart || tcpReconnecting) return
         saveTcpEndpoint(endpoint)
+        tcpEndpoint = endpoint
         pendingTcpStart = endpoint
         session.prepareTcpStart(endpoint, session.snapshot().requestedHz, mode, gain)
         try { context.startForegroundService(Intent(context, ReceiverService::class.java).setAction(ReceiverService.START)) }
-        catch (error: Exception) { pendingTcpStart = null; session.stop("Cannot start receiver service: ${error.message}") }
+        catch (error: Exception) { stop("Cannot start receiver service: ${error.message}") }
     }
     fun startFromService() {
         val device = pendingStart
@@ -171,20 +190,39 @@ class ReceiverRuntime(private val context: Context) {
     }
     fun stop(error: String? = null) {
         pendingStart = null; pendingTcpStart = null
+        clearTcpRetry()
         session.stop(error)
+    }
+    private fun clearTcpRetry() {
+        handler.removeCallbacks(retryTcp)
+        tcpEndpoint = null
+        tcpRetryAttempt = 0
+        tcpReconnecting = false
     }
     private fun accept(value: ReceiverSnapshot) {
         if (value.version < session.snapshot().version || value.version <= snapshot.version) return
-        val previous = snapshot.state
+        val previous = snapshot
         snapshot = value
-        if (value.state != previous) {
+        val stateChanged = value.state != previous.state || value.sessionId != previous.sessionId
+        if (stateChanged) {
             handler.removeCallbacks(monitor)
-            if (value.state == ReceiverState.Running) handler.postDelayed(monitor, 500)
+            if (value.state == ReceiverState.Running) {
+                tcpReconnecting = false
+                tcpRetryAttempt = 0
+                handler.postDelayed(monitor, 500)
+            }
         }
-        if (value.state == ReceiverState.Idle || value.state == ReceiverState.Error) {
+        if (stateChanged && value.state in listOf(ReceiverState.Idle, ReceiverState.Error)) {
             rds = RdsInformation()
             if (focusHeld) { audioManager.abandonAudioFocusRequest(focus); focusHeld = false }
-            onIdle?.invoke()
+            if (tcpReconnecting && serviceOwner != null &&
+                value.error != "Start failed: -102" && value.error?.startsWith("Stop failed:") != true) {
+                handler.removeCallbacks(retryTcp)
+                handler.postDelayed(retryTcp, ReceiverRetryPolicy.delayMs(tcpRetryAttempt++))
+            } else {
+                clearTcpRetry()
+                onIdle?.invoke()
+            }
         }
         observers.toList().forEach { it(value) }
     }

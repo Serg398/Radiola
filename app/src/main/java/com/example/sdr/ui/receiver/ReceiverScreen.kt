@@ -162,6 +162,7 @@ internal fun ReceiverScreen(
         presentation.favorites.stations.filter { it.source == source }
     }
     val rtlTcp = source == ReceiverSource.RTL_TCP
+    val rtlTcpReconnecting = rtlTcp && presentation.rtlTcpReconnecting
     var showTcpAddress by remember { mutableStateOf(false) }
     if (showTcpAddress) RtlTcpAddressDialog(presentation.rtlTcpHost, presentation.rtlTcpPort,
         onDismiss = { showTcpAddress = false }, onConnect = { endpoint ->
@@ -320,7 +321,7 @@ internal fun ReceiverScreen(
                             presentation.faxMode = false
                             presentation.sstvMode = false
                             webSession.disconnect()
-                            if (streaming || starting) onStopStream()
+                            if (streaming || starting || rtlTcpReconnecting) onStopStream()
                             encoderBrakeRequest++
                             encoderRotating = false
                             online.selectSource(ReceiverSource.USB)
@@ -336,7 +337,7 @@ internal fun ReceiverScreen(
                                 presentation.faxMode = false
                                 presentation.sstvMode = false
                                 webSession.disconnect()
-                                if (streaming || starting) onStopStream()
+                                if (streaming || starting || rtlTcpReconnecting) onStopStream()
                                 encoderBrakeRequest++
                                 encoderRotating = false
                                 online.selectSource(it)
@@ -353,11 +354,11 @@ internal fun ReceiverScreen(
                                 ReceiverConnectionState.Connected -> "DISCONNECT"
                                 else -> "CONNECT"
                             }
-                        } else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!permitted && !rtlTcp) "ACCESS" else "START",
+                        } else if (rtlTcpReconnecting) "CANCEL" else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!permitted && !rtlTcp) "ACCESS" else "START",
                         enabled = if (serverMode) usbServer.state.phase != com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING &&
                             (usbServer.active || usbServer.state.addresses.isNotEmpty())
                             else !usbServer.active && (if (remote) webSdrReceiverUrl != null || webSession.active || online.pending
-                            else ((!streamPending && (connected || rtlTcp)) || starting)),
+                            else ((!streamPending && (connected || rtlTcp)) || starting || rtlTcpReconnecting)),
                         onAction = {
                         if (serverMode) {
                             if (usbServer.active) usbServer.stop()
@@ -367,7 +368,7 @@ internal fun ReceiverScreen(
                             else { onPlaybackStart(); onStopStream(); online.connect() }
                         } else {
                         when {
-                            streaming || starting -> onStopStream()
+                            streaming || starting || rtlTcpReconnecting -> onStopStream()
                             rtlTcp -> { showTcpAddress = true }
                             !permitted -> onRequestPermission()
                             else -> onStartStream()
@@ -543,7 +544,8 @@ internal fun ReceiverScreen(
                 )
                 }
                 if (!remote && !serverMode && selected == "Receiver") {
-                    ReceiverErrorNotice(receiverError,
+                    val message = if (rtlTcpReconnecting) receiverError?.let { "$it; reconnecting" } else receiverError
+                    ReceiverErrorNotice(message,
                         Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp),
                         sourceLabel = source.storedValue)
                 }

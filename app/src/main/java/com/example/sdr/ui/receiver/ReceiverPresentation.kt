@@ -35,6 +35,7 @@ internal class ReceiverPresentation(
 ) {
     val rtlTcpHost get() = usb.tcpHost
     val rtlTcpPort get() = usb.tcpPort
+    val rtlTcpReconnecting get() = usb.tcpReconnecting
     fun startRtlTcp(endpoint: com.example.sdr.sources.rtltcp.RtlTcpEndpoint) = usb.requestTcpStart(endpoint)
     var favoriteError by mutableStateOf<String?>(null); private set
     var applyingFavorite by mutableStateOf<String?>(null); private set

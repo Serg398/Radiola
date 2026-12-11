@@ -23,8 +23,9 @@ class ReceiverService : Service() {
     private var ownedSessionId = -1L
     private var networkWakeLock: android.os.PowerManager.WakeLock? = null
     private val observer: (ReceiverSnapshot) -> Unit = { value ->
+        if (value.state in listOf(ReceiverState.Starting, ReceiverState.Running)) ownedSessionId = value.sessionId
         val now = android.os.SystemClock.elapsedRealtime()
-        if (value.state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping) &&
+        if ((runtime.tcpReconnecting || value.state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping)) &&
             (value.state != lastState || now - lastNotificationAt >= 1000)) {
             getSystemService(NotificationManager::class.java).notify(1, notification(value))
             lastNotificationAt = now; lastState = value.state
@@ -51,7 +52,7 @@ class ReceiverService : Service() {
                 runtime.startFromService()
             }
         }
-        if (!runtime.hasPendingStart && runtime.session.snapshot().state in listOf(ReceiverState.Idle, ReceiverState.Error)) {
+        if (!runtime.hasPendingStart && !runtime.tcpReconnecting && runtime.session.snapshot().state in listOf(ReceiverState.Idle, ReceiverState.Error)) {
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
         }
         return START_NOT_STICKY
@@ -61,7 +62,7 @@ class ReceiverService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, ReceiverService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val title = "%.3f %s · %s".format(java.util.Locale.US, value.requestedHz/1_000_000.0, AppLanguages.wrap(this).getString(R.string.ui_mhz), runtime.mode.label)
-        val text = "${AppLanguages.wrap(this).getString(R.string.app_name)} · ${if (runtime.session.isTcp) "RTL-TCP" else "RTL-SDR"}"
+        val text = if (runtime.tcpReconnecting) AppLanguages.wrap(this).getString(R.string.ui_reconnecting) else "${AppLanguages.wrap(this).getString(R.string.app_name)} · ${if (runtime.session.isTcp) "RTL-TCP" else "RTL-SDR"}"
         val builder = Notification.Builder(this, "receiver").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setContentText(text)
@@ -76,7 +77,8 @@ class ReceiverService : Service() {
             runtime.serviceOwner = null
             runtime.onIdle = null
             val current = runtime.session.snapshot()
-            if (current.sessionId == ownedSessionId && current.state in listOf(ReceiverState.Starting, ReceiverState.Running))
+            if (runtime.tcpReconnecting ||
+                current.sessionId == ownedSessionId && current.state in listOf(ReceiverState.Starting, ReceiverState.Running))
                 runtime.stop("Receiver service stopped")
         }
         super.onDestroy()

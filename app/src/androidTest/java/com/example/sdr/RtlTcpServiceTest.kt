@@ -6,6 +6,11 @@ import com.example.sdr.sources.usb.ReceiverState
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.SECONDS
 
 class RtlTcpServiceTest {
     @Test fun stopCancelsStalledHandshakeWithoutWaitingOnMainThread() {
@@ -36,6 +41,66 @@ class RtlTcpServiceTest {
             } finally {
                 session.stop(); session.close(); release.countDown(); server.close(); producer.join(3000)
                 activity.close()
+            }
+        }
+    }
+
+    @Test fun reconnectsInTheSameServiceAndManualStopCancelsRetry() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val runtime = (instrumentation.targetContext.applicationContext as RadiolaApplication).receiver
+        val updates = LinkedBlockingQueue<com.example.sdr.sources.usb.ReceiverSnapshot>()
+        val observer: (com.example.sdr.sources.usb.ReceiverSnapshot) -> Unit = { updates.offer(it) }
+        fun await(state: ReceiverState): com.example.sdr.sources.usb.ReceiverSnapshot {
+            val deadline = System.nanoTime() + SECONDS.toNanos(10)
+            while (System.nanoTime() < deadline) {
+                val value = updates.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                if (value.state == state) return value
+            }
+            error("Expected $state, current receiver snapshot: ${runtime.session.snapshot()}")
+        }
+
+        androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use {
+            ServerSocket(0).use { server ->
+                server.soTimeout = 8000
+                val oldHost = runtime.tcpHost
+                val oldPort = runtime.tcpPort
+                instrumentation.runOnMainSync {
+                    runtime.observe(observer)
+                    runtime.requestTcpStart(RtlTcpEndpoint("127.0.0.1", server.localPort))
+                }
+                try {
+                    val header = ByteBuffer.allocate(12).put(byteArrayOf(82, 84, 76, 48)).putInt(6).putInt(29).array()
+                    val first = server.accept().use { client ->
+                        client.getOutputStream().write(header)
+                        await(ReceiverState.Running)
+                    }
+                    val service = runtime.serviceOwner
+                    assertNotNull(service)
+                    await(ReceiverState.Error)
+                    val second = server.accept().use { client ->
+                        client.getOutputStream().write(header)
+                        await(ReceiverState.Running)
+                    }
+                    assertTrue(second.sessionId > first.sessionId)
+                    assertEquals(first.requestedHz, second.appliedHz)
+                    assertSame(service, runtime.serviceOwner)
+                    await(ReceiverState.Error)
+                    instrumentation.runOnMainSync {
+                        assertTrue(runtime.tcpReconnecting)
+                        runtime.stop()
+                    }
+                    server.soTimeout = 2500
+                    assertThrows(SocketTimeoutException::class.java) { server.accept().close() }
+                    instrumentation.runOnMainSync { assertFalse(runtime.tcpReconnecting) }
+                } finally {
+                    instrumentation.runOnMainSync {
+                        runtime.stop()
+                        runtime.removeObserver(observer)
+                        if (oldHost.isNotBlank()) runtime.saveTcpEndpoint(RtlTcpEndpoint(oldHost, oldPort))
+                        else instrumentation.targetContext.getSharedPreferences("rtl_tcp", android.content.Context.MODE_PRIVATE)
+                            .edit().putString("host", oldHost).putInt("port", oldPort).apply()
+                    }
+                }
             }
         }
     }
