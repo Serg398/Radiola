@@ -21,6 +21,8 @@ class RussianLocalizationTest {
         val en = context("en")
         assertEquals("Настройки", ru.getString(R.string.ui_settings))
         assertEquals("Settings", en.getString(R.string.ui_settings))
+        assertTrue(en.getString(R.string.app_name).startsWith("Радиола"))
+        assertEquals("RECONNECTING…", en.getString(R.string.ui_reconnecting))
         assertEquals("Строк: 12 / 40", ru.getString(R.string.ui_image_lines, 12, 40))
         assertEquals("Lines: 12 / 40", en.getString(R.string.ui_image_lines, 12, 40))
         assertEquals("Заряд батареи: 75%", ru.getString(R.string.ui_battery_percent, 75))
