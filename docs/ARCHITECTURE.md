@@ -58,6 +58,9 @@ FT-карточка получает источник и адрес сервер
 
 ## Проверка изменений
 
+В [отчёте об аудите от 16 декабря 2026 года](CODE_AUDIT_2026-12-16.md) описаны
+исправления, результаты тестов и оставшиеся проверки на оборудовании.
+
 Автоматические проверки: JVM-тесты, сборка приложения и instrumented APK,
 `ReceiverPresentationTest`, `ReceiverLifecycleTest`, `WebSdrLifecycleTest`,
 `OpenWebRxSessionTest`, `FtxNativeTest`. Сетевые lifecycle-тесты используют
