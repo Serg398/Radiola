@@ -82,7 +82,7 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
             cwMode = mode; cwFrequency = hz
             cwDecoder.configure(mode == DemodulationMode.CW, hz)
             if (!available(device)) return -101
-            if (!audio.start()) return -102
+            if (!audio.start()) return ReceiverController.AUDIO_START_FAILED
             audio.setReceiving(true)
             return 0
         }
@@ -149,8 +149,9 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
         requestedDevice = null; requestedTcp = endpoint; tcpCancelled = false
         controller.start(endpoint.key, frequencyHz, mode, gain, deferred = true)
     }
-    fun stop(error: String? = null) {
-        controller.stop(error)
+    fun stop(error: String? = null, failure: ReceiverFailure = ReceiverFailure.OTHER,
+        cancelRetry: Boolean = false) {
+        controller.stop(error, failure, cancelRetry)
         if (requestedTcp != null) { tcpCancelled = true; tcpConnection?.close() }
     }
     fun setMode(mode: DemodulationMode) = controller.mode(mode)

@@ -25,7 +25,7 @@ import com.example.sdr.RadiolaApplication
 import com.example.sdr.RdsInformation
 import com.example.sdr.ReceiverService
 import com.example.sdr.platform.DisplaySettings
-import com.example.sdr.receiver.ReceiverRetryPolicy
+import com.example.sdr.sources.rtltcp.RtlTcpBackoff
 import com.example.sdr.sources.rtltcp.RtlTcpEndpoint
 import com.example.sdr.telemetry.RenderTimings
 
@@ -67,7 +67,7 @@ class ReceiverRuntime(private val context: Context) {
     private var tcpEndpoint: RtlTcpEndpoint? = null
     internal var tcpReconnecting by mutableStateOf(false)
         private set
-    private var tcpRetryAttempt = 0
+    private val tcpBackoff = RtlTcpBackoff()
     private val retryTcp = Runnable {
         val endpoint = tcpEndpoint ?: return@Runnable
         if (!tcpReconnecting || serviceOwner == null) return@Runnable
@@ -103,7 +103,8 @@ class ReceiverRuntime(private val context: Context) {
             if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED && !session.isTcp &&
                 (detached?.deviceName == pendingStart?.deviceName || !session.deviceAvailable())) stop("USB device disconnected")
             if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY &&
-                session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running)) stop("Headphones disconnected")
+                (tcpReconnecting || session.snapshot().state in listOf(ReceiverState.Starting, ReceiverState.Running)))
+                stop("Headphones disconnected")
         }
     }
     private val monitor = object : Runnable {
@@ -124,6 +125,7 @@ class ReceiverRuntime(private val context: Context) {
                     lastMetricsAt = SystemClock.elapsedRealtime()
                 }
                 if (stats[2] == 1L) {
+                    if (session.isTcp) tcpBackoff.observe(SystemClock.elapsedRealtime(), stats[1])
                     handler.postDelayed(this, 500)
                 } else if (session.isTcp && tcpEndpoint != null && serviceOwner != null) {
                     tcpReconnecting = true
@@ -131,7 +133,7 @@ class ReceiverRuntime(private val context: Context) {
                         -114L -> "RTL-TCP IQ stream timed out"
                         -115L -> "RTL-TCP server disconnected"
                         else -> "RTL-TCP network read failed"
-                    })
+                    }, ReceiverFailure.STREAM_INTERRUPTED)
                 } else stop("Stream stopped: ${stats[3]}")
             }
         }
@@ -190,13 +192,14 @@ class ReceiverRuntime(private val context: Context) {
     }
     fun stop(error: String? = null) {
         pendingStart = null; pendingTcpStart = null
+        val cancelling = tcpReconnecting
         clearTcpRetry()
-        session.stop(error)
+        session.stop(error, cancelRetry = cancelling)
     }
     private fun clearTcpRetry() {
         handler.removeCallbacks(retryTcp)
         tcpEndpoint = null
-        tcpRetryAttempt = 0
+        tcpBackoff.reset()
         tcpReconnecting = false
     }
     private fun accept(value: ReceiverSnapshot) {
@@ -208,17 +211,15 @@ class ReceiverRuntime(private val context: Context) {
             handler.removeCallbacks(monitor)
             if (value.state == ReceiverState.Running) {
                 tcpReconnecting = false
-                tcpRetryAttempt = 0
                 handler.postDelayed(monitor, 500)
             }
         }
         if (stateChanged && value.state in listOf(ReceiverState.Idle, ReceiverState.Error)) {
             rds = RdsInformation()
             if (focusHeld) { audioManager.abandonAudioFocusRequest(focus); focusHeld = false }
-            if (tcpReconnecting && serviceOwner != null &&
-                value.error != "Start failed: -102" && value.error?.startsWith("Stop failed:") != true) {
+            if (tcpReconnecting && serviceOwner != null && value.failure?.retryable == true) {
                 handler.removeCallbacks(retryTcp)
-                handler.postDelayed(retryTcp, ReceiverRetryPolicy.delayMs(tcpRetryAttempt++))
+                handler.postDelayed(retryTcp, tcpBackoff.nextDelayMs())
             } else {
                 clearTcpRetry()
                 onIdle?.invoke()

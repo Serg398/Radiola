@@ -4,6 +4,7 @@ import com.example.sdr.receiver.ReceiverGain
 import com.example.sdr.sources.usb.ReceiverController
 import com.example.sdr.sources.usb.ReceiverSnapshot
 import com.example.sdr.sources.usb.ReceiverState
+import com.example.sdr.sources.usb.ReceiverFailure
 import java.util.ArrayDeque
 import java.util.concurrent.Executor
 import org.junit.Assert.*
@@ -41,11 +42,12 @@ class ReceiverControllerTest {
         var connected = true
         var starting: (() -> Unit)? = null
         var tuning: (() -> Unit)? = null
+        var startResult = 0
         var tuneResult = 0
         var gainResult = 0
         override fun available(device: String) = connected
         override fun start(device: String, hz: Long, mode: DemodulationMode, gain: ReceiverGain): Int {
-            calls += "start:$hz"; starting?.invoke(); return 0
+            calls += "start:$hz"; starting?.invoke(); return startResult
         }
         override fun stop() { calls += "stop" }
         override fun tune(hz: Long): Int { calls += "tune:$hz"; tuning?.invoke(); return tuneResult }
@@ -60,6 +62,24 @@ class ReceiverControllerTest {
         val events = mutableListOf<ReceiverSnapshot>()
         val controller = ReceiverController(worker, hardware, events::add)
         fun start() { controller.start("usb", 100L, DemodulationMode.AM, ReceiverGain()); worker.drain() }
+    }
+
+    @Test fun retryCancellationClearsOnlyTransportErrors() {
+        val f = Fixture()
+        f.start()
+        f.controller.stop("connection lost", ReceiverFailure.STREAM_INTERRUPTED)
+        f.worker.drain()
+        assertEquals(ReceiverState.Error, f.controller.snapshot().state)
+        f.controller.stop(cancelRetry = true)
+        f.worker.drain()
+        assertEquals(ReceiverState.Idle, f.controller.snapshot().state)
+        assertNull(f.controller.snapshot().error)
+        f.hardware.startResult = ReceiverController.AUDIO_START_FAILED
+        f.start()
+        f.controller.stop(cancelRetry = true)
+        f.worker.drain()
+        assertEquals(ReceiverFailure.AUDIO_START, f.controller.snapshot().failure)
+        assertEquals(ReceiverState.Error, f.controller.snapshot().state)
     }
 
     @Test fun pacedTransportKeepsOnlyLatestTuneAndAppliesFinalFrequency() {

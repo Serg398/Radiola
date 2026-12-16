@@ -23,7 +23,9 @@ class ReceiverService : Service() {
     private var ownedSessionId = -1L
     private var networkWakeLock: android.os.PowerManager.WakeLock? = null
     private val observer: (ReceiverSnapshot) -> Unit = { value ->
-        if (value.state in listOf(ReceiverState.Starting, ReceiverState.Running)) ownedSessionId = value.sessionId
+        val receiving = value.state == ReceiverState.Starting || value.state == ReceiverState.Running
+        if (receiving) ownedSessionId = value.sessionId
+        if (receiving && runtime.session.isTcp) acquireNetworkWakeLock() else releaseNetworkWakeLock()
         val now = android.os.SystemClock.elapsedRealtime()
         if ((runtime.tcpReconnecting || value.state in listOf(ReceiverState.Starting, ReceiverState.Running, ReceiverState.Stopping)) &&
             (value.state != lastState || now - lastNotificationAt >= 1000)) {
@@ -48,7 +50,7 @@ class ReceiverService : Service() {
             STOP -> runtime.stop()
             START -> {
                 ownedSessionId = runtime.session.snapshot().sessionId
-                if (runtime.session.isTcp && networkWakeLock == null) acquireNetworkWakeLock()
+                if (runtime.hasPendingStart && runtime.session.isTcp) acquireNetworkWakeLock()
                 runtime.startFromService()
             }
         }
@@ -70,7 +72,7 @@ class ReceiverService : Service() {
         return playback.decorate(builder, title, text, open, stop, value.state == ReceiverState.Running)
     }
     override fun onDestroy() {
-        networkWakeLock?.let { if (it.isHeld) it.release() }; networkWakeLock = null
+        releaseNetworkWakeLock()
         playback.release()
         runtime.removeObserver(observer)
         if (runtime.serviceOwner === this) {
@@ -84,8 +86,13 @@ class ReceiverService : Service() {
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
-    @android.annotation.SuppressLint("WakelockTimeout") // Owned by the foreground media service, released in onDestroy.
+    private fun releaseNetworkWakeLock() {
+        networkWakeLock?.let { if (it.isHeld) it.release() }
+        networkWakeLock = null
+    }
+    @android.annotation.SuppressLint("WakelockTimeout") // Released on stop, retry wait and service teardown.
     private fun acquireNetworkWakeLock() {
+        if (networkWakeLock != null) return
         networkWakeLock = getSystemService(android.os.PowerManager::class.java)
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Radiola:RTL-TCP").apply { setReferenceCounted(false); acquire() }
     }

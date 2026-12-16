@@ -6,13 +6,18 @@ import java.util.concurrent.Executor
 
 enum class ReceiverState { Idle, Starting, Running, Stopping, Error }
 
+enum class ReceiverFailure(val retryable: Boolean = false) {
+    STREAM_INTERRUPTED(true), START(true), AUDIO_START, STOP, OTHER
+}
+
 data class ReceiverSnapshot(
     val version: Long = 0,
     val sessionId: Long = 0,
     val state: ReceiverState = ReceiverState.Idle,
     val requestedHz: Long = 100_000_000,
     val appliedHz: Long? = null,
-    val error: String? = null
+    val error: String? = null,
+    val failure: ReceiverFailure? = null
 )
 
 /** Serialized hardware owner. Pending settings are replaced; STOP always runs next. */
@@ -23,6 +28,8 @@ class ReceiverController(
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val scheduleAfter: ((Long, Runnable) -> Unit)? = null
 ) {
+    companion object { const val AUDIO_START_FAILED = -102 }
+
     interface Backend {
         val minimumTuneIntervalMs: Long get() = 0
         fun available(device: String): Boolean
@@ -76,7 +83,7 @@ class ReceiverController(
         if (closed || active() || snapshot.state == ReceiverState.Stopping) return@synchronized
         mode = newMode; gain = newGain
         publish(snapshot.copy(sessionId = snapshot.sessionId + 1, state = ReceiverState.Starting,
-            requestedHz = hz, appliedHz = null, error = null))
+            requestedHz = hz, appliedHz = null, error = null, failure = null))
         startReady = !deferred
         start = command(Action.Start(device))
         if (startReady) schedule()
@@ -84,14 +91,18 @@ class ReceiverController(
     fun activateStart() = synchronized(lock) {
         if (!closed && start != null && snapshot.state == ReceiverState.Starting) { startReady = true; schedule() }
     }
-    fun stop(error: String? = null) = synchronized(lock) {
+    fun stop(error: String? = null, failure: ReceiverFailure = ReceiverFailure.OTHER,
+        cancelRetry: Boolean = false) = synchronized(lock) {
         if (closed) return@synchronized
-        requestStop(error)
+        requestStop(error, failure, cancelRetry)
     }
-    private fun requestStop(error: String?) {
+    private fun requestStop(error: String?, failure: ReceiverFailure = ReceiverFailure.OTHER,
+        cancelRetry: Boolean = false) {
+        val clear = cancelRetry && error == null && snapshot.failure?.retryable == true
         start = null; tune = null; modeCommand = null; gainCommand = null
         publish(snapshot.copy(sessionId = snapshot.sessionId + 1, state = ReceiverState.Stopping,
-            error = error ?: snapshot.error))
+            error = if (clear) null else error ?: snapshot.error,
+            failure = if (clear) null else if (error != null) failure else snapshot.failure))
         stop = command(Action.Stop); schedule()
     }
     fun tune(hz: Long) = synchronized(lock) {
@@ -166,7 +177,8 @@ class ReceiverController(
                         if (result == 0 && available) {
                             publish(snapshot.copy(state = ReceiverState.Running, appliedHz = settings.first))
                         } else {
-                            requestStop(if (!available) "USB device disconnected" else "Start failed: $result")
+                            requestStop(if (!available) "USB device disconnected" else "Start failed: $result",
+                                if (result == AUDIO_START_FAILED) ReceiverFailure.AUDIO_START else ReceiverFailure.START)
                         }
                     }
                 }
@@ -206,8 +218,9 @@ class ReceiverController(
             synchronized(lock) {
                 if (!current(command)) return
                 if (action == Action.Stop) publish(snapshot.copy(state = ReceiverState.Error, appliedHz = null,
-                    error = "Stop failed: ${error.message}"))
-                else requestStop("Receiver failed: ${error.message}")
+                    error = "Stop failed: ${error.message}", failure = ReceiverFailure.STOP))
+                else requestStop("Receiver failed: ${error.message}",
+                    if (action is Action.Start) ReceiverFailure.START else ReceiverFailure.OTHER)
             }
         }
     }
