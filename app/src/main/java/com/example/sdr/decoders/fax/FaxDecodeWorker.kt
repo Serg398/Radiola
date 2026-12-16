@@ -2,6 +2,7 @@ package com.example.sdr.decoders.fax
 
 import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
+import com.example.sdr.decoders.FaxControls
 import java.util.concurrent.ArrayBlockingQueue
 
 internal data class FaxInformation(
@@ -11,12 +12,12 @@ internal data class FaxInformation(
 )
 
 /** Bounded audio queue, independent DSP thread, immutable 64-row image tiles for Compose. */
-internal class FaxDecodeWorker : AutoCloseable {
+internal class FaxDecodeWorker : FaxControls, AutoCloseable {
     private data class Message(val epoch: Long, val samples: ShortArray? = null, val rate: Int = 0,
         val channels: Int = 1, val action: (() -> Unit)? = null)
     private val queue = ArrayBlockingQueue<Message>(64)
     @Volatile private var available = false
-    @Volatile var decoding = false; private set
+    @Volatile override var decoding = false; private set
     @Volatile private var closed = false
     @Volatile private var epoch = 0L
     private var workingEpoch = 0L
@@ -90,7 +91,7 @@ internal class FaxDecodeWorker : AutoCloseable {
         }
     }
     fun acceptsAudio() = available && decoding && !closed
-    fun snapshot() = info
+    override fun snapshot() = info
     @Synchronized fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int, offset: Int = 0) {
         if (!acceptsAudio() || count == 0) return
         require(offset >= 0 && count > 0 && count <= samples.size - offset && rate > 0 &&
@@ -100,7 +101,7 @@ internal class FaxDecodeWorker : AutoCloseable {
             command { decoder.stop(); publish("Audio gap — restart Decode") }
         }
     }
-    @Synchronized fun enable(value: Boolean) {
+    @Synchronized override fun enable(value: Boolean) {
         decoding = value; epoch++; queue.clear()
         command {
             decoder = createDecoder()
@@ -108,7 +109,7 @@ internal class FaxDecodeWorker : AutoCloseable {
             publish(if (value && available) decoder.status else "Paused")
         }
     }
-    @Synchronized fun clear() {
+    @Synchronized override fun clear() {
         epoch++; queue.clear()
         command {
             decoder = createDecoder(); clearImage()
@@ -116,7 +117,7 @@ internal class FaxDecodeWorker : AutoCloseable {
             publish(if (decoding && available) decoder.status else "Ready")
         }
     }
-    @Synchronized fun format(lpm: Int, ioc: Int) {
+    @Synchronized override fun format(lpm: Int, ioc: Int) {
         require(lpm in listOf(60, 90, 120, 240) && ioc in listOf(288, 576))
         epoch++; queue.clear()
         command {

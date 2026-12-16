@@ -1,6 +1,11 @@
 package com.example.sdr
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.sdr.decoders.ftx.FtxMode
+import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.ui.receiver.ReceiverViewModel
 import com.example.sdr.sources.rtltcp.RtlTcpEndpoint
 import com.example.sdr.sources.usb.ReceiverState
 import org.junit.Assert.*
@@ -59,7 +64,26 @@ class RtlTcpServiceTest {
             error("Expected $state, current receiver snapshot: ${runtime.session.snapshot()}")
         }
 
-        androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use {
+        fun assertCollectingFt8() {
+            val decoders = runtime.session.decoders
+            decoders.offer(ShortArray(12000), 12000, 12000, 1)
+            val deadline = System.nanoTime() + SECONDS.toNanos(2)
+            while (decoders.ftxInformation().collectedSeconds == 0 && System.nanoTime() < deadline) Thread.sleep(10)
+            assertTrue("FT8 stopped collecting PCM", decoders.ftxInformation().collectedSeconds > 0)
+        }
+
+        androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val online = (instrumentation.targetContext.applicationContext as RadiolaApplication).webSdr
+            val oldSource = online.source
+            val oldPage = online.page
+            val oldMode = runtime.mode
+            val oldBandwidth = runtime.bandwidths[DemodulationMode.USB]
+            lateinit var model: ReceiverViewModel
+            scenario.onActivity { activity ->
+                model = ViewModelProvider(activity)[ReceiverViewModel::class.java]
+                online.selectSource(ReceiverSource.RTL_TCP)
+                model.presentation.selectFtx(FtxMode.FT8)
+            }
             ServerSocket(0).use { server ->
                 server.soTimeout = 8000
                 val oldHost = runtime.tcpHost
@@ -72,14 +96,22 @@ class RtlTcpServiceTest {
                     val header = ByteBuffer.allocate(12).put(byteArrayOf(82, 84, 76, 48)).putInt(6).putInt(29).array()
                     val first = server.accept().use { client ->
                         client.getOutputStream().write(header)
-                        await(ReceiverState.Running)
+                        await(ReceiverState.Running).also {
+                            assertCollectingFt8()
+                            scenario.moveToState(Lifecycle.State.CREATED)
+                        }
                     }
                     val service = runtime.serviceOwner
                     assertNotNull(service)
                     await(ReceiverState.Error)
+                    assertEquals(0, runtime.session.decoders.ftxInformation().collectedSeconds)
                     val second = server.accept().use { client ->
                         client.getOutputStream().write(header)
-                        await(ReceiverState.Running)
+                        await(ReceiverState.Running).also {
+                            assertCollectingFt8()
+                            scenario.moveToState(Lifecycle.State.RESUMED)
+                            assertEquals(FtxMode.FT8, model.presentation.ftxMode)
+                        }
                     }
                     assertTrue(second.sessionId > first.sessionId)
                     assertEquals(first.requestedHz, second.appliedHz)
@@ -89,6 +121,7 @@ class RtlTcpServiceTest {
                         assertTrue(runtime.tcpReconnecting)
                         runtime.stop()
                     }
+                    assertNull(await(ReceiverState.Idle).error)
                     server.soTimeout = 2500
                     assertThrows(SocketTimeoutException::class.java) { server.accept().close() }
                     instrumentation.runOnMainSync { assertFalse(runtime.tcpReconnecting) }
@@ -96,6 +129,10 @@ class RtlTcpServiceTest {
                     instrumentation.runOnMainSync {
                         runtime.stop()
                         runtime.removeObserver(observer)
+                        model.presentation.changeMode(oldMode)
+                        runtime.setBandwidth(DemodulationMode.USB, oldBandwidth)
+                        online.selectSource(oldSource)
+                        online.selectPage(oldPage)
                         if (oldHost.isNotBlank()) runtime.saveTcpEndpoint(RtlTcpEndpoint(oldHost, oldPort))
                         else instrumentation.targetContext.getSharedPreferences("rtl_tcp", android.content.Context.MODE_PRIVATE)
                             .edit().putString("host", oldHost).putInt("port", oldPort).apply()

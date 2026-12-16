@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.sdr.decoders.fax.FaxDecodeWorker
+import com.example.sdr.decoders.FaxControls
 import com.example.sdr.decoders.fax.FaxInformation
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable
-internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxDecodeWorker, onExpand: () -> Unit = {}) {
+internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onExpand: () -> Unit = {}) {
     var formatMenu by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf<FaxInformation?>(null) }

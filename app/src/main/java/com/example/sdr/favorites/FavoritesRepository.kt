@@ -18,8 +18,10 @@ internal data class FavoriteStation(
     val serverMode: String? = null, val ftx: FtxMode? = null,
 ) {
     val modeLabel get() = ftx?.name ?: serverMode?.uppercase() ?: mode.label
-    fun sameSettings(other: FavoriteStation) = copy(id = "", name = "", serverName = "", bandName = "") ==
-        other.copy(id = "", name = "", serverName = "", bandName = "")
+    fun sameSettings(other: FavoriteStation) =
+        frequencyHz == other.frequencyHz && mode == other.mode && bandwidthHz == other.bandwidthHz &&
+            source == other.source && serverUrl == other.serverUrl && bandId == other.bandId &&
+            serverMode == other.serverMode && ftx == other.ftx
 }
 
 /** Small, versioned local collection. Persistence is independent of receiver and UI. */

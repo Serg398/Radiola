@@ -1,18 +1,19 @@
 package com.example.sdr.ui.receiver
 
 import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.favorites.FavoriteStation
+import com.example.sdr.favorites.FavoritesRepository
 import com.example.sdr.receiver.ReceiverConnectionState
 import androidx.compose.runtime.*
 import com.example.sdr.DemodulationMode
-import com.example.sdr.decoders.cw.CwInformation
-import com.example.sdr.decoders.ftx.FtxInformation
+import com.example.sdr.decoders.DecoderControls
+import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.decoders.ftx.FtxMode
 import com.example.sdr.plugins.PluginManifest
 import com.example.sdr.sources.WebSdrRuntime
 import com.example.sdr.sources.usb.ReceiverRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -27,7 +28,7 @@ internal data class ReceiverUiState(val source: ReceiverSource, val frequencyHz:
 /** ViewModel-owned commands and decoder presentation; sessions remain owned by the application. */
 internal class ReceiverPresentation(
     val online: WebSdrRuntime, private val usb: ReceiverRuntime, private val scope: CoroutineScope,
-    val favorites: com.example.sdr.favorites.FavoritesRepository,
+    val favorites: FavoritesRepository,
     private val local: () -> LocalReceiverState,
     private val usbStep: (Long) -> Unit, private val usbMode: (DemodulationMode) -> Unit,
     private val usbBandwidth: (Int?) -> Unit,
@@ -41,13 +42,13 @@ internal class ReceiverPresentation(
     var applyingFavorite by mutableStateOf<String?>(null); private set
     private var favoriteJob: kotlinx.coroutines.Job? = null
 
-    fun favoriteSnapshot(defaultBandwidth: Boolean): com.example.sdr.favorites.FavoriteStation? {
+    fun favoriteSnapshot(defaultBandwidth: Boolean): FavoriteStation? {
         val current = state
         val session = online.session
         if (current.source.online && !session.tuningReady) return null
         val band = if (current.source.online) session.bands.getOrNull(session.currentBand) else null
-        return com.example.sdr.favorites.FavoriteStation(
-            name = "%.3f MHz".format(java.util.Locale.US, current.frequencyHz / 1e6),
+        return FavoriteStation(
+            id = "", name = "",
             frequencyHz = current.frequencyHz, mode = current.mode,
             bandwidthHz = if (if (current.source.online) session.bandwidthDefault else defaultBandwidth) null else current.bandwidthHz,
             source = current.source,
@@ -58,15 +59,20 @@ internal class ReceiverPresentation(
             bandName = band?.name.orEmpty(), serverMode = if (current.source.online && ftxMode == null) session.serverModeId else null,
             ftx = ftxMode)
     }
+    fun newFavorite(snapshot: FavoriteStation) = snapshot.copy(
+        id = java.util.UUID.randomUUID().toString(),
+        name = "%.3f MHz".format(java.util.Locale.US, snapshot.frequencyHz / 1e6),
+    )
+
     fun cancelFavorite() { favoriteJob?.cancel(); applyingFavorite = null }
-    fun activateFavorite(value: com.example.sdr.favorites.FavoriteStation, onReady: () -> Unit) {
+    fun activateFavorite(value: FavoriteStation, onReady: () -> Unit) {
         cancelFavorite(); favoriteError = null
         favoriteJob = scope.launch {
             applyingFavorite = value.id
             try {
                 kotlinx.coroutines.withTimeout(25_000) {
                     if (online.source != value.source) {
-                        usb.stop(); online.selectSource(value.source)
+                        clearSelection(); usb.stop(); online.selectSource(value.source)
                     }
                     if (value.source.online) {
                         val url = requireNotNull(value.serverUrl) { "No server saved" }
@@ -112,64 +118,33 @@ internal class ReceiverPresentation(
             } finally { applyingFavorite = null }
         }
     }
-    private var selectedFtx by mutableStateOf(initialFtx)
-    var ftxMode: FtxMode?
-        get() = selectedFtx
-        set(value) { selectedFtx = value; onFtxChange(value) }
-    var ftxInformation by mutableStateOf(FtxInformation()); private set
-    var cwInformation by mutableStateOf(CwInformation()); private set
-    var sstvMode by mutableStateOf(false)
-    val sstvSelected get() = sstvMode && state.mode in listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM) &&
+    val decoders: DecoderControls get() = if (online.source.online) online.session.decoders else usb.session.decoders
+    val ftxMode get() = (decoders.selection as? DecoderSelection.Ftx)?.mode
+    val sstvSelected get() = decoders.selection == DecoderSelection.Sstv &&
+        state.mode in listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM) &&
         !(online.source.online && online.session.serverDataMode)
-    var sstvInformation by mutableStateOf(com.example.sdr.decoders.sstv.SstvInformation()); private set
-    val sstvDecoder get() = if (online.source.online) online.session.sstvDecoder else usb.session.sstvDecoder
-    var faxMode by mutableStateOf(false)
-    val faxSelected get() = faxMode && state.mode == DemodulationMode.USB &&
+    val faxSelected get() = decoders.selection == DecoderSelection.Fax && state.mode == DemodulationMode.USB &&
         !(online.source.online && online.session.serverDataMode)
-    var faxInformation by mutableStateOf(com.example.sdr.decoders.fax.FaxInformation()); private set
-    val faxDecoder get() = if (online.source.online) online.session.faxDecoder else usb.session.faxDecoder
+    fun clearSelection() {
+        decoders.select(DecoderSelection.None)
+        onFtxChange(null)
+    }
+
     val state: ReceiverUiState get() {
         val source = online.source
-        val local = local()
-        val session = online.session
-        return if (source.online) ReceiverUiState(source, session.frequencyHz, session.mode,
-            session.bandwidthHz, session.state == ReceiverConnectionState.Connected)
-        else ReceiverUiState(source, local.frequencyHz, local.mode, local.bandwidthHz, local.receiving)
-    }
-    val cwBackend get() = if (online.source.online) online.session.cwBackend else usb.session.cwDecoder.backend
-    fun selectCwBackend(value: com.example.sdr.decoders.cw.CwBackend) {
-        if (online.source.online) online.session.selectCwBackend(value) else usb.session.cwDecoder.selectBackend(value)
-    }
-    val cwEnabled get() = if (online.source.online) online.session.cwDecodingEnabled else usb.session.cwDecoder.decodingEnabled
-
-    init {
-        scope.launch {
-            snapshotFlow { Triple(state, ftxMode, faxMode to sstvMode) }.collectLatest { (current, protocol, decoders) ->
-                val (fax, sstv) = decoders
-                val sstvActive = current.receiving && sstv && sstvSelected
-                usb.session.sstvDecoder.configure(sstvActive && !current.source.online, current.frequencyHz)
-                online.configureSstv(sstvActive && current.source.online, current.frequencyHz)
-                val enabled = current.receiving && current.mode == DemodulationMode.USB
-                val faxActive = enabled && fax && !(current.source.online && online.session.serverDataMode)
-                usb.session.faxDecoder.configure(faxActive && !current.source.online, current.frequencyHz)
-                online.configureFax(faxActive && current.source.online, current.frequencyHz)
-                usb.session.ftxDecoder.configure(if (!current.source.online && enabled) protocol else null, current.frequencyHz)
-                online.session.configureFtx(if (current.source.online && enabled) protocol else null, current.frequencyHz)
-                cwInformation = CwInformation(); ftxInformation = FtxInformation()
-                faxInformation = faxDecoder.snapshot()
-                sstvInformation = sstvDecoder.snapshot()
-                if (fax || sstv || current.receiving && (current.mode == DemodulationMode.CW || protocol != null)) {
-                    while (true) {
-                        if (current.mode == DemodulationMode.CW) cwInformation = if (current.source.online) online.session.cwInformation() else usb.session.cwDecoder.snapshot()
-                        if (protocol != null) ftxInformation = if (current.source.online) online.session.ftxInformation() else usb.session.ftxDecoder.snapshot()
-                        if (fax) faxInformation = faxDecoder.snapshot()
-                        if (sstv) sstvInformation = sstvDecoder.snapshot()
-                        delay(if (current.mode == DemodulationMode.CW) 100 else 200)
-                    }
-                }
-            }
+        if (source.online) {
+            val session = online.session
+            return ReceiverUiState(source, session.frequencyHz, session.mode,
+                session.bandwidthHz, session.state == ReceiverConnectionState.Connected)
         }
+        val local = local()
+        return ReceiverUiState(source, local.frequencyHz, local.mode, local.bandwidthHz, local.receiving)
     }
+    init {
+        if (initialFtx != null && decoders.selection == DecoderSelection.None)
+            decoders.select(DecoderSelection.Ftx(initialFtx))
+    }
+
     val tuningRange: LongRange?
         get() {
             if (!online.source.online) return localTuningRange
@@ -229,39 +204,44 @@ internal class ReceiverPresentation(
         }
     }
     fun changeMode(value: DemodulationMode) {
-        faxMode = false
-        sstvMode = false
-        ftxMode = null
+        clearSelection()
         if (online.source.online) online.session.requestMode(value) else usbMode(value)
     }
     fun changeBandwidth(value: Int?) {
         if (online.source.online) online.session.setBandwidth(value) else usbBandwidth(value)
     }
     fun selectFtx(value: FtxMode) {
-        changeMode(DemodulationMode.USB); changeBandwidth(3000); ftxMode = value
+        changeMode(DemodulationMode.USB)
+        changeBandwidth(3000)
+        decoders.select(DecoderSelection.Ftx(value))
+        onFtxChange(value)
     }
-    fun selectFax() { changeMode(DemodulationMode.USB); changeBandwidth(3000); faxMode = true }
+    fun selectFax() {
+        changeMode(DemodulationMode.USB)
+        changeBandwidth(3000)
+        decoders.select(DecoderSelection.Fax)
+    }
     fun selectSstv() {
         val transport = if (state.mode == DemodulationMode.NFM) DemodulationMode.NFM else DemodulationMode.USB
-        changeMode(transport); changeBandwidth(if (transport == DemodulationMode.NFM) 12000 else 3000)
-        sstvMode = true; sstvDecoder.enable(true)
+        changeMode(transport)
+        changeBandwidth(if (transport == DemodulationMode.NFM) 12000 else 3000)
+        decoders.select(DecoderSelection.Sstv)
+        decoders.sstv.enable(true)
     }
     fun sstvTransport(value: DemodulationMode) {
         require(value in listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM))
-        sstvDecoder.clear()
+        decoders.sstv.clear()
         if (online.source.online) online.session.requestMode(value) else usbMode(value)
         changeBandwidth(if (value == DemodulationMode.NFM) 12000 else 3000)
     }
-    fun selectServerMode(id: String) { faxMode = false; sstvMode = false; ftxMode = null; online.session.requestServerMode(id) }
+    fun selectServerMode(id: String) {
+        clearSelection()
+        online.session.requestServerMode(id)
+    }
     fun selectBand(index: Int) {
-        sstvMode = false
-        faxMode = false
         val session = online.session
-        if (online.source == ReceiverSource.OPEN_WEB_RX && session.active &&
-            index in session.bands.indices && index != session.currentBand) ftxMode = null
+        if (ftxMode == null || online.source == ReceiverSource.OPEN_WEB_RX && session.active &&
+            index in session.bands.indices && index != session.currentBand) clearSelection()
         session.selectBand(index)
     }
-    fun clearFtx() { if (online.source.online) online.session.clearFtx() else usb.session.ftxDecoder.clear() }
-    fun clearCw() { if (online.source.online) online.session.clearCw() else usb.session.cwDecoder.clear() }
-    fun enableCw(value: Boolean) { if (online.source.online) online.session.enableCw(value) else usb.session.cwDecoder.requestDecoding(value) }
 }

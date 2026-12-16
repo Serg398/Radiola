@@ -45,8 +45,10 @@ rows, after which it stops with an explicit status. Frequency/source changes
 reset decoding, stopping reception preserves the last picture, and queue
 overflow stops with `Audio gap — restart Decode` instead of silently shifting lines.
 
-FAX does not use a neural model or add an audio playback buffer. It receives
-the same played raw PCM used by CW, independently of audible noise reduction.
+FAX and SSTV receive raw PCM before the playback queue and noise reduction.
+This preserves scan timing when a network burst forces the player to discard
+audio. After a stream interruption the decoder starts a new image. A manual
+pause remains in effect until the user resumes decoding.
 
 ## Verification and limitations
 

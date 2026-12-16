@@ -67,7 +67,7 @@ class SstvEngineTest {
         assertEquals(-1, decode(SstvTestSignal.martin(), mode = "Martin 2").lines)
     }
     @Test fun allSelectableModesExistInTheCore() {
-        com.example.sdr.decoders.sstv.SstvDecodeWorker.MODES.filter { it != "Auto" }.forEach { mode ->
+        com.example.sdr.decoders.SstvControls.MODES.filter { it != "Auto" }.forEach { mode ->
             assertEquals(mode, RadiolaSstvEngine(12000, mode).mode)
         }
     }

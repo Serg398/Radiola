@@ -33,7 +33,7 @@ class ReceiverViewModel(application: Application, private val savedState: SavedS
         ReceiverPresentation(online, runtime, viewModelScope,
             favorites = com.example.sdr.favorites.FavoritesRepository(application),
             local = { LocalReceiverState(frequencyHz, demodulationMode,
-                receiverSnapshot.state == ReceiverState.Running, runtime.bandwidth(demodulationMode)) },
+                runtime.snapshot.state == ReceiverState.Running, runtime.bandwidth(demodulationMode)) },
             usbStep = ::stepFrequency, usbMode = ::changeDemodulationMode,
             usbBandwidth = { runtime.setBandwidth(demodulationMode, it) },
             initialFtx = savedState.get<String>("ftxMode")?.let { name -> FtxMode.entries.firstOrNull { it.name == name } },
@@ -41,7 +41,6 @@ class ReceiverViewModel(application: Application, private val savedState: SavedS
     }
     var device by mutableStateOf<UsbDevice?>(null)
     var hasUsbPermission by mutableStateOf(false)
-    var receiverSnapshot by mutableStateOf(runtime.snapshot)
     var frequencyInput by mutableStateOf("%.6f".format(java.util.Locale.US, runtime.session.snapshot().requestedHz / 1_000_000.0))
     var frequencyHz by mutableLongStateOf(runtime.session.snapshot().requestedHz)
     val waterfallHistory = WaterfallHistory()

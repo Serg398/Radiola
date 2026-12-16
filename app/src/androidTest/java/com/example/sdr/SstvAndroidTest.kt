@@ -62,6 +62,23 @@ class SstvAndroidTest {
             assertEquals(SstvStatus.PAUSED, worker.snapshot().status)
         }
     }
+    @Test fun sessionRestartsSstvAfterReconnectAndKeepsManualPause() {
+        com.example.sdr.decoders.SessionDecoders().use { decoders ->
+            decoders.select(com.example.sdr.decoders.DecoderSelection.Sstv)
+            decoders.tune(DemodulationMode.USB, 14_230_000)
+            decoders.sstv.enable(true)
+            decoders.stop()
+            assertEquals(SstvStatus.STOPPED, decoders.sstv.snapshot().status)
+            decoders.tune(DemodulationMode.USB, 14_230_000)
+            assertEquals(SstvStatus.WAITING, decoders.sstv.snapshot().status)
+            decoders.sstv.enable(false)
+            decoders.stop()
+            decoders.tune(DemodulationMode.USB, 14_230_000)
+            assertFalse(decoders.sstv.decoding)
+            assertEquals(SstvStatus.READY, decoders.sstv.snapshot().status)
+        }
+    }
+
     @Test fun overloadStopsInsteadOfStitchingMissingAudioIntoAPicture() {
         val worker = SstvDecodeWorker()
         worker.configure(true, 14_230_000); worker.enable(true)

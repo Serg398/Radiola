@@ -13,9 +13,7 @@ import androidx.compose.runtime.*
 import com.example.sdr.DemodulationMode
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.audio.WebSdrAudioOutput
-import com.example.sdr.decoders.cw.CwDecodeWorker
-import com.example.sdr.decoders.ftx.FtxDecodeWorker
-import com.example.sdr.decoders.ftx.FtxMode
+import com.example.sdr.decoders.SessionDecoders
 import com.example.sdr.receiver.VsyncFramePublisher
 import com.example.sdr.receiver.LatestCommand
 import com.example.sdr.receiver.OnlineReceiverSession
@@ -37,19 +35,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     private val plugins = (context.applicationContext as? com.example.sdr.RadiolaApplication)?.plugins
     override val bandwidthOptions get() = WebSdrBandwidth.options(mode, bandwidthLimit)
     private val preferences = context.getSharedPreferences("websdr", Context.MODE_PRIVATE)
-    override fun configureFtx(mode: FtxMode?, frequency: Long) = ftxDecoder.configure(mode, frequency)
-    override fun ftxInformation() = ftxDecoder.snapshot()
-    override fun clearFtx() = ftxDecoder.clear()
-    override fun cwInformation() = cwDecoder.snapshot()
-    override val cwBackend get() = cwDecoder.backend
-    override fun selectCwBackend(value: com.example.sdr.decoders.cw.CwBackend) = cwDecoder.selectBackend(value)
-    override val cwDecodingEnabled get() = cwDecoder.decodingEnabled
-    override fun clearCw() = cwDecoder.clear()
-    override fun enableCw(value: Boolean) = cwDecoder.requestDecoding(value)
-    override val faxDecoder = com.example.sdr.decoders.fax.FaxDecodeWorker()
-    override val sstvDecoder = com.example.sdr.decoders.sstv.SstvDecodeWorker()
-    private val cwDecoder = CwDecodeWorker(context)
-    private val ftxDecoder = FtxDecodeWorker()
+    override val decoders = SessionDecoders(context)
     override var state by mutableStateOf(ReceiverConnectionState.Idle)
         private set
     override var error by mutableStateOf<String?>(null)
@@ -243,11 +229,10 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                 if (epoch == audioGeneration) squelchOpen = value
             } },
             noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(mode) },
-            needsPlayedPcm = { cwDecoder.acceptsAudio() || sstvDecoder.acceptsAudio() },
+            needsPlayedPcm = decoders::needsPlayback,
             onPlayedPcm = { rate, samples, offset, count ->
                 if (generation == token && audioGeneration == epoch) {
-                    cwDecoder.offer(samples, count, rate, 1, offset)
-                    sstvDecoder.offer(samples, count, rate, 1, offset)
+                    decoders.played(rate, samples, offset, count, 1)
                 }
             })
         output = ownedOutput
@@ -256,10 +241,8 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
             onAudio = { rate, samples, signal ->
                 if (generation == token && audioGeneration == epoch) {
                     lastAudioAt = SystemClock.elapsedRealtime()
-                    // FAX line timing must survive PCM discarded by the listening buffer.
-                    faxDecoder.offer(samples, samples.size, rate, 1)
+                    decoders.offer(samples, samples.size, rate, 1)
                     ownedOutput.offer(rate, samples, signal)
-                    ftxDecoder.offer(samples, samples.size, rate, 1)
                 }
             },
             onRate = { rate -> publish(token) { if (epoch == audioGeneration) audioSampleRate = rate } },
@@ -299,7 +282,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
         } else openWaterfall()
     }
     private fun sendTuning() {
-        cwDecoder.configure(active && mode == DemodulationMode.CW, frequencyHz)
+        if (active && sound != null) decoders.tune(mode, frequencyHz)
         if (bands.isEmpty()) return
         val width = bandwidthHz / 1000.0
         val low = when (mode) {
@@ -363,7 +346,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     private fun backoff(attempt: Int) = com.example.sdr.receiver.ReceiverRetryPolicy.delayMs(attempt)
     private fun recoverAudio(message: String) {
         ++audioGeneration; sound?.cancel(); sound = null; output?.close(); output = null
-        tuning.clear(); cwDecoder.clear(); ftxDecoder.clear(); audioPlaying = false; signalDbm = null
+        tuning.clear(); decoders.stop(); audioPlaying = false; signalDbm = null
         state = ReceiverConnectionState.Connecting; error = "$message; reconnecting"
         handler.removeCallbacks(retryAudio); handler.postDelayed(retryAudio, backoff(audioAttempt++))
         audioOpenedAt = 0
@@ -409,8 +392,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
         output?.close(); output = null; audioPlaying = false
         audioOpenedAt = 0; waterOpenedAt = 0; lastAudioAt = 0; lastWaterAt = 0
         clearPendingFrames()
-        cwDecoder.configure(false, frequencyHz)
-        ftxDecoder.configure(null, frequencyHz)
+        decoders.stop()
     }
     override fun disconnect() {
         handler.removeCallbacks(persist); persist.run()

@@ -1,10 +1,7 @@
 package com.example.sdr.ui.receiver
 
 import androidx.compose.foundation.background
-import com.example.sdr.platform.WaterfallTheme
-import com.example.sdr.platform.AppLanguage
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -47,23 +43,13 @@ import com.example.sdr.plugins.pluginCardLayout
 import com.example.sdr.plugins.PluginLayout
 import com.example.sdr.plugins.PluginPicker
 import com.example.sdr.plugins.PluginsPage
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.sdr.DemodulationMode
-import com.example.sdr.RdsInformation
-import com.example.sdr.SpectrumFrame
-import com.example.sdr.platform.SignalMeterInertia
-import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.receiver.BandwidthOptions
 import com.example.sdr.receiver.ReceiverConnectionState
-import com.example.sdr.receiver.ReceiverGain
-import com.example.sdr.ui.receiver.ReceiverPresentation
+import com.example.sdr.sources.usb.ReceiverState
+import androidx.compose.runtime.derivedStateOf
 import com.example.sdr.receiver.ReceiverSource
-import com.example.sdr.receiver.ReceiverSquelch
-import com.example.sdr.receiver.TuningStep
-import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.receiver.offsetForBandwidth
 import com.example.sdr.ui.components.BandwidthControl
 import com.example.sdr.ui.components.ModeControl
@@ -86,56 +72,25 @@ private val ivory get() = RadiolaColors.text
 @Composable
 internal fun ReceiverScreen(
     presentation: ReceiverPresentation,
-    connected: Boolean,
-    permitted: Boolean,
-    streaming: Boolean,
-    streamPending: Boolean,
-    starting: Boolean = false,
-    frequencyInput: String,
-    frequencyInputError: String?,
-    receiverError: String?,
-    spectrumSpanHz: Int,
-    bandwidthDefault: Boolean = true,
-    receiverGain: ReceiverGain,
-    gainSteps: List<Int>,
-    spectrumState: State<SpectrumFrame?>,
-    waterfallHistory: WaterfallHistory,
-    tuningStep: TuningStep,
-    actualWaterfallFps: Int,
-    signalDbfs: State<Float>,
-    onRequestPermission: () -> Unit,
-    onStartStream: () -> Unit,
-    onStopStream: () -> Unit,
-    onFrequencyInput: (String) -> Unit,
-    onTune: () -> Boolean,
-    onReceiverGainChange: (ReceiverGain) -> Unit,
-    onTuningStepChange: (TuningStep) -> Unit,
-    signalMeterInertia: SignalMeterInertia, onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
-    analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
-    screenAlwaysOn: Boolean,
-    onScreenAlwaysOnChange: (Boolean) -> Unit,
-    waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO,
-    onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
-    appLanguage: AppLanguage = AppLanguage.SYSTEM,
-    onAppLanguageChange: (AppLanguage) -> Unit = {},
-    onPlaybackStart: () -> Unit = {},
-    batteryPercent: Int = -1,
-    batteryCharging: Boolean = false,
-    receiverSquelch: ReceiverSquelch = ReceiverSquelch(),
-    squelchOpen: Boolean = true,
-    onSquelchChange: (ReceiverSquelch) -> Unit = {},
-    wfmStereoEnabled: Boolean = false,
-    wfmStereoLocked: Boolean = false,
-    rdsInformation: RdsInformation = RdsInformation(),
-    onWfmStereoChange: (Boolean) -> Unit = {},
-    encoderFeedback: EncoderFeedback = EncoderFeedback.LIGHT,
-    onEncoderFeedbackChange: (EncoderFeedback) -> Unit = {},
-    onEncoderTick: () -> Unit = {}
+    device: ReceiverDeviceState,
+    radio: ReceiverRadioState,
+    plots: ReceiverVisualState,
+    display: ReceiverDisplayOptions,
+    controls: ReceiverActions,
+    settings: ReceiverSettingsActions,
 ) {
+    val streaming = device.snapshot.state == ReceiverState.Running
+    val starting = device.snapshot.state == ReceiverState.Starting
+    val streamPending = starting || device.snapshot.state == ReceiverState.Stopping
+    val bandwidthDefault = radio.bandwidthDefault
     var selected by rememberSaveable { mutableStateOf("Receiver") }
     var favoriteEditor by remember { mutableStateOf<com.example.sdr.favorites.FavoriteStation?>(null) }
-    val favoriteSnapshot = presentation.favoriteSnapshot(bandwidthDefault)
-    val matchingFavorite = favoriteSnapshot?.let { snapshot -> presentation.favorites.stations.firstOrNull { it.sameSettings(snapshot) } }
+    val favoriteSnapshot by remember(presentation, bandwidthDefault) {
+        derivedStateOf { presentation.favoriteSnapshot(bandwidthDefault) }
+    }
+    val matchingFavorite by remember(presentation, bandwidthDefault) {
+        derivedStateOf { favoriteSnapshot?.let { station -> presentation.favorites.stations.firstOrNull { it.sameSettings(station) } } }
+    }
     favoriteEditor?.let { value ->
         FavoriteEditor(value, presentation.favorites.stations.any { it.id == value.id },
             onSave = presentation.favorites::save,
@@ -167,7 +122,7 @@ internal fun ReceiverScreen(
     if (showTcpAddress) RtlTcpAddressDialog(presentation.rtlTcpHost, presentation.rtlTcpPort,
         onDismiss = { showTcpAddress = false }, onConnect = { endpoint ->
             showTcpAddress = false
-            if (onTune()) { onPlaybackStart(); presentation.startRtlTcp(endpoint) }
+            if (controls.onTune()) { controls.onPlaybackStart(); presentation.startRtlTcp(endpoint) }
         })
     val selectedPlugin = plugins.selected
     val plugin = selectedPlugin?.takeIf { com.example.sdr.BuildConfig.PLUGINS_ENABLED && source in it.sources }
@@ -188,10 +143,10 @@ internal fun ReceiverScreen(
     val activeMode = uiState.mode
     val activeBandwidth = uiState.bandwidthHz
     var remoteInput by remember { mutableStateOf("") }
-    val activeInput = if (remote) remoteInput else frequencyInput
+    val activeInput = if (remote) remoteInput else radio.frequencyInput
     var remoteInputError by remember(source) { mutableStateOf<String?>(null) }
     val changeInput: (String) -> Unit = {
-        if (remote) { remoteInput = it; remoteInputError = null } else onFrequencyInput(it)
+        if (remote) { remoteInput = it; remoteInputError = null } else controls.onFrequencyInput(it)
     }
     val applyInput: () -> Boolean = {
         if (remote) {
@@ -199,10 +154,10 @@ internal fun ReceiverScreen(
             val result = com.example.sdr.receiver.validateFrequencyInput(remoteInput, bands.map { it.lowHz..it.highHz })
             remoteInputError = if (!webSession.tuningReady) "Connect the receiver first" else result.error?.message
             if (remoteInputError == null && result.hz != null) { webSession.tune(result.hz); true } else false
-        } else onTune()
+        } else controls.onTune()
     }
     val step: (Long) -> Unit = { presentation.cancelFavorite(); presentation.step(it) }
-    var ftxMode by presentation::ftxMode
+    val ftxMode = presentation.ftxMode
     val changeMode: (DemodulationMode) -> Unit = { presentation.cancelFavorite(); presentation.changeMode(it) }
     val changeBandwidth: (Int?) -> Unit = presentation::changeBandwidth
     var editingFrequency by remember { mutableStateOf(false) }
@@ -211,15 +166,15 @@ internal fun ReceiverScreen(
     }
     var zoom by remember { mutableFloatStateOf(1f) }
     val onlineFrame = remember(webSession) { androidx.compose.runtime.derivedStateOf { webSession.frame } }
-    val activeSpectrum = if (remote) onlineFrame else spectrumState
-    val activeHistory = if (remote) webSession.waterfallHistory else waterfallHistory
+    val activeSpectrum = if (remote) onlineFrame else plots.spectrumState
+    val activeHistory = if (remote) webSession.waterfallHistory else plots.waterfallHistory
     val captureSpanHz = if (remote) webSession.bands.getOrNull(webSession.currentBand)?.spanHz
-        ?: spectrumSpanHz else spectrumSpanHz
+        ?: plots.spectrumSpanHz else plots.spectrumSpanHz
     val maxWaterfallZoom = if (remote) maxOf(1f, captureSpanHz / 10_000f) else 16f
     val effectiveZoom = zoom.coerceIn(1f, maxWaterfallZoom)
     LaunchedEffect(maxWaterfallZoom) { zoom = zoom.coerceIn(1f, maxWaterfallZoom) }
     val visibleSpanHz = (captureSpanHz / effectiveZoom).roundToInt().coerceAtLeast(1)
-    LaunchedEffect(webSession, receiverSquelch) { webSession.squelchSetting = receiverSquelch }
+    LaunchedEffect(webSession, radio.receiverSquelch) { webSession.squelchSetting = radio.receiverSquelch }
     val receiving = uiState.receiving
     val pluginPlayable = com.example.sdr.plugins.canRunAudioPlugin(
         plugin, source, receiving, openWebRx && webSession.serverDataMode,
@@ -300,15 +255,15 @@ internal fun ReceiverScreen(
                 if (remote) {
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
                         webSdrReceiverName, webSession, online.startError)
-                } else GainPanel(receiverGain, gainSteps, onReceiverGainChange, Modifier.width(180.dp))
+                } else GainPanel(radio.receiverGain, radio.gainSteps, controls.onReceiverGainChange, Modifier.width(180.dp))
                 FrequencyControl(tunedHz, activeInput, editingFrequency, changeInput, applyInput,
-                    inputError = if (remote) remoteInputError else frequencyInputError,
+                    inputError = if (remote) remoteInputError else radio.frequencyInputError,
                     onEditingChange = { editingFrequency = it }, step = {
                         encoderBrakeRequest++
                         encoderRotating = false
                         step(it)
-                    }, tuningStep = tuningStep, favorite = matchingFavorite != null, favoriteEnabled = favoriteSnapshot != null,
-                    onFavorite = { favoriteEditor = matchingFavorite ?: favoriteSnapshot },
+                    }, tuningStep = radio.tuningStep, favorite = matchingFavorite != null, favoriteEnabled = favoriteSnapshot != null,
+                    onFavorite = { favoriteEditor = matchingFavorite ?: favoriteSnapshot?.let(presentation::newFavorite) },
                     onRemoveFavorite = { matchingFavorite?.let { presentation.favorites.delete(it.id) } }, modifier = Modifier.weight(1f))
                 } else RtlTcpServerAddress(usbServer, Modifier.weight(1f))
                 Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -317,11 +272,9 @@ internal fun ReceiverScreen(
                         serverSelected = serverMode,
                         onServerSelect = {
                             presentation.cancelFavorite()
-                            ftxMode = null
-                            presentation.faxMode = false
-                            presentation.sstvMode = false
+                            presentation.clearSelection()
                             webSession.disconnect()
-                            if (streaming || starting || rtlTcpReconnecting) onStopStream()
+                            if (streaming || starting || rtlTcpReconnecting) controls.onStopStream()
                             encoderBrakeRequest++
                             encoderRotating = false
                             online.selectSource(ReceiverSource.USB)
@@ -333,11 +286,9 @@ internal fun ReceiverScreen(
                                 if (usbServer.active) usbServer.stop()
                                 serverMode = false
                                 presentation.cancelFavorite()
-                                ftxMode = null
-                                presentation.faxMode = false
-                                presentation.sstvMode = false
+                                presentation.clearSelection()
                                 webSession.disconnect()
-                                if (streaming || starting || rtlTcpReconnecting) onStopStream()
+                                if (streaming || starting || rtlTcpReconnecting) controls.onStopStream()
                                 encoderBrakeRequest++
                                 encoderRotating = false
                                 online.selectSource(it)
@@ -345,7 +296,7 @@ internal fun ReceiverScreen(
                             }
                         },
                         connected = if (serverMode) usbServer.state.phase in listOf(com.example.sdr.sources.rtltcp.UsbServerPhase.LISTENING, com.example.sdr.sources.rtltcp.UsbServerPhase.CONNECTED)
-                            else if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else connected && permitted,
+                            else if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else device.connected && device.permitted,
                         action = if (serverMode) {
                             if (usbServer.state.phase == com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING) "STOPPING" else if (usbServer.active) "STOP" else "START"
                         } else if (remote) {
@@ -354,29 +305,29 @@ internal fun ReceiverScreen(
                                 ReceiverConnectionState.Connected -> "DISCONNECT"
                                 else -> "CONNECT"
                             }
-                        } else if (rtlTcpReconnecting) "CANCEL" else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!permitted && !rtlTcp) "ACCESS" else "START",
+                        } else if (rtlTcpReconnecting) "CANCEL" else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!device.permitted && !rtlTcp) "ACCESS" else "START",
                         enabled = if (serverMode) usbServer.state.phase != com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING &&
                             (usbServer.active || usbServer.state.addresses.isNotEmpty())
                             else !usbServer.active && (if (remote) webSdrReceiverUrl != null || webSession.active || online.pending
-                            else ((!streamPending && (connected || rtlTcp)) || starting || rtlTcpReconnecting)),
+                            else ((!streamPending && (device.connected || rtlTcp)) || starting || rtlTcpReconnecting)),
                         onAction = {
                         if (serverMode) {
                             if (usbServer.active) usbServer.stop()
-                            else { onPlaybackStart(); usbServer.start() }
+                            else { controls.onPlaybackStart(); usbServer.start() }
                         } else if (remote) {
                             if (webSession.active || online.pending) online.disconnect()
-                            else { onPlaybackStart(); onStopStream(); online.connect() }
+                            else { controls.onPlaybackStart(); controls.onStopStream(); online.connect() }
                         } else {
                         when {
-                            streaming || starting || rtlTcpReconnecting -> onStopStream()
+                            streaming || starting || rtlTcpReconnecting -> controls.onStopStream()
                             rtlTcp -> { showTcpAddress = true }
-                            !permitted -> onRequestPermission()
-                            else -> onStartStream()
+                            !device.permitted -> controls.onRequestPermission()
+                            else -> controls.onStartStream()
                         }
                         }
                         },
                     )
-                    BatteryBacklightStatus(batteryPercent, batteryCharging, screenAlwaysOn, onScreenAlwaysOnChange)
+                    BatteryBacklightStatus(device.batteryPercent, device.batteryCharging, display.screenAlwaysOn, settings.onScreenAlwaysOnChange)
                 }
                 }
                 if (serverMode) RtlTcpServerStatusRow(usbServer,
@@ -409,8 +360,8 @@ internal fun ReceiverScreen(
                         webSession.active, presentation::selectBand)
                     if (com.example.sdr.BuildConfig.PLUGINS_ENABLED) PluginPicker(plugins, source)
                     if (!remote && activeMode == DemodulationMode.WFM) StereoToggle(
-                        activeMode == DemodulationMode.WFM, wfmStereoEnabled, wfmStereoLocked,
-                        onWfmStereoChange
+                        activeMode == DemodulationMode.WFM, radio.wfmStereoEnabled, radio.wfmStereoLocked,
+                        controls.onWfmStereoChange
                     )
                     Spacer(Modifier.weight(1f))
                     com.example.sdr.ui.components.NoiseReductionControl(
@@ -420,10 +371,10 @@ internal fun ReceiverScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                     if (remote) {
-                        WebSdrSignalMeter(webSession, receiverSquelch, squelchOpen, onSquelchChange,
-                            Modifier.weight(1f).fillMaxHeight(), analog = analogSignalMeter, inertia = signalMeterInertia)
+                        WebSdrSignalMeter(webSession, radio.receiverSquelch, radio.squelchOpen, controls.onSquelchChange,
+                            Modifier.weight(1f).fillMaxHeight(), analog = display.analogSignalMeter, inertia = display.signalMeterInertia)
                     } else {
-                        UsbSignalMeter(signalDbfs, receiverSquelch, squelchOpen, onSquelchChange, Modifier.weight(1f).fillMaxHeight(), analog = analogSignalMeter, inertia = signalMeterInertia)
+                        UsbSignalMeter(plots.signalDbfs, radio.receiverSquelch, radio.squelchOpen, controls.onSquelchChange, Modifier.weight(1f).fillMaxHeight(), analog = display.analogSignalMeter, inertia = display.signalMeterInertia)
                     }
                     }
                 }
@@ -439,17 +390,17 @@ internal fun ReceiverScreen(
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (selected == "Settings") {
                     SettingsPanel(
-                        tuningStep = tuningStep, onStepChange = onTuningStepChange,
-                        feedback = encoderFeedback, onFeedbackChange = onEncoderFeedbackChange,
-                        signalMeterInertia = signalMeterInertia, onSignalMeterInertiaChange = onSignalMeterInertiaChange,
-                        analogSignalMeter = analogSignalMeter, onAnalogSignalMeterChange = onAnalogSignalMeterChange,
-                        screenAlwaysOn = screenAlwaysOn, onScreenAlwaysOnChange = onScreenAlwaysOnChange,
-                        waterfallTheme = waterfallTheme, onWaterfallThemeChange = onWaterfallThemeChange,
-                        appLanguage = appLanguage, onAppLanguageChange = onAppLanguageChange,
+                        tuningStep = radio.tuningStep, onStepChange = controls.onTuningStepChange,
+                        feedback = display.encoderFeedback, onFeedbackChange = settings.onEncoderFeedbackChange,
+                        signalMeterInertia = display.signalMeterInertia, onSignalMeterInertiaChange = settings.onSignalMeterInertiaChange,
+                        analogSignalMeter = display.analogSignalMeter, onAnalogSignalMeterChange = settings.onAnalogSignalMeterChange,
+                        screenAlwaysOn = display.screenAlwaysOn, onScreenAlwaysOnChange = settings.onScreenAlwaysOnChange,
+                        waterfallTheme = display.waterfallTheme, onWaterfallThemeChange = settings.onWaterfallThemeChange,
+                        appLanguage = display.appLanguage, onAppLanguageChange = settings.onAppLanguageChange,
                         onClose = { selected = "Receiver" }
                     )
                 } else if (selected == "Favorites") {
-                    FavoritesPanel(presentation, onEdit = { favoriteEditor = it }, onClose = { selected = "Receiver" }, usbConnected = connected,
+                    FavoritesPanel(presentation, onEdit = { favoriteEditor = it }, onClose = { selected = "Receiver" }, usbConnected = device.connected,
                         onActivate = { if (usbServer.active) usbServer.stop(); serverMode = false })
                 } else if (selected == "Plugins" && com.example.sdr.BuildConfig.PLUGINS_ENABLED) {
                     PluginsPage(plugins)
@@ -476,8 +427,8 @@ internal fun ReceiverScreen(
             if (showSpectrum || showWaterfall) ReceiverPlots(
                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
                     passbandOffsetHz, remote, automaticDisplay, automaticLevels, showSpectrum, showWaterfall,
-                    if (!receiving) 0 else if (remote) webSession.visualFps else actualWaterfallFps,
-                    waterfallPalette = waterfallTheme.resolved(RadiolaColors.dark,
+                    if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
+                    waterfallPalette = display.waterfallTheme.resolved(RadiolaColors.dark,
                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
                         RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
                 spectrum = activeSpectrum, history = activeHistory, favorites = plotFavorites,
@@ -497,8 +448,8 @@ internal fun ReceiverScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
             ReceiverDecoderCard(
-                presentation, openWebRx, activeMode, ftxMode, plugin != null, rdsInformation,
-                tunedHz, receiving, wfmStereoEnabled, wfmStereoLocked, signalDbfs, source,
+                presentation, openWebRx, activeMode, ftxMode, plugin != null, radio.rdsInformation,
+                tunedHz, receiving, radio.wfmStereoEnabled, radio.wfmStereoLocked, plots.signalDbfs, source,
                 webSdrReceiverUrl, onFaxExpand = { faxExpanded = true },
             )
             if (plugin != null) {
@@ -519,15 +470,15 @@ internal fun ReceiverScreen(
                         androidx.compose.animation.scaleOut(targetScale = .98f,
                             animationSpec = androidx.compose.animation.core.tween(160)),
                 ) {
-                    com.example.sdr.ui.decoders.FaxImageViewer(presentation.faxInformation,
+                    com.example.sdr.ui.decoders.FaxImageViewer(decoderSnapshot(presentation.decoders.fax) { snapshot() },
                         onClose = { faxExpanded = false })
                 }
                 VerticalEncoder(
                     brakeRequest = encoderBrakeRequest,
                     onStep = step,
-                    tuningStep = tuningStep,
-                    onTuningStepChange = onTuningStepChange,
-                    onTick = onEncoderTick,
+                    tuningStep = radio.tuningStep,
+                    onTuningStepChange = controls.onTuningStepChange,
+                    onTick = controls.onEncoderTick,
                     onRotate = {
                         if (!encoderRotating) {
                             frequencyMotion.snapTo(tunedHz.toDouble())
@@ -544,7 +495,7 @@ internal fun ReceiverScreen(
                 )
                 }
                 if (!remote && !serverMode && selected == "Receiver") {
-                    val message = if (rtlTcpReconnecting) receiverError?.let { "$it; reconnecting" } else receiverError
+                    val message = if (rtlTcpReconnecting) device.snapshot.error?.let { "$it; reconnecting" } else device.snapshot.error
                     ReceiverErrorNotice(message,
                         Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp),
                         sourceLabel = source.storedValue)

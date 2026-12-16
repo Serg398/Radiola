@@ -24,7 +24,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.sdr.DemodulationMode
 import com.example.sdr.R
-import com.example.sdr.decoders.sstv.SstvDecodeWorker
+import com.example.sdr.decoders.SstvControls
 import com.example.sdr.decoders.sstv.SstvInformation
 import com.example.sdr.decoders.sstv.SstvStatus
 import com.example.sdr.receiver.SstvImage
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun SstvInformationPanel(info: SstvInformation, decoder: SstvDecodeWorker,
+internal fun SstvInformationPanel(info: SstvInformation, decoder: SstvControls,
     transport: DemodulationMode, onTransport: (DemodulationMode) -> Unit) {
     var modeMenu by remember { mutableStateOf(false) }
     var transportMenu by remember { mutableStateOf(false) }
@@ -73,11 +73,11 @@ internal fun SstvInformationPanel(info: SstvInformation, decoder: SstvDecodeWork
     DecoderCardFrame(Modifier.fillMaxWidth().height(160.dp), sidebar = {
         DecoderSidebar("SSTV") {
             Box {
-                Text((if (decoder.selectedMode == SstvDecodeWorker.AUTO) stringResource(R.string.ui_auto) else decoder.selectedMode) + " ▾",
+                Text((if (decoder.selectedMode == SstvControls.AUTO) stringResource(R.string.ui_auto) else decoder.selectedMode) + " ▾",
                     color = RadiolaColors.text, modifier = Modifier.clickable { modeMenu = true })
                 DropdownMenu(modeMenu, { modeMenu = false }) {
-                    SstvDecodeWorker.MODES.forEach { mode ->
-                        DropdownMenuItem(text = { Text(if (mode == SstvDecodeWorker.AUTO) stringResource(R.string.ui_auto) else mode) },
+                    SstvControls.MODES.forEach { mode ->
+                        DropdownMenuItem(text = { Text(if (mode == SstvControls.AUTO) stringResource(R.string.ui_auto) else mode) },
                             onClick = { decoder.selectMode(mode); modeMenu = false; saveStatus = "" })
                     }
                 }

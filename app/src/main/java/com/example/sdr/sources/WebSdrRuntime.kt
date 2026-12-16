@@ -18,14 +18,6 @@ internal class WebSdrRuntime(private val context: Context) {
     private val webSdrSession = WebSdrSession(context.applicationContext)
     private val openWebRxSession = OpenWebRxSession(context.applicationContext)
     val session: OnlineReceiverSession get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxSession else webSdrSession
-    fun configureFax(active: Boolean, hz: Long) {
-        webSdrSession.faxDecoder.configure(active && source == ReceiverSource.WEB_SDR, hz)
-        openWebRxSession.faxDecoder.configure(active && source == ReceiverSource.OPEN_WEB_RX, hz)
-    }
-    fun configureSstv(active: Boolean, hz: Long) {
-        webSdrSession.sstvDecoder.configure(active && source == ReceiverSource.WEB_SDR, hz)
-        openWebRxSession.sstvDecoder.configure(active && source == ReceiverSource.OPEN_WEB_RX, hz)
-    }
     var source by mutableStateOf(ReceiverSource.fromStored(preferences.getString("source", "USB")))
         private set
     var receiverUrl by mutableStateOf(preferences.getString("server_url", null))
@@ -50,13 +42,16 @@ internal class WebSdrRuntime(private val context: Context) {
         (context.applicationContext as? RadiolaApplication)?.receiver?.updateAudioWarmup()
     }
     fun selectPage(value: String) { page = value }
-    fun select(receiver: WebSdrReceiver) {
-        if (source == ReceiverSource.OPEN_WEB_RX) {
-            if (openWebRxReceiver?.url != receiver.url) disconnect()
-            openWebRxReceiver = receiver
-            preferences.edit { putString("openwebrx_url", receiver.url).putString("openwebrx_name", receiver.name) }
-            return
+    fun selectOpenWebRx(receiver: WebSdrReceiver?) {
+        if (source == ReceiverSource.OPEN_WEB_RX && openWebRxReceiver?.url != receiver?.url) disconnect()
+        openWebRxReceiver = receiver
+        preferences.edit {
+            putString("openwebrx_url", receiver?.url)
+            putString("openwebrx_name", receiver?.name)
         }
+    }
+    fun select(receiver: WebSdrReceiver) {
+        if (source == ReceiverSource.OPEN_WEB_RX) return selectOpenWebRx(receiver)
         selectServer(receiver.url, android.text.Html.fromHtml(receiver.name, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim())
     }
     fun selectServer(url: String?, name: String) {

@@ -1,23 +1,25 @@
 package com.example.sdr.decoders.sstv
 
 import android.graphics.Bitmap
+import com.example.sdr.decoders.SstvControls
 import com.example.sdr.receiver.SstvImage
 import com.example.sdr.thirdparty.robot36.RadiolaSstvEngine
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 
 internal enum class SstvStatus { READY, WAITING, RECEIVING, COMPLETE, PAUSED, STOPPED, AUDIO_GAP, UNSUPPORTED_RATE, FAILED }
 internal data class SstvInformation(val image: SstvImage? = null, val status: SstvStatus = SstvStatus.READY)
 
 /** Bounded, optional PCM consumer. DSP and bitmap creation never run on audio or UI threads. */
-internal class SstvDecodeWorker : AutoCloseable {
+internal class SstvDecodeWorker : SstvControls, AutoCloseable {
     private data class Message(val epoch: Long, val samples: ShortArray? = null, val rate: Int = 0,
         val channels: Int = 1, val durationUs: Long = 0, val action: (() -> Unit)? = null)
     private val queue = ArrayBlockingQueue<Message>(64)
     @Volatile private var available = false
     @Volatile private var closed = false
     @Volatile private var epoch = 0L
-    @Volatile var decoding = false; private set
-    @Volatile var selectedMode = AUTO; private set
+    @Volatile override var decoding = false; private set
+    @Volatile override var selectedMode = SstvControls.AUTO; private set
     @Volatile private var info = SstvInformation()
     private var frequency = 0L
     private var queuedUs = 0L
@@ -26,10 +28,22 @@ internal class SstvDecodeWorker : AutoCloseable {
     private var lastFrame = -1L
     private var lastLine = -1
     private var revision = 0L
+    private var nextPreviewNs = 0L
+    private var pendingPreview: Long? = null
     private val thread = Thread({
         try {
             while (!closed) {
-                val message = queue.take()
+                // Coalesce intermediate rows, including bursts. Flush the last partial image
+                // on a deadline even when no further PCM arrives.
+                val pending = pendingPreview
+                val message = if (pending == null) queue.take()
+                    else queue.poll((nextPreviewNs - System.nanoTime()).coerceAtLeast(0), TimeUnit.NANOSECONDS)
+                if (message == null) {
+                    val token = checkNotNull(pending)
+                    try { publishPreview(token) }
+                    catch (_: Exception) { fail(token, SstvStatus.FAILED) }
+                    continue
+                }
                 synchronized(this) { if (message.epoch == epoch) queuedUs = (queuedUs - message.durationUs).coerceAtLeast(0) }
                 if (message.epoch != epoch) continue
                 try {
@@ -49,15 +63,9 @@ internal class SstvDecodeWorker : AutoCloseable {
                         current.process(message.samples, 0, message.samples.size, message.channels)
                         if (message.epoch != epoch) continue
                         if (current.lines >= 0 && (current.frameSequence != lastFrame || current.lines != lastLine)) {
-                            val pixels = current.copyPixels()
-                            val bitmap = Bitmap.createBitmap(pixels, current.width, current.height, Bitmap.Config.ARGB_8888)
-                            val image = SstvImage(bitmap, current.mode, "", current.lines, ++revision)
-                            synchronized(this) {
-                                if (message.epoch == epoch) {
-                                    info = SstvInformation(image, if (current.lines == current.height) SstvStatus.COMPLETE else SstvStatus.RECEIVING)
-                                    lastFrame = current.frameSequence; lastLine = current.lines
-                                }
-                            }
+                            if (current.frameSequence != lastFrame || current.lines == current.height ||
+                                System.nanoTime() >= nextPreviewNs) publishPreview(message.epoch)
+                            else pendingPreview = message.epoch
                         }
                     }
                 } catch (_: Exception) { fail(message.epoch, SstvStatus.FAILED) }
@@ -66,7 +74,32 @@ internal class SstvDecodeWorker : AutoCloseable {
         finally { reset() }
     }, "SstvDecoder").apply { isDaemon = true; start() }
 
-    private fun reset() { engine = null; rate = 0; lastFrame = -1; lastLine = -1 }
+    private fun publishPreview(token: Long) {
+        pendingPreview = null
+        if (token != epoch) return
+        val current = engine ?: return
+        // createBitmap copies the colors into an immutable bitmap, no intermediate IntArray.
+        val bitmap = current.readPixels { pixels ->
+            Bitmap.createBitmap(pixels, current.width, current.height, Bitmap.Config.ARGB_8888)
+        }
+        val image = SstvImage(bitmap, current.mode, "", current.lines, ++revision)
+        synchronized(this) {
+            if (token != epoch) return
+            val status = if (current.lines == current.height) SstvStatus.COMPLETE else SstvStatus.RECEIVING
+            info = SstvInformation(image, status)
+            lastFrame = current.frameSequence
+            lastLine = current.lines
+            nextPreviewNs = System.nanoTime() + 500_000_000L
+        }
+    }
+
+    private fun reset() {
+        engine = null
+        rate = 0
+        lastFrame = -1
+        lastLine = -1
+        pendingPreview = null
+    }
     @Synchronized private fun fail(token: Long, status: SstvStatus) {
         if (token != epoch || closed) return
         decoding = false; epoch++; queue.clear(); queuedUs = 0
@@ -85,7 +118,7 @@ internal class SstvDecodeWorker : AutoCloseable {
         restart(changed, if (!active) SstvStatus.STOPPED else if (decoding) SstvStatus.WAITING else SstvStatus.READY)
     }
     fun acceptsAudio() = available && decoding && !closed
-    fun snapshot() = info
+    override fun snapshot() = info
     @Synchronized fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int, offset: Int = 0) {
         if (!acceptsAudio() || count == 0) return
         require(rate > 0 && channels in 1..2 && offset >= 0 && count > 0 && count <= samples.size - offset &&
@@ -97,26 +130,21 @@ internal class SstvDecodeWorker : AutoCloseable {
         queue.add(Message(epoch, samples.copyOfRange(offset, offset + count), rate, channels, duration))
         queuedUs += duration
     }
-    @Synchronized fun enable(value: Boolean) {
+    @Synchronized override fun enable(value: Boolean) {
         if (closed) return
         decoding = value
         restart(false, if (!value) SstvStatus.PAUSED else if (available) SstvStatus.WAITING else SstvStatus.STOPPED)
     }
-    @Synchronized fun clear() {
+    @Synchronized override fun clear() {
         if (!closed) restart(true, if (acceptsAudio()) SstvStatus.WAITING else SstvStatus.READY)
     }
-    @Synchronized fun selectMode(value: String) {
-        require(value in MODES)
+    @Synchronized override fun selectMode(value: String) {
+        require(value in SstvControls.MODES)
         if (closed || selectedMode == value) return
         selectedMode = value
         restart(true, if (acceptsAudio()) SstvStatus.WAITING else SstvStatus.READY)
     }
     @Synchronized override fun close() {
         closed = true; available = false; decoding = false; epoch++; queue.clear(); queuedUs = 0; thread.interrupt()
-    }
-    companion object {
-        const val AUTO = "Auto"
-        val MODES = listOf(AUTO, "Robot 36 Color", "Robot 72 Color", "Martin 1", "Martin 2",
-            "Scottie 1", "Scottie 2", "Scottie DX", "Wraase SC2–180", "PD 50", "PD 90", "PD 120", "PD 160", "PD 180", "PD 240", "PD 290")
     }
 }

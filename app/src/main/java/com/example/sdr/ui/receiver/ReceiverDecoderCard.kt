@@ -9,11 +9,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.example.sdr.DemodulationMode
 import com.example.sdr.RdsInformation
-import com.example.sdr.ui.receiver.ReceiverPresentation
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.ui.decoders.ModulationInformationPanel
 import com.example.sdr.ui.decoders.ServerDecodedInformationPanel
 
+
+// The session keeps decoding when the screen is off. Only visible cards need UI refreshes.
+@Composable
+internal fun <T, R> decoderSnapshot(owner: T, interval: Long = 200, read: T.() -> R): R {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return androidx.compose.runtime.key(owner) {
+        produceState(owner.read(), owner, lifecycle, interval) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    value = owner.read()
+                    delay(interval)
+                }
+            }
+        }.value
+    }
+}
 
 @Composable
 internal fun ReceiverDecoderCard(
@@ -33,6 +53,7 @@ internal fun ReceiverDecoderCard(
     onFaxExpand: () -> Unit,
 ) {
     val webSession = presentation.online.session
+    val decoders = presentation.decoders
     val cardKind = when {
         presentation.sstvSelected -> "sstv"
         presentation.faxSelected -> "fax"
@@ -53,23 +74,25 @@ internal fun ReceiverDecoderCard(
             animationSpec = androidx.compose.animation.core.tween(180), shrinkTowards = Alignment.Bottom) +
             androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
     ) {
-    if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
-        presentation.sstvInformation, presentation.sstvDecoder, activeMode, presentation::sstvTransport)
-    else if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(
-        presentation.faxInformation, presentation.faxDecoder, onExpand = onFaxExpand)
-    else if (card.first == "server") ServerDecodedInformationPanel(
-        webSession.modeLabel, webSession.decodedText, webSession::clearDecodedText,
-        sstv = webSession.serverModeId == "sstv", image = webSession.sstvImage,
-        adsb = webSession.serverModeId == "adsb", aircraft = webSession.aircraftReports)
-    else ModulationInformationPanel(
-        card.second, rdsInformation, tunedHz, receiving,
-        wfmStereoEnabled && wfmStereoLocked, signalDbfs.value,
-        presentation.cwInformation, presentation::clearCw,
-        presentation.cwEnabled,
-        presentation::enableCw,
-        cwBackend = presentation.cwBackend, onCwBackendChange = presentation::selectCwBackend,
-        ftxMode = card.third, ftx = presentation.ftxInformation, onFtxClear = presentation::clearFtx,
-        source = source, serverUrl = webSdrReceiverUrl,
-    ) {}
+        if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
+            decoderSnapshot(decoders.sstv) { snapshot() }, decoders.sstv, activeMode, presentation::sstvTransport)
+        else if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(
+            decoderSnapshot(decoders.fax) { snapshot() }, decoders.fax, onExpand = onFaxExpand)
+        else if (card.first == "server") ServerDecodedInformationPanel(
+            webSession.modeLabel, webSession.decodedText, webSession::clearDecodedText,
+            sstv = webSession.serverModeId == "sstv", image = webSession.sstvImage,
+            adsb = webSession.serverModeId == "adsb", aircraft = webSession.aircraftReports)
+        else ModulationInformationPanel(
+            card.second, rdsInformation, tunedHz, receiving,
+            wfmStereoEnabled && wfmStereoLocked, signalDbfs.value,
+            if (card.second == DemodulationMode.CW) decoderSnapshot(decoders, 100) { cwInformation() }
+            else decoders.cwInformation(), decoders::clearCw,
+            decoders.cwDecodingEnabled,
+            decoders::enableCw,
+            cwBackend = decoders.cwBackend, onCwBackendChange = decoders::selectCwBackend,
+            ftxMode = card.third, ftx = if (card.third != null) decoderSnapshot(decoders) { ftxInformation() }
+            else decoders.ftxInformation(), onFtxClear = decoders::clearFtx,
+            source = source, serverUrl = webSdrReceiverUrl,
+        ) {}
     }
 }

@@ -2,11 +2,7 @@ package com.example.sdr.receiver
 
 import com.example.sdr.DemodulationMode
 import com.example.sdr.SpectrumFrame
-import com.example.sdr.decoders.cw.CwInformation
-import com.example.sdr.decoders.ftx.FtxInformation
-import com.example.sdr.decoders.ftx.FtxMode
-import com.example.sdr.receiver.BandwidthOptions
-import com.example.sdr.receiver.WaterfallHistory
+import com.example.sdr.decoders.DecoderControls
 
 /** Controls shared by native clients of the two independent online protocols. */
 internal interface OnlineReceiverSession {
@@ -43,17 +39,7 @@ internal interface OnlineReceiverSession {
     val active: Boolean
     val audioMetrics: ReceiverAudioMetrics
     val bandwidthLimit: Int
-    val faxDecoder: com.example.sdr.decoders.fax.FaxDecodeWorker
-    val sstvDecoder: com.example.sdr.decoders.sstv.SstvDecodeWorker
-    fun configureFtx(mode: FtxMode?, frequency: Long)
-    fun ftxInformation(): FtxInformation
-    fun clearFtx()
-    fun cwInformation(): CwInformation
-    val cwBackend: com.example.sdr.decoders.cw.CwBackend get() = com.example.sdr.decoders.cw.CwBackend.CLASSIC
-    fun selectCwBackend(value: com.example.sdr.decoders.cw.CwBackend) = Unit
-    val cwDecodingEnabled: Boolean
-    fun clearCw()
-    fun enableCw(value: Boolean)
+    val decoders: DecoderControls
     var squelchSetting: ReceiverSquelch
     fun connect(url: String)
     fun disconnect()

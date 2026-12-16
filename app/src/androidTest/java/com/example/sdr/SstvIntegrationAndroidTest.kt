@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.sdr.decoders.sstv.SstvStatus
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.websdr.WebSdrReceiver
@@ -14,7 +15,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.Dispatcher
@@ -31,6 +31,9 @@ class SstvIntegrationAndroidTest {
     @Test fun audioOnlyServerProducesALocalPictureAndTransportSwitchKeepsSstvSelected() {
         val instrument = InstrumentationRegistry.getInstrumentation()
         val app = instrument.targetContext.applicationContext as RadiolaApplication
+        val savedReceiver = app.webSdr.openWebRxReceiver
+        val savedSource = app.webSdr.source
+        val savedPage = app.webSdr.page
         val socket = AtomicReference<WebSocket?>()
         val signal = AtomicReference<ShortArray?>()
         val offset = AtomicInteger()
@@ -63,13 +66,16 @@ class SstvIntegrationAndroidTest {
         val serverUrl = server.url("/").toString()
         val activity = ActivityScenario.launch(MainActivity::class.java)
         try {
+            // Each packet is 600 ms. The playback queue keeps just 400 ms, so the
+            // picture can only decode from the untrimmed transport stream.
+            val packetSamples = 7200
             scheduler.scheduleAtFixedRate({
                 val pcm = signal.get()
-                val first = if (pcm != null) offset.getAndAdd(1200) else 0
-                val bytes = ByteBuffer.allocate(2401).order(ByteOrder.LITTLE_ENDIAN).put(2)
-                repeat(1200) { i -> bytes.putShort(if (pcm != null && first + i < pcm.size) (pcm[first + i] / 32).toShort() else 0) }
+                val first = if (pcm != null) offset.getAndAdd(packetSamples) else 0
+                val bytes = ByteBuffer.allocate(1 + 2 * packetSamples).order(ByteOrder.LITTLE_ENDIAN).put(2)
+                repeat(packetSamples) { i -> bytes.putShort(if (pcm != null && first + i < pcm.size) (pcm[first + i] / 32).toShort() else 0) }
                 socket.get()?.send(bytes.array().toByteString())
-            }, 0, 100, TimeUnit.MILLISECONDS)
+            }, 0, 600, TimeUnit.MILLISECONDS)
             var model: ReceiverViewModel? = null
             activity.onActivity { model = ViewModelProvider(it)[ReceiverViewModel::class.java] }
             main {
@@ -79,11 +85,11 @@ class SstvIntegrationAndroidTest {
             }
             await { app.webSdr.session.state == ReceiverConnectionState.Connected }
             main { model!!.presentation.selectSstv() }
-            await { model!!.presentation.sstvDecoder.acceptsAudio() }
+            await { model!!.presentation.decoders.sstv.snapshot().status == SstvStatus.WAITING }
             signal.set(SstvTestSignal.martin(lines = 10, m2 = true))
-            await { (model!!.presentation.sstvInformation.image?.lines ?: 0) >= 6 }
+            await { (model!!.presentation.decoders.sstv.snapshot().image?.lines ?: 0) >= 6 }
             main {
-                val image = model!!.presentation.sstvInformation.image!!
+                val image = model!!.presentation.decoders.sstv.snapshot().image!!
                 assertEquals("Martin 2", image.mode)
                 assertTrue(android.graphics.Color.red(image.bitmap.getPixel(20, 3)) > 200)
                 assertTrue(model!!.presentation.sstvSelected)
@@ -99,9 +105,14 @@ class SstvIntegrationAndroidTest {
             main { model!!.presentation.sstvTransport(DemodulationMode.NFM) }
             await { app.webSdr.session.mode == DemodulationMode.NFM }
             main { assertTrue(model!!.presentation.sstvSelected); model!!.presentation.changeMode(DemodulationMode.AM) }
-            await { !app.webSdr.session.sstvDecoder.acceptsAudio() }
+            await { app.webSdr.session.decoders.sstv.snapshot().status == SstvStatus.STOPPED }
         } finally {
-            main { app.webSdr.disconnect() }
+            main {
+                app.webSdr.disconnect()
+                app.webSdr.selectOpenWebRx(savedReceiver)
+                app.webSdr.selectSource(savedSource)
+                app.webSdr.selectPage(savedPage)
+            }
             scheduler.shutdownNow(); activity.close(); server.shutdown()
         }
     }

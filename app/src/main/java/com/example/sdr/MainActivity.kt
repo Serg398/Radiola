@@ -38,6 +38,12 @@ import com.example.sdr.sources.usb.ReceiverSnapshot
 import com.example.sdr.sources.usb.ReceiverState
 import com.example.sdr.telemetry.RenderTimings
 import com.example.sdr.ui.receiver.ReceiverScreen
+import com.example.sdr.ui.receiver.ReceiverDeviceState
+import com.example.sdr.ui.receiver.ReceiverRadioState
+import com.example.sdr.ui.receiver.ReceiverVisualState
+import com.example.sdr.ui.receiver.ReceiverDisplayOptions
+import com.example.sdr.ui.receiver.ReceiverActions
+import com.example.sdr.ui.receiver.ReceiverSettingsActions
 import com.example.sdr.ui.receiver.ReceiverViewModel
 import com.example.sdr.ui.theme.RadiolaTheme
 import kotlin.math.roundToInt
@@ -67,11 +73,8 @@ class MainActivity : ComponentActivity() {
         get() = model.hasUsbPermission
         set(value) { model.hasUsbPermission = value }
 
-    private var receiverSnapshot
-        get() = model.receiverSnapshot
-        set(value) { model.receiverSnapshot = value }
+    private var receiverSnapshot = ReceiverSnapshot()
     private val streaming get() = receiverSnapshot.state == ReceiverState.Running
-    private val streamPending get() = receiverSnapshot.state == ReceiverState.Starting || receiverSnapshot.state == ReceiverState.Stopping
 
     private var destroyed = false
     private var frequencyInput
@@ -172,7 +175,7 @@ class MainActivity : ComponentActivity() {
         val bins = frame.bins
         var peak = -90f
         val centerBin = (bins.size / 2.0 + (frequencyHz + demodulationMode.offsetForBandwidth(runtime.bandwidth(demodulationMode)) - frame.centerFrequencyHz) * bins.size.toDouble() / frame.spanHz).roundToInt()
-        val halfBins = maxOf(1, runtime.bandwidth(demodulationMode) * bins.size / (2 * frame.spanHz))
+        val halfBins = maxOf(1, (runtime.bandwidth(demodulationMode).toLong() * bins.size / (2L * frame.spanHz)).toInt())
         for (index in maxOf(0, centerBin - halfBins)..minOf(bins.lastIndex, centerBin + halfBins)) {
             if (bins[index] > peak) peak = bins[index]
         }
@@ -219,89 +222,98 @@ class MainActivity : ComponentActivity() {
         applyScreenAlwaysOn(displaySettings.screenAlwaysOn())
         setContent {
             RadiolaTheme {
-            ReceiverScreen(
-                presentation = model.presentation,
-                appLanguage = appLanguage,
-                onAppLanguageChange = { language ->
-                    appLanguage = language
-                    AppLanguages.select(this, language)
-                },
-                signalMeterInertia = signalMeterInertia,
-                onSignalMeterInertiaChange = {
-                    signalMeterInertia = it
-                    displaySettings.saveSignalMeterInertia(it)
-                },
-                analogSignalMeter = analogSignalMeter,
-                waterfallTheme = waterfallTheme,
-                onWaterfallThemeChange = {
-                    waterfallTheme = it
-                    displaySettings.saveWaterfallTheme(it)
-                },
-                onAnalogSignalMeterChange = {
-                    analogSignalMeter = it
-                    displaySettings.saveAnalogSignalMeter(it)
-                },
-                screenAlwaysOn = screenAlwaysOn,
-                onScreenAlwaysOnChange = {
-                    applyScreenAlwaysOn(it)
-                    displaySettings.saveScreenAlwaysOn(it)
-                },
-                connected = device != null,
-                permitted = hasUsbPermission,
-                streaming = streaming,
-                streamPending = streamPending,
-                starting = receiverSnapshot.state == ReceiverState.Starting,
-                frequencyInput = frequencyInput,
-                frequencyInputError = model.frequencyInputError,
-                receiverError = receiverSnapshot.error,
-                spectrumSpanHz = receiverRates[0],
-                bandwidthDefault = runtime.bandwidths[demodulationMode] == null,
-                rdsInformation = runtime.rds,
-                receiverGain = receiverGain,
-                gainSteps = gainSteps,
-                spectrumState = spectrumState,
-                waterfallHistory = model.waterfallHistory,
-                tuningStep = tuningStep,
-                encoderFeedback = encoderFeedback,
-                onEncoderTick = { encoderHaptics.tick(encoderFeedback) },
-                onEncoderFeedbackChange = {
-                    encoderFeedback = it
-                    displaySettings.saveEncoderFeedback(it)
-                    if (it == EncoderFeedback.OFF) encoderHaptics.cancel()
-                    else encoderHaptics.tick(it)
-                },
-                actualWaterfallFps = actualWaterfallFps,
-                signalDbfs = model.signalDbfsState,
-                wfmStereoEnabled = wfmStereoEnabled,
-                wfmStereoLocked = streaming && wfmStereoLocked,
-                onWfmStereoChange = {
-                    wfmStereoEnabled = it
-                    NativeSdr.setWfmStereo(it)
-                    runtime.stereo = it
-                    displaySettings.saveWfmStereo(it)
-                },
-                receiverSquelch = receiverSquelch,
-                squelchOpen = streaming && squelchOpen,
-                onSquelchChange = {
-                    receiverSquelch = it
-                    NativeSdr.setSquelch(it.enabled, it.thresholdDbfs)
-                    runtime.squelch = it
-                    displaySettings.saveReceiverSquelch(it)
-                },
-                batteryPercent = batteryPercent,
-                batteryCharging = batteryCharging,
-                onRequestPermission = ::requestUsbPermission,
-                onStartStream = ::startStream,
-                onPlaybackStart = ::requestNotificationPermission,
-                onStopStream = ::stopStream,
-                onFrequencyInput = model::editFrequency,
-                onTune = model::applyFrequency,
-                onReceiverGainChange = model::changeReceiverGain,
-                onTuningStepChange = { option ->
-                    tuningStep = option
-                    displaySettings.saveTuningStep(option)
-                },
-            )
+                ReceiverScreen(
+                    presentation = model.presentation,
+                    device = ReceiverDeviceState(
+                        snapshot = runtime.snapshot,
+                        connected = device != null,
+                        permitted = hasUsbPermission,
+                        batteryPercent = batteryPercent,
+                        batteryCharging = batteryCharging,
+                    ),
+                    radio = ReceiverRadioState(
+                        frequencyInput = frequencyInput,
+                        frequencyInputError = model.frequencyInputError,
+                        bandwidthDefault = runtime.bandwidths[demodulationMode] == null,
+                        receiverGain = receiverGain,
+                        gainSteps = gainSteps,
+                        tuningStep = tuningStep,
+                        receiverSquelch = receiverSquelch,
+                        squelchOpen = streaming && squelchOpen,
+                        wfmStereoEnabled = wfmStereoEnabled,
+                        wfmStereoLocked = streaming && wfmStereoLocked,
+                        rdsInformation = runtime.rds,
+                    ),
+                    plots = ReceiverVisualState(
+                        spectrumSpanHz = receiverRates[0],
+                        spectrumState = spectrumState,
+                        waterfallHistory = model.waterfallHistory,
+                        actualWaterfallFps = actualWaterfallFps,
+                        signalDbfs = model.signalDbfsState,
+                    ),
+                    display = ReceiverDisplayOptions(
+                        appLanguage = appLanguage,
+                        screenAlwaysOn = screenAlwaysOn,
+                        waterfallTheme = waterfallTheme,
+                        analogSignalMeter = analogSignalMeter,
+                        signalMeterInertia = signalMeterInertia,
+                        encoderFeedback = encoderFeedback,
+                    ),
+                    controls = ReceiverActions(
+                        onRequestPermission = ::requestUsbPermission,
+                        onStartStream = ::startStream,
+                        onStopStream = ::stopStream,
+                        onPlaybackStart = ::requestNotificationPermission,
+                        onTune = model::applyFrequency,
+                        onFrequencyInput = model::editFrequency,
+                        onReceiverGainChange = model::changeReceiverGain,
+                        onWfmStereoChange = {
+                            wfmStereoEnabled = it
+                            NativeSdr.setWfmStereo(it)
+                            runtime.stereo = it
+                            displaySettings.saveWfmStereo(it)
+                        },
+                        onSquelchChange = {
+                            receiverSquelch = it
+                            NativeSdr.setSquelch(it.enabled, it.thresholdDbfs)
+                            runtime.squelch = it
+                            displaySettings.saveReceiverSquelch(it)
+                        },
+                        onTuningStepChange = { option ->
+                            tuningStep = option
+                            displaySettings.saveTuningStep(option)
+                        },
+                        onEncoderTick = { encoderHaptics.tick(encoderFeedback) },
+                    ),
+                    settings = ReceiverSettingsActions(
+                        onAppLanguageChange = { language ->
+                            appLanguage = language
+                            AppLanguages.select(this, language)
+                        },
+                        onScreenAlwaysOnChange = {
+                            applyScreenAlwaysOn(it)
+                            displaySettings.saveScreenAlwaysOn(it)
+                        },
+                        onWaterfallThemeChange = {
+                            waterfallTheme = it
+                            displaySettings.saveWaterfallTheme(it)
+                        },
+                        onAnalogSignalMeterChange = {
+                            analogSignalMeter = it
+                            displaySettings.saveAnalogSignalMeter(it)
+                        },
+                        onSignalMeterInertiaChange = {
+                            signalMeterInertia = it
+                            displaySettings.saveSignalMeterInertia(it)
+                        },
+                        onEncoderFeedbackChange = {
+                            encoderFeedback = it
+                            displaySettings.saveEncoderFeedback(it)
+                            if (it == EncoderFeedback.OFF) encoderHaptics.cancel()
+                            else encoderHaptics.tick(it)
+                        },
+                    ),
+                )
             }
         }
     }
@@ -389,7 +401,7 @@ class MainActivity : ComponentActivity() {
 
     private fun acceptReceiverSnapshot(value: ReceiverSnapshot) {
         if (destroyed || value.version < receiverSession.snapshot().version || value.version <= receiverSnapshot.version) return
-        val wasRunning = streaming
+        val wasRunning = streaming && value.sessionId == receiverSnapshot.sessionId
         if (value.state == ReceiverState.Running && !wasRunning && !receiverSession.deviceAvailable()) {
             receiverSession.stop("USB device disconnected")
             return

@@ -41,5 +41,10 @@ public final class RadiolaSstvEngine {
     public int getLines() { return image.line; }
     public long getFrameSequence() { return frameSequence; }
     public String getMode() { return decoder.currentMode.getName(); }
+    /** The reader must consume the active rectangle synchronously and never retain the buffer. */
+    public <T> T readPixels(java.util.function.Function<int[], T> reader) {
+        return reader.apply(image.pixels);
+    }
+
     public int[] copyPixels() { return Arrays.copyOf(image.pixels, image.width * image.height); }
 }

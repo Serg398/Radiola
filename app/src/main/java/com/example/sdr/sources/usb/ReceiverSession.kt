@@ -8,8 +8,7 @@ import com.example.sdr.DemodulationMode
 import com.example.sdr.NativeSdr
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.audio.AudioOutput
-import com.example.sdr.decoders.cw.CwDecodeWorker
-import com.example.sdr.decoders.ftx.FtxDecodeWorker
+import com.example.sdr.decoders.SessionDecoders
 import com.example.sdr.receiver.ReceiverGain
 import java.util.concurrent.Executors
 import com.example.sdr.sources.rtltcp.RtlTcpConnection
@@ -25,24 +24,19 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
     @Volatile private var tcpConnection: RtlTcpConnection? = null
     @Volatile private var tcpCancelled = false
     val isTcp get() = requestedTcp != null
-    internal val faxDecoder = com.example.sdr.decoders.fax.FaxDecodeWorker()
-    internal val sstvDecoder = com.example.sdr.decoders.sstv.SstvDecodeWorker()
-    internal val cwDecoder = CwDecodeWorker(context)
-    internal val ftxDecoder = FtxDecodeWorker()
-    @Volatile private var cwMode = DemodulationMode.WFM
-    private var cwFrequency = 0L
+    internal val decoders = SessionDecoders(context)
+    @Volatile private var currentMode = DemodulationMode.WFM
+    private var currentFrequency = 0L
     private val plugins = (context?.applicationContext as? com.example.sdr.RadiolaApplication)?.plugins
     private val audio = AudioOutput(onSamples = { samples, count ->
-        ftxDecoder.offer(samples, count, 48000, 2)
+        decoders.offer(samples, count, 48000, 2)
         plugins?.observePcm(samples, count, 48000, 2)
     },
         muted = { plugins?.replacesReceiverAudio == true },
-        noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(cwMode) },
-        needsPlayedPcm = { cwDecoder.acceptsAudio() || faxDecoder.acceptsAudio() || sstvDecoder.acceptsAudio() },
+        noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(currentMode) },
+        needsPlayedPcm = decoders::needsPlayback,
         onPlayedPcm = { samples, offset, count ->
-            cwDecoder.offer(samples, count, 48000, 2, offset)
-            faxDecoder.offer(samples, count, 48000, 2, offset)
-            sstvDecoder.offer(samples, count, 48000, 2, offset)
+            decoders.played(48000, samples, offset, count, 2)
         }) {
         message -> onAudioError(message, controller.snapshot().sessionId)
     }
@@ -79,10 +73,10 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
                 NativeSdr.startStream(opened.fileDescriptor, hz)
             }
             if (result != 0) return result
-            cwMode = mode; cwFrequency = hz
-            cwDecoder.configure(mode == DemodulationMode.CW, hz)
             if (!available(device)) return -101
             if (!audio.start()) return ReceiverController.AUDIO_START_FAILED
+            currentMode = mode; currentFrequency = hz
+            decoders.tune(mode, hz)
             audio.setReceiving(true)
             return 0
         }
@@ -90,8 +84,7 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
             // Native cancellation can wait for a control command or the stream mutex.
             // Keep it on the hardware worker; the caller only cancels DNS/the Java socket.
             if (isTcp) NativeSdr.cancelTcpStream()
-            cwDecoder.configure(false, cwFrequency)
-            ftxDecoder.configure(null, cwFrequency)
+            decoders.stop()
             audio.setReceiving(false)
             try { NativeSdr.stopStream() } finally {
                 val owned = connection
@@ -102,21 +95,21 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
         }
         override fun tune(hz: Long): Int {
             val result = NativeSdr.setFrequency(hz)
-            if (result == 0) { cwFrequency = hz; cwDecoder.configure(cwMode == DemodulationMode.CW, hz) }
+            if (result == 0) { currentFrequency = hz; decoders.tune(currentMode, hz) }
             return result
         }
         override fun mode(mode: DemodulationMode) {
             NativeSdr.setDemodulation(mode.nativeId)
             audio.flushForModeChange()
-            cwMode = mode
-            cwDecoder.configure(mode == DemodulationMode.CW, cwFrequency)
+            currentMode = mode
+            decoders.tune(mode, currentFrequency)
         }
         override fun gain(gain: ReceiverGain) = NativeSdr.setGainControls(gain.rfAgc, gain.gainTenthsDb, gain.audioAgc, gain.biasT)
         override fun warmAudio(enabled: Boolean) {
             audioWarmupEnabled = enabled
             if (enabled) audio.start() else if (connection == null && tcpConnection == null) audio.stop()
         }
-        override fun close() { try { audio.stop() } finally { cwDecoder.close(); ftxDecoder.close(); faxDecoder.close(); sstvDecoder.close(); executor.shutdown() } }
+        override fun close() { try { audio.stop() } finally { decoders.close(); executor.shutdown() } }
     }, listener = { value ->
         if (value.state != lastLoggedState) {
             Log.d("ReceiverControl", "state=${value.state} session=${value.sessionId} version=${value.version}")

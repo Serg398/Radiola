@@ -12,9 +12,7 @@ import androidx.compose.runtime.*
 import com.example.sdr.DemodulationMode
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.audio.WebSdrAudioOutput
-import com.example.sdr.decoders.cw.CwDecodeWorker
-import com.example.sdr.decoders.ftx.FtxDecodeWorker
-import com.example.sdr.decoders.ftx.FtxMode
+import com.example.sdr.decoders.SessionDecoders
 import com.example.sdr.receiver.BandwidthOptions
 import com.example.sdr.receiver.VsyncFramePublisher
 import com.example.sdr.receiver.LatestCommand
@@ -64,19 +62,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     override val bandwidthOptions get() = BandwidthOptions(selectedMode?.defaultWidth ?: WebSdrBandwidth.default(mode),
         100, bandwidthLimit, listOf(100, 200, 300, 500, 1000, 2400, 3000, 5000, 6000, 8000, 9000,
             10000, 12500, 15000, 20000, 25000, 50000, 100000, 150000, 200000, 250000).filter { it <= bandwidthLimit })
-    override fun configureFtx(mode: FtxMode?, frequency: Long) = ftxDecoder.configure(mode, frequency)
-    override fun ftxInformation() = ftxDecoder.snapshot()
-    override fun clearFtx() = ftxDecoder.clear()
-    override fun cwInformation() = cwDecoder.snapshot()
-    override val cwBackend get() = cwDecoder.backend
-    override fun selectCwBackend(value: com.example.sdr.decoders.cw.CwBackend) = cwDecoder.selectBackend(value)
-    override val cwDecodingEnabled get() = cwDecoder.decodingEnabled
-    override fun clearCw() = cwDecoder.clear()
-    override fun enableCw(value: Boolean) = cwDecoder.requestDecoding(value)
-    override val faxDecoder = com.example.sdr.decoders.fax.FaxDecodeWorker()
-    override val sstvDecoder = com.example.sdr.decoders.sstv.SstvDecodeWorker()
-    private val cwDecoder = CwDecodeWorker(context)
-    private val ftxDecoder = FtxDecodeWorker()
+    override val decoders = SessionDecoders(context)
     override var state by mutableStateOf(ReceiverConnectionState.Idle); private set
     override var error by mutableStateOf<String?>(null); private set
     private var spectrumWarning by mutableStateOf<String?>(null)
@@ -279,10 +265,9 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             squelchSetting = { squelchSetting },
             onSquelchOpen = { value -> if (squelchOpen != value) publish(token) { squelchOpen = value } },
             noiseModel = { if (serverDataMode) 0 else com.example.sdr.audio.HamNoiseSettings.model(mode) },
-            needsPlayedPcm = { cwDecoder.acceptsAudio() || sstvDecoder.acceptsAudio() },
+            needsPlayedPcm = decoders::needsPlayback,
             onPlayedPcm = { rate, samples, offset, count -> if (token == generation) {
-                cwDecoder.offer(samples, count, rate, 1, offset)
-                sstvDecoder.offer(samples, count, rate, 1, offset)
+                decoders.played(rate, samples, offset, count, 1)
             } })
         output = ownedOutput
         socket = OpenWebRxStream(client, request, object : OpenWebRxStream.Listener {
@@ -358,10 +343,8 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
                 if (token != generation) return
                 lastAudioAt = SystemClock.elapsedRealtime()
                 receivedAudio.incrementAndGet()
-                // FAX line timing must survive PCM discarded by the listening buffer.
-                faxDecoder.offer(samples, samples.size, rate, 1)
+                decoders.offer(samples, samples.size, rate, 1)
                 ownedOutput.offer(rate, samples, signalDbm)
-                ftxDecoder.offer(samples, samples.size, rate, 1)
                 if (audioSampleRate != rate) publish(token) { audioSampleRate = rate }
             }
             override fun onError(kind: OpenWebRxStream.ErrorKind, message: String) = publish(token) {
@@ -503,7 +486,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
 
     private fun sendTuning() {
         if (!initialized || changingProfile) return
-        cwDecoder.configure(active && mode == DemodulationMode.CW, frequencyHz)
+        if (active && !serverDataMode) decoders.tune(mode, frequencyHz) else decoders.stop()
         val selected = selectedMode
         val half = bandwidthHz / 2
         val low = if (selected != null) selected.lowCut(bandwidthHz) else when (mode) {
@@ -557,7 +540,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     }
     override fun selectBand(index: Int) {
         if (!active || index !in profiles.indices || index == currentBand) return
-        tuning.clear(); changingProfile = true
+        tuning.clear(); decoders.stop(); changingProfile = true
         serverNotice = null
         requestedProfile = profiles[index].first
         profileRequestedAt = SystemClock.elapsedRealtime()
@@ -594,7 +577,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         socket?.cancel(); socket = null; output?.close(); output = null
         initialized = false; changingProfile = false; openedAt = 0; lastAudioAt = 0; lastPacketAt = 0; lastFftAt = 0; fftExpectedAt = 0
         signalDbm = null; visualFps = 0
-        cwDecoder.configure(false, frequencyHz); ftxDecoder.configure(null, frequencyHz)
+        decoders.stop()
     }
     private fun recover(message: String) {
         if (resume == null && profile.isNotBlank()) {
