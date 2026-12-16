@@ -1,9 +1,13 @@
 package com.example.sdr
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.sdr.decoders.cw.CwBackend
+import com.example.sdr.decoders.cw.CwDecodeWorker
 import com.example.sdr.decoders.cw.CwFormerDecoder
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,30 +16,76 @@ import kotlin.math.*
 
 @RunWith(AndroidJUnit4::class)
 class CwFormerAndroidTest {
+    private val expected = "CQ TEST DE CQ TEST"
+
+    private fun morse(rate: Int): ShortArray {
+        val patterns = mapOf('C' to "-.-.", 'Q' to "--.-", 'T' to "-", 'E' to ".", 'S' to "...", 'D' to "-..")
+        val samples = ArrayList<Short>()
+        fun segment(units: Int, mark: Boolean) {
+            repeat((units * .06 * rate).roundToInt()) {
+                samples.add((if (mark) 22000 * sin(2 * PI * 700 * samples.size / rate) else 0.0).roundToInt().toShort())
+            }
+        }
+        segment(10, false)
+        for (char in expected) {
+            if (char == ' ') segment(4, false)
+            else {
+                patterns.getValue(char).forEachIndexed { j, symbol ->
+                    segment(if (symbol == '-') 3 else 1, true)
+                    if (j < patterns.getValue(char).lastIndex) segment(1, false)
+                }
+                segment(3, false)
+            }
+        }
+        segment(100, false)
+        return samples.toShortArray()
+    }
+
+    @Test fun migratesDeepCwOnceAndDecodesWithCwFormer() {
+        val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int) = super.getSharedPreferences("test_$name", mode)
+        }
+        val preferences = context.getSharedPreferences("cw_decoder", Context.MODE_PRIVATE)
+        fun restoredBackend(): CwBackend {
+            val worker = CwDecodeWorker(context)
+            return try { worker.backend } finally { worker.close() }
+        }
+
+        preferences.edit { clear() }
+        try {
+            assertEquals(CwBackend.CLASSIC, restoredBackend())
+            preferences.edit { putString("backend", "DEEPCW") }
+            val worker = CwDecodeWorker(context)
+            try {
+                assertEquals(CwBackend.CWFORMER, worker.backend)
+                assertEquals("CWFORMER", preferences.getString("backend", null))
+                assertFalse(worker.decodingEnabled)
+                worker.configure(true, 7_030_000)
+                worker.requestDecoding(true)
+                val pcm = morse(8000)
+                worker.offer(pcm, pcm.size, 8000, 1)
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (worker.snapshot().text.trim() != expected && System.nanoTime() < deadline) Thread.sleep(20)
+                assertEquals(worker.snapshot().status, expected, worker.snapshot().text.trim())
+                worker.configure(true, 7_031_000)
+                assertEquals("", worker.snapshot().text)
+                worker.requestDecoding(false)
+                assertFalse(worker.acceptsAudio())
+            } finally { worker.close() }
+
+            assertEquals(CwBackend.CWFORMER, restoredBackend())
+            preferences.edit { putString("backend", "CLASSIC") }
+            assertEquals(CwBackend.CLASSIC, restoredBackend())
+            preferences.edit { putString("backend", "UNKNOWN") }
+            assertEquals(CwBackend.CLASSIC, restoredBackend())
+        } finally { preferences.edit { clear() } }
+    }
+
     @Test fun streamingStateResamplingAndReset() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val patterns = mapOf('C' to "-.-.", 'Q' to "--.-", 'T' to "-", 'E' to ".", 'S' to "...", 'D' to "-..")
         for (rate in listOf(8000, 12000, 48000)) CwFormerDecoder(context).use { decoder ->
-            val samples = ArrayList<Short>()
-            fun segment(units: Int, mark: Boolean) {
-                repeat((units * .06 * rate).roundToInt()) {
-                    samples.add((if (mark) 22000 * sin(2 * PI * 700 * samples.size / rate) else 0.0).roundToInt().toShort())
-                }
-            }
-            val expected = "CQ TEST DE CQ TEST"
-            segment(10, false)
-            for (char in expected) {
-                if (char == ' ') segment(4, false)
-                else {
-                    patterns.getValue(char).forEachIndexed { j, symbol ->
-                        segment(if (symbol == '-') 3 else 1, true)
-                        if (j < patterns.getValue(char).lastIndex) segment(1, false)
-                    }
-                    segment(3, false)
-                }
-            }
-            segment(100, false)
-            val pcm = samples.toShortArray()
+            val pcm = morse(rate)
             var maxMs = 0L
             var position = 0
             while (position < pcm.size) {

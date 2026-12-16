@@ -10,11 +10,30 @@ import java.util.concurrent.ArrayBlockingQueue
 internal class CwDecodeWorker(context: android.content.Context? = null) {
     private val appContext = context?.applicationContext
     private val preferences = appContext?.getSharedPreferences("cw_decoder", 0)
-    var backend by mutableStateOf(runCatching { CwBackend.valueOf(preferences?.getString("backend", "CLASSIC") ?: "CLASSIC") }.getOrDefault(CwBackend.CLASSIC)); private set
+    var backend by mutableStateOf(restoreBackend())
+        private set
+
+    private fun restoreBackend(): CwBackend {
+        val prefs = preferences ?: return CwBackend.CLASSIC
+        val saved = try {
+            prefs.getString("backend", null)
+        } catch (_: ClassCastException) {
+            return CwBackend.CLASSIC
+        }
+        if (saved == "DEEPCW") {
+            prefs.edit { putString("backend", CwBackend.CWFORMER.name) }
+            return CwBackend.CWFORMER
+        }
+        return CwBackend.entries.firstOrNull { it.name == saved } ?: CwBackend.CLASSIC
+    }
+
     @Synchronized fun selectBackend(value: CwBackend) {
         if (closed || backend == value) return
-        backend = value; preferences?.edit { putString("backend", value.name) }; clear()
+        backend = value
+        preferences?.edit { putString("backend", value.name) }
+        clear()
     }
+
     private data class Block(val generation: Long, val rate: Int, val channels: Int, val samples: ShortArray)
     private val queue = ArrayBlockingQueue<Block>(32)
     private var pendingPcm = ShortArray(0)
@@ -45,7 +64,8 @@ internal class CwDecodeWorker(context: android.content.Context? = null) {
         enabled = active; frequency = hz; clear()
         if (active && thread == null) {
             thread = Thread({
-                var decoder = CwDecoder(); var deep: DeepCwDecoder? = null; var epoch = -1L
+                var epoch = -1L
+                var decoder = CwDecoder()
                 var former: CwFormerDecoder? = null
                 var failed = false
                 try {
@@ -53,40 +73,46 @@ internal class CwDecodeWorker(context: android.content.Context? = null) {
                         val block = queue.take()
                         if (block.generation != generation) continue
                         if (epoch != block.generation) {
-                            if (enabled && backend == CwBackend.DEEPCW) deep?.reset()
-                            else { deep?.close(); deep = null }
-                            if (enabled && backend == CwBackend.CWFORMER) former?.reset()
-                            else { former?.close(); former = null }
-                            decoder = CwDecoder(); epoch = block.generation; failed = false
+                            if (enabled && backend == CwBackend.CWFORMER) {
+                                former?.reset()
+                            } else {
+                                former?.close()
+                                former = null
+                            }
+                            decoder = CwDecoder()
+                            epoch = block.generation
+                            failed = false
                         }
                         if (!enabled || block.samples.isEmpty()) continue
                         try {
                             val started = System.nanoTime()
-                            val result = if (backend == CwBackend.CWFORMER) {
-                                if (failed) continue
-                                if (former == null) former = CwFormerDecoder(checkNotNull(appContext) { "CWformer requires Android context" })
-                                former!!.process(block.samples, block.rate, block.channels)
-                                former!!.information()
-                            } else if (backend == CwBackend.DEEPCW) {
-                                if (failed) continue
-                                if (deep == null) deep = DeepCwDecoder(checkNotNull(appContext) { "DeepCW requires Android context" })
-                                deep!!.process(block.samples, block.rate, block.channels)
-                                deep!!.information()
-                            } else {
-                                decoder.process(block.samples, block.rate, block.channels); decoder.information()
+                            val result = when (backend) {
+                                CwBackend.CWFORMER -> {
+                                    if (failed) continue
+                                    val model = former ?: CwFormerDecoder(checkNotNull(appContext) {
+                                        "CWformer requires Android context"
+                                    }).also { former = it }
+                                    model.process(block.samples, block.rate, block.channels)
+                                    model.information()
+                                }
+                                CwBackend.CLASSIC -> {
+                                    decoder.process(block.samples, block.rate, block.channels)
+                                    decoder.information()
+                                }
                             }
                             synchronized(this) { if (enabled && epoch == generation) information = result }
                             lastProcessMs = (System.nanoTime() - started) / 1_000_000
                         } catch (error: Exception) {
-                            deep?.close(); deep = null; failed = true
-                            former?.close(); former = null
+                            former?.close()
+                            former = null
+                            failed = true
                             synchronized(this) {
                                 if (epoch == generation) information = CwInformation(status = "${backend.label} unavailable: ${error.message}")
                             }
                         }
                     }
                 } catch (_: InterruptedException) { /* close */ }
-                finally { deep?.close(); former?.close() }
+                finally { former?.close() }
             }, "CwDecoder").apply { isDaemon = true; start() }
         }
     }

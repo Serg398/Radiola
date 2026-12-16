@@ -14,7 +14,6 @@ import android.os.Message;
 import android.os.Messenger;
 import android.util.Log;
 import com.example.sdr.audio.HamNoiseNative;
-import com.example.sdr.decoders.cw.DeepCwDecoder;
 import com.example.sdr.decoders.cw.CwFormerDecoder;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -44,12 +43,6 @@ public class ReleaseSmokeInstrumentation extends Instrumentation {
             checks++;
             decodeFt8(); checks++;
             short[] cw = morse();
-            try (DeepCwDecoder decoder = new DeepCwDecoder(getTargetContext())) {
-                for (int i = 0; i < cw.length; i += 997)
-                    decoder.process(Arrays.copyOfRange(cw, i, Math.min(cw.length, i + 997)), 8000, 1);
-                require("CQ TEST DE CQ TEST".equals(decoder.information().getText().trim()), "DeepCW transcript");
-            }
-            checks++;
             try (CwFormerDecoder decoder = new CwFormerDecoder(getTargetContext())) {
                 for (int i = 0; i < cw.length; i += 997)
                     decoder.process(Arrays.copyOfRange(cw, i, Math.min(cw.length, i + 997)), 8000, 1);

@@ -1,8 +1,9 @@
 # CWformer
 
-The CW decoder menu offers Classic, DeepCW and CWformer. The existing selection
-preference also stores CWformer. DECODE, CLEAR and source/frequency changes use
-the same worker lifecycle as the other backends. No layout changes are required.
+The CW decoder menu offers Classic and CWformer. Classic is the default.
+When the CW worker first reads a saved DeepCW selection after an update, it
+selects CWformer and saves the new choice. Existing Classic and CWformer
+selections stay unchanged. Decoding still requires the DECODE switch.
 
 ## Model and features
 
@@ -30,9 +31,10 @@ the same worker lifecycle as the other backends. No layout changes are required.
 
 `CwFormerAndroidTest` exercises the actual bundled model with multi-chunk CW at
 8, 12 and 48 kHz (including stereo), attention-cache rollover, reset and silence.
-It checks exact synthetic text and that each 500 ms inference finishes within
-real time. Real reception accuracy still requires comparison on recorded RF
-conditions; synthetic tests are not evidence of superiority to DeepCW.
+It checks the transcript and verifies that the model processes each 500 ms
+chunk within that time. The migration test loads the old preference, decodes a
+test message through the worker and checks the saved choice after a restart.
+Evaluating accuracy on real signals still requires recordings from the air.
 
 On the connected OnePlus CPH2769, the Android test passed at all three input
 rates; maximum measured processing times were 56, 74 and 59 ms respectively
