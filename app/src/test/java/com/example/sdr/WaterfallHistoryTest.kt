@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WaterfallHistoryTest {
+    @Test fun resamplingLargeFftsPreservesTheLastPeakInBothDirections() {
+        for ((input, output) in listOf(131072 to 65536, 65536 to 131072)) {
+            val history = WaterfallHistory(output, 1)
+            val bins = FloatArray(input) { -94f }.apply { this[lastIndex] = -25f }
+            assertTrue(history.append(frame(100, 1).copy(bins = bins)))
+            assertEquals(255, history.levelAt(0, output - 1))
+            assertEquals(0, history.levelAt(0, output / 2))
+        }
+    }
+
     @Test fun clearNotifiesTheExistingRendererAndAcceptsANewSession() {
         val history = WaterfallHistory(16, 4)
         history.append(frame(100000, 50, session = 10))

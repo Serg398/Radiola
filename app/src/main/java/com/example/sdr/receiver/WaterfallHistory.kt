@@ -3,6 +3,10 @@ package com.example.sdr.receiver
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.telemetry.RenderTimings
 
+// The product can exceed Int.MAX_VALUE even for a supported 65,536-bin FFT.
+internal fun scaledBin(x: Int, bins: Int, width: Int): Int =
+    if (bins == width) x else (x.toLong() * bins / width).toInt()
+
 /** Main-thread ring of full-band rows, retained independently of Android Views. */
 class WaterfallHistory(val binCount: Int = 8192, val capacity: Int = 160) {
     // 1/128 dB precision, before display clipping; allows AUTO to reveal weak signals.
@@ -48,8 +52,8 @@ class WaterfallHistory(val binCount: Int = 8192, val capacity: Int = 160) {
                 levels[rowStart + x] = encodeDb(frame.bins[x])
         } else {
             for (x in 0 until binCount) {
-                val first = x * frame.bins.size / binCount
-                val end = maxOf(first + 1, (x + 1) * frame.bins.size / binCount)
+                val first = scaledBin(x, frame.bins.size, binCount)
+                val end = maxOf(first + 1, scaledBin(x + 1, frame.bins.size, binCount))
                 var db = frame.bins[first]
                 for (bin in first + 1 until end) db = maxOf(db, frame.bins[bin])
                 levels[rowStart + x] = encodeDb(db)

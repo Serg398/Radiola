@@ -13,6 +13,55 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WaterfallDisplayLevelsTest {
+    @Test fun largeRemoteFftSurvivesHistoryWrapAndKeepsPeakAtRightEdge() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val work = java.util.concurrent.FutureTask {
+            val count = 65536
+            val history = WaterfallHistory(count)
+            val view = WaterfallView(instrumentation.targetContext, history, minimumRenderWidth = count)
+            view.setPalette(com.example.sdr.platform.WaterfallTheme.MONOCHROME)
+            view.layout(0, 0, 8192, 160)
+            view.setTuning(7_100_000, 100_000)
+            val bins = FloatArray(count) { -94f }.apply { this[lastIndex] = -25f }
+            for (i in 1..161) {
+                history.append(SpectrumFrame(bins, 7_100_000, i.toLong(), sessionId = 1, spanHz = 100_000))
+                view.refresh()
+            }
+            val image = Bitmap.createBitmap(8192, 160, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(image))
+            assertEquals(android.graphics.Color.BLACK, image.getPixel(8190, 0))
+            assertEquals(android.graphics.Color.WHITE, image.getPixel(8191, 0))
+            assertEquals(android.graphics.Color.WHITE, image.getPixel(8191, 159))
+        }
+        instrumentation.runOnMainSync(work)
+        work.get()
+    }
+
+    @Test fun highZoomResolvesAdjacentBinsAfterPanningAcrossAWideFft() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val work = java.util.concurrent.FutureTask {
+            val count = 131072
+            val history = WaterfallHistory(count, 1)
+            val bins = FloatArray(count) { -94f }
+            bins[1024] = -25f
+            bins[count - 1024] = -25f
+            history.append(SpectrumFrame(bins, 1_000_000, 1, sessionId = 1, spanHz = count))
+            val view = WaterfallView(instrumentation.targetContext, history, minimumRenderWidth = count)
+            view.setPalette(com.example.sdr.platform.WaterfallTheme.MONOCHROME)
+            view.layout(0, 0, 512, 1)
+            val image = Bitmap.createBitmap(512, 1, Bitmap.Config.ARGB_8888)
+            for (bin in listOf(1024, count - 1024, 1024)) {
+                view.setTuning(1_000_000L + bin - count / 2, 512)
+                view.draw(Canvas(image))
+                assertEquals(android.graphics.Color.BLACK, image.getPixel(255, 0))
+                assertEquals(android.graphics.Color.WHITE, image.getPixel(256, 0))
+                assertEquals(android.graphics.Color.BLACK, image.getPixel(257, 0))
+            }
+        }
+        instrumentation.runOnMainSync(work)
+        work.get()
+    }
+
     @Test fun clearingHistoryPaintsTheWholeWaterfallWithoutReplacingTheView() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {

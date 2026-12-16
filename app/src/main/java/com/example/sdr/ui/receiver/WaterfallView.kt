@@ -13,6 +13,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.widget.FrameLayout
 import com.example.sdr.receiver.WaterfallHistory
+import com.example.sdr.receiver.scaledBin
 import com.example.sdr.telemetry.RenderTimings
 
 /** Full-band color cache: each historical row is positioned by its own RF coordinates. */
@@ -83,7 +84,13 @@ class WaterfallView(
         }
     }
 
-    private var renderWidth = minOf(minimumRenderWidth, history.binCount)
+    // Keep the full FFT in history. Limit the GPU texture to 5 MiB at 160 rows.
+    private val maximumWidth = minOf(history.binCount, 8192)
+    private val minimumWidth = minimumRenderWidth.coerceIn(1, maximumWidth)
+    private var renderWidth = minimumWidth
+    private val firstBin = IntArray(history.capacity)
+    private val cachedBins = IntArray(history.capacity) { history.binCount }
+    private var viewportChanged = false
     private var pixels = IntArray(renderWidth)
     private var bitmap = createBitmap(renderWidth, history.capacity, Bitmap.Config.ARGB_8888)
     private val paint = Paint().apply { isFilterBitmap = false }
@@ -157,7 +164,9 @@ class WaterfallView(
     init { bitmap.eraseColor(palette[0]) }
     fun setTuning(frequencyHz: Long, spanHz: Int) {
         if (tuningFrequencyHz == frequencyHz && visibleSpanHz == spanHz) return
-        tuningFrequencyHz = frequencyHz; visibleSpanHz = spanHz.coerceAtLeast(1)
+        tuningFrequencyHz = frequencyHz
+        visibleSpanHz = spanHz.coerceAtLeast(1)
+        viewportChanged = history.binCount > maximumWidth
         refresh()
         requestRender()
     }
@@ -171,11 +180,11 @@ class WaterfallView(
         }
         assignedRevision = history.revision
         // Cache sufficient resolution for the zoom while retaining the complete captured band.
-        val minimum = minOf(minimumRenderWidth, history.binCount)
-        val wanted = (minimum.toLong() * history.latestSpanHz / visibleSpanHz).coerceIn(minimum.toLong(), history.binCount.toLong()).toInt()
+        val minimum = minimumWidth
+        val wanted = (minimum.toLong() * history.latestSpanHz / visibleSpanHz).coerceIn(minimum.toLong(), maximumWidth.toLong()).toInt()
         var width = minimum
         while (width < wanted) width *= 2
-        width = minOf(width, history.binCount)
+        width = minOf(width, maximumWidth)
         // Avoid bitmap allocation churn when a pinch oscillates around a resolution boundary.
         if (width < renderWidth && visibleSpanHz < history.latestSpanHz && wanted > renderWidth * .48) width = renderWidth
         if (width != renderWidth) {
@@ -183,25 +192,48 @@ class WaterfallView(
             bitmap = createBitmap(width, history.capacity, Bitmap.Config.ARGB_8888).apply { eraseColor(palette[0]) }
             cachedRevision = -1
         }
-        if (cachedRevision == history.revision) return
+        if (cachedRevision == history.revision && !viewportChanged) return
         val rows = if (cachedRevision < 0) history.size else minOf(history.size.toLong(), history.revision - cachedRevision).toInt()
-        for (age in 0 until rows) renderRow(history.rowAtAge(age))
+        for (age in 0 until (if (viewportChanged) history.size else rows)) {
+            val row = history.rowAtAge(age)
+            val moved = history.binCount > maximumWidth && updateWindow(row)
+            if (moved || age < rows) renderRow(row)
+        }
+        viewportChanged = false
         cachedRevision = history.revision
         RenderTimings.cache.record(System.nanoTime() - started)
         requestRender()
     }
+
+    // Wide OpenWebRX FFTs exceed the texture limit. At high zoom cache an overscanned
+    // slice of the original bins so nearby signals remain distinguishable while panning.
+    private fun updateWindow(row: Int): Boolean {
+        val visible = visibleSpanHz.toDouble() * history.binCount / history.spanAt(row)
+        var count = history.binCount
+        while (count > renderWidth && count >= visible * 3) count = maxOf(renderWidth, count / 2)
+        val center = history.binAtFrequency(row, tuningFrequencyHz.toDouble())
+        val first = firstBin[row]
+        if (cachedBins[row] == count &&
+            (first == 0 || first <= center - visible / 2) &&
+            (first + count == history.binCount || first + count >= center + visible / 2)) return false
+        firstBin[row] = (center - count / 2).toInt().coerceIn(0, history.binCount - count)
+        cachedBins[row] = count
+        return true
+    }
+
     private fun renderRow(row: Int) {
+        val low = if (displayRange == null) -94f else rowLow[row]
+        val high = if (displayRange == null) -25f else rowHigh[row]
+        val scale = 255f / (high - low)
+        val offset = firstBin[row]
+        val count = cachedBins[row]
+        var first = offset
         for (x in 0 until renderWidth) {
-            val first = x * history.binCount / renderWidth
-            val end = maxOf(first + 1, (x + 1) * history.binCount / renderWidth)
-            var level = 0
-            for (bin in first until end) {
-                val value = if (displayRange == null) history.levelAt(row, bin)
-                    else (((history.dbAt(row, bin) - rowLow[row]) / (rowHigh[row] - rowLow[row])) * 255f)
-                        .toInt().coerceIn(0, 255)
-                level = maxOf(level, value)
-            }
-            pixels[x] = palette[level]
+            val end = offset + scaledBin(x + 1, count, renderWidth)
+            var peak = history.dbAt(row, first)
+            for (bin in first + 1 until end) peak = maxOf(peak, history.dbAt(row, bin))
+            pixels[x] = palette[((peak - low) * scale).toInt().coerceIn(0, 255)]
+            first = end
         }
         bitmap.setPixels(pixels, 0, renderWidth, 0, row, renderWidth, 1)
     }
@@ -222,9 +254,12 @@ class WaterfallView(
                 val span = history.spanAt(row)
                 var rows = 1
                 while (age + rows < history.size && row + rows < history.capacity &&
-                    history.centerAt(row + rows) == center && history.spanAt(row + rows) == span) rows++
-                val left = (history.imageLeftFraction(row, tuningFrequencyHz.toDouble(), visibleSpanHz) * width).toFloat()
-                val imageWidth = span.toFloat() / visibleSpanHz * width
+                    history.centerAt(row + rows) == center && history.spanAt(row + rows) == span &&
+                    firstBin[row + rows] == firstBin[row] && cachedBins[row + rows] == cachedBins[row]) rows++
+                val fullLeft = history.imageLeftFraction(row, tuningFrequencyHz.toDouble(), visibleSpanHz) * width
+                val binWidth = span.toDouble() * width / visibleSpanHz / history.binCount
+                val left = (fullLeft + firstBin[row] * binWidth).toFloat()
+                val imageWidth = (cachedBins[row] * binWidth).toFloat()
                 if (left < width && left + imageWidth > 0) {
                     sourceRect.set(0, row, renderWidth, row + rows)
                     destinationRect.set(left, (age * rowHeight).toFloat(), left + imageWidth, ((age + rows) * rowHeight).toFloat())
