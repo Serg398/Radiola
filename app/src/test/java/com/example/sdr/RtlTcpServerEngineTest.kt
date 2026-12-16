@@ -44,10 +44,37 @@ class RtlTcpServerEngineTest {
         assertEquals(0x52544c30, input.readInt())
         assertEquals(6, input.readInt()); assertEquals(29, input.readInt())
     }
+    @Test fun listenerFailureIsFatalAndReleasesPortAndActiveClient() {
+        val backend = Backend()
+        val listener = java.nio.channels.ServerSocketChannel.open()
+        val fatal = CopyOnWriteArrayList<String>()
+        val errors = CopyOnWriteArrayList<String>()
+        val engine = RtlTcpServerEngine(backend, {}, errors::add, fatal::add) { listener }
+        engine.start(0)
+        try {
+            Socket("127.0.0.1", engine.port).use { client ->
+                header(client)
+                await { backend.alive.get() }
+                listener.close()
+                await { fatal.size == 1 }
+                engine.stop()
+                assertFalse(backend.alive.get())
+                assertEquals(1, backend.ended.get())
+                assertTrue(errors.isEmpty())
+            }
+            val replacement = RtlTcpServerEngine(backend, {}, errors::add, fatal::add)
+            try {
+                replacement.start(engine.port)
+                Socket("127.0.0.1", engine.port).use { header(it) }
+            } finally { replacement.stop() }
+            assertEquals(1, fatal.size)
+        } finally { engine.stop() }
+    }
+
     @Test fun headerIqFragmentedCommandsAndSecondClientRejection() {
         val backend = Backend()
         val errors = CopyOnWriteArrayList<String>()
-        val engine = RtlTcpServerEngine(backend, {}, errors::add)
+        val engine = RtlTcpServerEngine(backend, {}, errors::add, errors::add)
         engine.start(0)
         try {
             Socket("127.0.0.1", engine.port).use { socket ->
@@ -71,7 +98,7 @@ class RtlTcpServerEngineTest {
     }
     @Test fun frequencyBurstCoalescesAndPreservesOtherCommands() {
         val backend = Backend()
-        val engine = RtlTcpServerEngine(backend, {}, {})
+        val engine = RtlTcpServerEngine(backend, {}, {}, {})
         engine.start(0)
         try {
             Socket("127.0.0.1", engine.port).use { socket ->
@@ -93,7 +120,7 @@ class RtlTcpServerEngineTest {
     }
     @Test fun stopUnblocksAClientThatDoesNotReadIq() {
         val backend = Backend()
-        val engine = RtlTcpServerEngine(backend, {}, {})
+        val engine = RtlTcpServerEngine(backend, {}, {}, {})
         engine.start(0)
         val socket = Socket("127.0.0.1", engine.port)
         try {

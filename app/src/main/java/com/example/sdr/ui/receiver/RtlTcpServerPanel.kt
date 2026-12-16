@@ -51,7 +51,7 @@ internal fun RtlTcpServerPanel(modifier: Modifier = Modifier) {
             } else Text(stringResource(R.string.ui_tcp_no_connections), color = C.secondaryText.copy(alpha = .65f),
                 fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         }
-        state.error?.takeUnless { missingNetwork && it == networkMessage }?.let { Text(it, color = C.primary, fontSize = 12.sp) }
+        state.error?.let { Text(it, color = C.primary, fontSize = 12.sp) }
         if (state.droppedBlocks > 0) Text(stringResource(R.string.ui_tcp_dropped_blocks, state.droppedBlocks),
             color = C.primary, fontSize = 12.sp)
     }

@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import com.example.sdr.NativeSdr
@@ -23,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 internal enum class UsbServerPhase { OFF, PERMISSION, STARTING, LISTENING, CONNECTED, STOPPING, ERROR }
 internal data class UsbServerState(val phase: UsbServerPhase = UsbServerPhase.OFF,
+    val recovering: Boolean = false, val networkMissing: Boolean = false,
     val client: String? = null, val addresses: List<String> = emptyList(), val sentBytes: Long = 0,
     val bytesPerSecond: Long = 0, val error: String? = null,
     val sampleRate: Int = 0, val queueMs: Double = 0.0, val gainTenthsDb: Int? = null,
@@ -45,6 +47,8 @@ internal class RtlTcpServerRuntime(private val context: Context) {
     var onStopped: (() -> Unit)? = null
     var serviceOwner: Any? = null
     private var launchedGeneration = -1L
+    private var listenerBackoff = ListenerBackoff()
+    private var pendingRestart: Runnable? = null
     var state by mutableStateOf(UsbServerState()); private set
     var port by mutableIntStateOf(1234); private set
     var deviceName by mutableStateOf<String?>(null); private set
@@ -104,8 +108,8 @@ internal class RtlTcpServerRuntime(private val context: Context) {
         worker.execute {
             val addresses = localAddresses()
             main.post { if (generation.get() == id) {
-                val recovered = addresses.isNotEmpty() && state.error == message(R.string.ui_usb_server_network)
-                state = state.copy(addresses = addresses, error = if (recovered) null else state.error,
+                val recovered = addresses.isNotEmpty() && state.networkMissing
+                state = state.copy(addresses = addresses, networkMissing = state.networkMissing && !recovered,
                     phase = if (recovered && state.phase == UsbServerPhase.ERROR) UsbServerPhase.OFF else state.phase)
             } }
         }
@@ -116,6 +120,7 @@ internal class RtlTcpServerRuntime(private val context: Context) {
         if (device == null) { state = UsbServerState(UsbServerPhase.ERROR, addresses = state.addresses, error = message(R.string.ui_usb_server_no_usb)); return }
         deviceName = device.productName?.takeIf(String::isNotBlank) ?: "RTL-SDR"
         this.port = port
+        listenerBackoff = ListenerBackoff()
         pendingDevice = device; generation.incrementAndGet()
         state = UsbServerState(UsbServerPhase.PERMISSION, addresses = state.addresses)
         if (usb.hasPermission(device)) launchService()
@@ -136,11 +141,15 @@ internal class RtlTcpServerRuntime(private val context: Context) {
         catch (error: Exception) { stop(error.message ?: "Cannot start server service") }
     }
     fun startFromService() {
-        if (state.phase != UsbServerPhase.STARTING) { onStopped?.invoke(); return }
+        if (state.phase != UsbServerPhase.STARTING || pendingRestart != null) {
+            if (!active) onStopped?.invoke()
+            return
+        }
         val device = pendingDevice ?: return
         val id = generation.get()
         if (launchedGeneration == id) return
         launchedGeneration = id
+        val recovering = state.recovering
         worker.execute {
             try {
                 val local = (context.applicationContext as RadiolaApplication).receiver.session
@@ -152,7 +161,15 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                 }
                 if (generation.get() != id) return@execute
                 val availableAddresses = localAddresses()
-                check(availableAddresses.isNotEmpty()) { message(R.string.ui_usb_server_network) }
+                if (availableAddresses.isEmpty()) {
+                    main.post {
+                        if (generation.get() != id) return@post
+                        state = UsbServerState(UsbServerPhase.ERROR, networkMissing = true)
+                        pendingDevice = null
+                        onStopped?.invoke()
+                    }
+                    return@execute
+                }
                 connection = usb.openDevice(device) ?: error(message(R.string.ui_usb_server_denied))
                 val opened = NativeSdr.openUsbServer(connection!!.fileDescriptor)
                 check(opened == 0) { "USB open failed: $opened" }
@@ -171,20 +188,64 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                         sampleRate = 0, gainTenthsDb = null, rfAgc = null, biasT = null,
                         droppedBlocks = if (client != null) 0 else state.droppedBlocks,
                         error = if (client != null) null else state.error)
-                } }, onError = { error -> main.post { if (generation.get() == id) state = state.copy(error = error) } })
+                } }, onError = { error -> main.post { if (generation.get() == id) state = state.copy(error = error) } },
+                    onListenerFailure = { error -> main.post { if (generation.get() == id) recoverListener(error) } })
                 engine = transport
-                transport.start(port)
-                val addresses = localAddresses()
+                try {
+                    transport.start(port)
+                } catch (error: java.io.IOException) {
+                    if (!recovering) throw error
+                    main.post { if (generation.get() == id) recoverListener(error.message ?: "Cannot reopen port") }
+                    return@execute
+                }
                 main.post { if (generation.get() == id) {
-                    state = state.copy(phase = UsbServerPhase.LISTENING, addresses = addresses)
-                    previousBytes = 0; previousReportAt = android.os.SystemClock.elapsedRealtime(); main.postDelayed(monitor, 1000)
+                    // A client may have connected before the accept thread yielded.
+                    state = state.copy(phase = if (state.client == null) UsbServerPhase.LISTENING else UsbServerPhase.CONNECTED,
+                        addresses = availableAddresses, recovering = false, error = null)
+                    previousBytes = 0
+                    previousReportAt = SystemClock.elapsedRealtime()
+                    listenerBackoff.listening(previousReportAt)
+                    main.postDelayed(monitor, 1000)
                 } }
             } catch (error: Exception) {
                 closeResources()
-                main.post { if (generation.get() == id) { state = UsbServerState(UsbServerPhase.ERROR, addresses = state.addresses, error = error.message); pendingDevice = null; onStopped?.invoke() } }
+                main.post {
+                    if (generation.get() != id) return@post
+                    state = UsbServerState(UsbServerPhase.ERROR, addresses = state.addresses, error = error.message)
+                    pendingDevice = null
+                    onStopped?.invoke()
+                }
             }
         }
     }
+    // Only an unexpected accept failure of an already launched service may restart it.
+    private fun recoverListener(error: String) {
+        val delay = listenerBackoff.nextDelayMs(SystemClock.elapsedRealtime())
+        if (serviceOwner == null || pendingDevice == null || delay == null) {
+            stop(error)
+            return
+        }
+        val id = generation.incrementAndGet()
+        main.removeCallbacks(monitor)
+        state = UsbServerState(UsbServerPhase.STARTING, recovering = true, addresses = state.addresses, error = error)
+        worker.execute {
+            closeResources()
+            main.post {
+                if (generation.get() != id) return@post
+                val retry = Runnable {
+                    pendingRestart = null
+                    if (generation.get() != id) return@Runnable
+                    val device = pendingDevice
+                    if (serviceOwner == null || device == null || !usb.hasPermission(device))
+                        stop(error)
+                    else startFromService()
+                }
+                pendingRestart = retry
+                main.postDelayed(retry, delay)
+            }
+        }
+    }
+
     private val monitor = object : Runnable {
         override fun run() {
             if (state.phase !in listOf(UsbServerPhase.LISTENING, UsbServerPhase.CONNECTED)) return
@@ -195,7 +256,7 @@ internal class RtlTcpServerRuntime(private val context: Context) {
                 val bytes = engine?.sentBytes?.get() ?: 0
                 val queued = settings[9] + (engine?.pendingBytes?.get() ?: 0)
                 val rate = settings[5].toInt()
-                val now = android.os.SystemClock.elapsedRealtime()
+                val now = SystemClock.elapsedRealtime()
                 var addresses: List<String>? = null
                 if (now - lastNetworkLogAt >= 5000) {
                     addresses = localAddresses()
@@ -218,12 +279,20 @@ internal class RtlTcpServerRuntime(private val context: Context) {
         }
     }
     fun stop(error: String? = null) {
-        generation.incrementAndGet(); pendingDevice = null
+        val id = generation.incrementAndGet()
+        pendingDevice = null
+        pendingRestart?.let { main.removeCallbacks(it) }
+        pendingRestart = null
         main.removeCallbacks(monitor)
-        state = state.copy(phase = UsbServerPhase.STOPPING)
+        state = state.copy(phase = UsbServerPhase.STOPPING, recovering = false)
         worker.execute {
             closeResources()
-            main.post { state = UsbServerState(if (error == null) UsbServerPhase.OFF else UsbServerPhase.ERROR, addresses = state.addresses, error = error); onStopped?.invoke() }
+            main.post {
+                if (generation.get() != id) return@post
+                state = UsbServerState(if (error == null) UsbServerPhase.OFF else UsbServerPhase.ERROR,
+                    addresses = state.addresses, error = error)
+                onStopped?.invoke()
+            }
         }
     }
     private fun closeResources() {

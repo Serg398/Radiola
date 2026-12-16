@@ -23,7 +23,11 @@ internal interface RtlTcpServerBackend {
 }
 
 internal class RtlTcpServerEngine(private val backend: RtlTcpServerBackend,
-    private val onClient: (String?) -> Unit, private val onError: (String) -> Unit) {
+    private val onClient: (String?) -> Unit,
+    private val onError: (String) -> Unit,
+    private val onListenerFailure: (String) -> Unit,
+    private val openListener: () -> ServerSocketChannel = { ServerSocketChannel.open() },
+) {
     private val running = AtomicBoolean()
     private val client = AtomicReference<SocketChannel?>()
     private var listener: ServerSocketChannel? = null
@@ -35,10 +39,15 @@ internal class RtlTcpServerEngine(private val backend: RtlTcpServerBackend,
 
     fun start(port: Int) {
         check(!running.get())
-        val socket = ServerSocketChannel.open()
-        socket.socket().reuseAddress = true
-        try { socket.bind(InetSocketAddress(port), 1) } catch (error: Exception) { socket.close(); throw error }
-        this.port = (socket.localAddress as InetSocketAddress).port
+        val socket = openListener()
+        try {
+            socket.socket().reuseAddress = true
+            socket.bind(InetSocketAddress(port), 1)
+            this.port = (socket.localAddress as InetSocketAddress).port
+        } catch (error: Exception) {
+            socket.close()
+            throw error
+        }
         listener = socket; running.set(true)
         acceptThread = thread(name = "RtlTcpAccept") {
             try {
@@ -47,7 +56,12 @@ internal class RtlTcpServerEngine(private val backend: RtlTcpServerBackend,
                     if (!running.get() || !client.compareAndSet(null, accepted)) { accepted.close(); continue }
                     clientThread = thread(name = "RtlTcpSend") { serve(accepted) }
                 }
-            } catch (error: Exception) { if (running.getAndSet(false)) onError(error.message ?: "Accept failed") }
+            } catch (error: Exception) {
+                if (running.getAndSet(false)) {
+                    runCatching { socket.close() }
+                    onListenerFailure(error.message ?: "Accept failed")
+                }
+            }
         }
     }
     fun stop() {
@@ -55,8 +69,8 @@ internal class RtlTcpServerEngine(private val backend: RtlTcpServerBackend,
         runCatching { listener?.close() }
         runCatching { client.get()?.close() }
         backend.cancel()
-        acceptThread?.join()
-        clientThread?.join()
+        acceptThread?.takeUnless { it === Thread.currentThread() }?.join()
+        clientThread?.takeUnless { it === Thread.currentThread() }?.join()
         acceptThread = null; clientThread = null; listener = null
     }
     private fun serve(socket: SocketChannel) {
@@ -110,8 +124,9 @@ internal class RtlTcpServerEngine(private val backend: RtlTcpServerBackend,
             alive.set(false); runCatching { socket.close() }; backend.cancel()
             commands?.join()
             backend.end()
-            client.compareAndSet(socket, null)
+            // Publish the disconnect before another client can take the slot.
             onClient(null)
+            client.compareAndSet(socket, null)
         }
     }
     private fun receiveCommands(socket: SocketChannel, alive: AtomicBoolean) {

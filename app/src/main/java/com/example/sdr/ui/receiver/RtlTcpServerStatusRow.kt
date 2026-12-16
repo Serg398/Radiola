@@ -61,7 +61,7 @@ internal fun RtlTcpServerAddress(server: RtlTcpServerRuntime, modifier: Modifier
     val status = stringResource(when (state.phase) {
         UsbServerPhase.CONNECTED, UsbServerPhase.LISTENING ->
             if (state.addresses.isEmpty()) R.string.ui_tcp_no_wifi else R.string.ui_tcp_server_running
-        UsbServerPhase.STARTING -> R.string.ui_usb_server_starting
+        UsbServerPhase.STARTING -> if (state.recovering) R.string.ui_reconnecting else R.string.ui_usb_server_starting
         UsbServerPhase.STOPPING -> R.string.ui_usb_server_stopping
         UsbServerPhase.PERMISSION -> R.string.ui_tcp_usb_permission
         UsbServerPhase.ERROR -> R.string.ui_tcp_server_error
