@@ -10,7 +10,7 @@
 #include "dsp_filters.h"
 #include "channel_filter.h"
 
-// 12.5 kHz narrow FM channel; 2.4 MSPS IQ to 48 kHz mono PCM.
+// 12.5 kHz narrow FM channel; 2.88 MSPS IQ to 48 kHz mono PCM.
 class NfmDemodulator {
 public:
     void reset() {
@@ -26,7 +26,8 @@ public:
     void setFrequencyOffset(int hz) { mixer_.setOffset(hz); }
     void setBandwidth(int hz) { channel_.configure(hz, DspProfiles::channelRate, hz == DspProfiles::modes[2].bandwidthHz ? 161 : 641); }
     void retune() { discardPhase_ = true; }
-    size_t process(const uint8_t* iq, size_t bytes, int16_t* output, size_t capacity, ChannelIqTap* tap = nullptr) {
+    size_t process(const uint8_t* iq, size_t bytes, int16_t* output, size_t capacity, ChannelIqTap* tap = nullptr,
+                   float* discriminatorHz = nullptr) {
         size_t produced = 0;
         for (size_t byte = 0; byte + 1 < bytes; byte += 2) {
             float mixedI, mixedQ;
@@ -44,12 +45,18 @@ public:
                     previousI_ * filteredQ - previousQ_ * filteredI,
                     previousI_ * filteredI + previousQ_ * filteredQ);
                 discardPhase_ = false; lastPhase_ = phase;
-                dc_ += 0.001f * (phase - dc_);
-                // Voice low-pass; no broadcast WFM de-emphasis.
-                lowpass1_ += 0.325f * (phase - dc_ - lowpass1_);
-                lowpass2_ += 0.325f * (lowpass1_ - lowpass2_);
-                if (produced < capacity) output[produced++] = static_cast<int16_t>(
-                    std::clamp(lowpass2_ * 15000.0f, -30000.0f, 30000.0f));
+                // DMR needs the full discriminator output, before voice filtering and AGC.
+                if (discriminatorHz) {
+                    if (produced < capacity) discriminatorHz[produced++] =
+                        phase * (DspProfiles::audioRate / (2.0f * static_cast<float>(M_PI)));
+                } else {
+                    dc_ += 0.001f * (phase - dc_);
+                    // Voice low-pass; no broadcast WFM de-emphasis.
+                    lowpass1_ += 0.325f * (phase - dc_ - lowpass1_);
+                    lowpass2_ += 0.325f * (lowpass1_ - lowpass2_);
+                    if (produced < capacity) output[produced++] = static_cast<int16_t>(
+                        std::clamp(lowpass2_ * 15000.0f, -30000.0f, 30000.0f));
+                }
             }
             previousI_ = filteredI; previousQ_ = filteredQ; havePrevious_ = true;
         }

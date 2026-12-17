@@ -286,4 +286,18 @@
     <string name="ui_sstv_low_rate">Для SSTV нужен звук с частотой от 6 кГц</string>
     <string name="ui_sstv_failed">Ошибка SSTV — включите DECODE заново</string>
     <string name="ui_sstv_saved">Изображение сохранено</string>
+    <string name="dmr_search">Поиск сигнала</string>
+    <string name="dmr_sync">Синхронизирован</string>
+    <string name="dmr_frames">Пакетов  %1$d</string>
+    <string name="dmr_slot">Слот звука</string>
+    <string name="dmr_no_activity">На этой частоте ещё не было передач</string>
+    <string name="dmr_history">Журнал</string>
+    <string name="dmr_idle">Свободен</string>
+    <string name="dmr_voice">Голос</string>
+    <string name="dmr_end">Конец вызова</string>
+    <string name="dmr_data">Данные</string>
+    <string name="dmr_control">Служебный</string>
+    <string name="dmr_privacy">Шифрование</string>
+    <string name="dmr_direct">Мобильная</string>
+    <string name="dmr_header">Вызов</string>
 </resources>

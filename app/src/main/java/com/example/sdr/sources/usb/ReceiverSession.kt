@@ -24,7 +24,8 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
     @Volatile private var tcpConnection: RtlTcpConnection? = null
     @Volatile private var tcpCancelled = false
     val isTcp get() = requestedTcp != null
-    internal val decoders = SessionDecoders(context)
+    internal val dmr = com.example.sdr.decoders.dmr.DmrController()
+    internal val decoders = SessionDecoders(context, dmr::enable)
     @Volatile private var currentMode = DemodulationMode.WFM
     private var currentFrequency = 0L
     private val plugins = (context?.applicationContext as? com.example.sdr.RadiolaApplication)?.plugins

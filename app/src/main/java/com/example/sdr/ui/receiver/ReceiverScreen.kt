@@ -350,12 +350,13 @@ internal fun ReceiverScreen(
                         serverModeLabel = webSession.modeLabel,
                         onServerMode = presentation::selectServerMode,
                         onMode = changeMode, onFtx = presentation::selectFtx,
+                        dmrMode = presentation.dmrSelected, onDmr = presentation::selectDmr,
                         faxMode = presentation.faxSelected, onFax = presentation::selectFax,
                         sstvMode = presentation.sstvSelected, onSstv = presentation::selectSstv)
                     BandwidthControl(activeMode, activeBandwidth,
                         if (remote) webSession.bandwidthDefault else bandwidthDefault, changeBandwidth,
                         if (remote) webSession.bandwidthOptions else BandwidthOptions.forMode(activeMode),
-                        enabled = !remote || webSession.bandwidthAdjustable)
+                        enabled = !presentation.dmrSelected && (!remote || webSession.bandwidthAdjustable))
                     if (remote) WebSdrBandControl(webSession.bands, webSession.currentBand,
                         webSession.active, presentation::selectBand)
                     if (com.example.sdr.BuildConfig.PLUGINS_ENABLED) PluginPicker(plugins, source)

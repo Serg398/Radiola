@@ -35,7 +35,7 @@ target_include_directories(rtlsdr PUBLIC ${RTL_DIR}/include)
 target_link_libraries(rtlsdr PUBLIC usb1)
 
 add_library(sdr_native SHARED native_bridge.cpp wfm_demodulator.cpp am_demodulator.cpp)
-target_include_directories(sdr_native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../build/generated/dsp/cpp)
+target_include_directories(sdr_native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../../build/generated/dsp/cpp)
 target_compile_options(sdr_native PRIVATE -O3)
 find_library(log_library log)
 target_link_libraries(sdr_native PRIVATE rtlsdr ${log_library} m)
@@ -54,3 +54,9 @@ target_include_directories(hamnoise PUBLIC ${HAMNOISE_DIR}/include PRIVATE ${HAM
 target_compile_options(hamnoise PRIVATE -O3)
 target_sources(sdr_native PRIVATE hamnoise_bridge.cpp)
 target_link_libraries(sdr_native PRIVATE hamnoise)
+
+set(MBE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mbelib)
+add_library(mbe STATIC ${MBE_DIR}/mbelib.c ${MBE_DIR}/ecc.c ${MBE_DIR}/ambe3600x2450.c)
+target_compile_options(mbe PRIVATE -O3 -fvisibility=hidden)
+target_sources(sdr_native PRIVATE dmr/protocol.cpp dmr/decoder.cpp dmr/voice.cpp)
+target_link_libraries(sdr_native PRIVATE mbe)

@@ -286,4 +286,18 @@
     <string name="ui_sstv_low_rate">SSTV needs audio at 6 kHz or higher</string>
     <string name="ui_sstv_failed">SSTV decoding failed — restart Decode</string>
     <string name="ui_sstv_saved">Image saved</string>
+    <string name="dmr_search">Searching</string>
+    <string name="dmr_sync">Synchronized</string>
+    <string name="dmr_frames">Bursts  %1$d</string>
+    <string name="dmr_slot">Audio slot</string>
+    <string name="dmr_no_activity">No transmissions on this frequency yet</string>
+    <string name="dmr_history">Activity</string>
+    <string name="dmr_idle">Idle</string>
+    <string name="dmr_voice">Voice</string>
+    <string name="dmr_end">Call ended</string>
+    <string name="dmr_data">Data</string>
+    <string name="dmr_control">Control</string>
+    <string name="dmr_privacy">Encrypted</string>
+    <string name="dmr_direct">Mobile</string>
+    <string name="dmr_header">Call</string>
 </resources>

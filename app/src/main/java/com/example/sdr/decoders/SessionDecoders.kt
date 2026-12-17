@@ -20,6 +20,7 @@ internal sealed interface DecoderSelection {
     data object None : DecoderSelection
     data object Fax : DecoderSelection
     data object Sstv : DecoderSelection
+    data object Dmr : DecoderSelection
     data class Ftx(val mode: FtxMode) : DecoderSelection
 }
 
@@ -63,7 +64,17 @@ internal interface DecoderControls {
 }
 
 /** The selection survives transport gaps. Each stream has its own sample clock. */
-internal class SessionDecoders(context: Context? = null) : DecoderControls, AutoCloseable {
+internal class SessionDecoders(
+    context: Context? = null,
+    private val onDmrEnabled: ((Boolean) -> Unit)? = null,
+) : DecoderControls, AutoCloseable {
+    private var dmrEnabled = false
+    private fun enableDmr(value: Boolean) {
+        if (dmrEnabled == value) return
+        dmrEnabled = value
+        onDmrEnabled?.invoke(value)
+    }
+
     private val cw = CwDecodeWorker(context)
     private val ftx = FtxDecodeWorker()
     private val faxWorker = lazy { FaxDecodeWorker() }
@@ -77,7 +88,7 @@ internal class SessionDecoders(context: Context? = null) : DecoderControls, Auto
     private var frequency = 0L
 
     @Synchronized override fun select(value: DecoderSelection) {
-        if (selection == value) return
+        if (selection == value || value == DecoderSelection.Dmr && onDmrEnabled == null) return
         selection = value
         applySelection()
     }
@@ -100,6 +111,7 @@ internal class SessionDecoders(context: Context? = null) : DecoderControls, Auto
         val selected = selection
         val sstv = usb || mode == DemodulationMode.LSB || mode == DemodulationMode.NFM
         input = DecoderSelection.None
+        enableDmr(mode == DemodulationMode.NFM && selected == DecoderSelection.Dmr)
         cw.configure(mode == DemodulationMode.CW, frequency)
         ftx.configure(if (usb) (selected as? DecoderSelection.Ftx)?.mode else null, frequency)
         if (selected == DecoderSelection.Fax || faxWorker.isInitialized())
@@ -119,7 +131,7 @@ internal class SessionDecoders(context: Context? = null) : DecoderControls, Auto
             is DecoderSelection.Ftx -> ftx.offer(samples, count, rate, channels)
             DecoderSelection.Fax -> faxWorker.value.offer(samples, count, rate, channels)
             DecoderSelection.Sstv -> sstvWorker.value.offer(samples, count, rate, channels)
-            DecoderSelection.None -> Unit
+            DecoderSelection.None, DecoderSelection.Dmr -> Unit
         }
     }
 
@@ -138,6 +150,7 @@ internal class SessionDecoders(context: Context? = null) : DecoderControls, Auto
 
     @Synchronized override fun close() {
         input = DecoderSelection.None
+        enableDmr(false)
         cw.close()
         ftx.close()
         if (faxWorker.isInitialized()) faxWorker.value.close()

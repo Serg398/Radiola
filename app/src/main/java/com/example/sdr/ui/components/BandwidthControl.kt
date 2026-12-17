@@ -51,7 +51,7 @@ fun BandwidthControl(mode: DemodulationMode, hz: Int, isDefault: Boolean, onChan
             .toolbarButtonSurface(menuOpen = expanded).clickable(enabled = enabled) { expanded = true },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(stringResource(R.string.ui_bw).uppercase(Locale.ROOT), Modifier.height(10.dp), color = muted, fontSize = 8.sp, style = ToolbarCaptionStyle)
-            ToolbarValue(bandwidthLabel(hz))
+            ToolbarValue(bandwidthLabel(hz), arrow = enabled)
         }
         DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
             modifier = Modifier.heightIn(max = menuAnchor.maxHeight), containerColor = surface) {

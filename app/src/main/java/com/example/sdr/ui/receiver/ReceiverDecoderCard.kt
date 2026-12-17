@@ -55,6 +55,7 @@ internal fun ReceiverDecoderCard(
     val webSession = presentation.online.session
     val decoders = presentation.decoders
     val cardKind = when {
+        presentation.dmrSelected -> "dmr"
         presentation.sstvSelected -> "sstv"
         presentation.faxSelected -> "fax"
         openWebRx && webSession.serverDataMode -> "server"
@@ -74,7 +75,11 @@ internal fun ReceiverDecoderCard(
             animationSpec = androidx.compose.animation.core.tween(180), shrinkTowards = Alignment.Bottom) +
             androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
     ) {
-        if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
+        if (card.first == "dmr") androidx.compose.runtime.key(tunedHz, receiving) {
+            val dmr = presentation.dmr
+            val info = decoderSnapshot(dmr, 150) { snapshot(tunedHz) }
+            com.example.sdr.ui.decoders.DmrInformationPanel(info, receiving, dmr)
+        } else if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
             decoderSnapshot(decoders.sstv) { snapshot() }, decoders.sstv, activeMode, presentation::sstvTransport)
         else if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(
             decoderSnapshot(decoders.fax) { snapshot() }, decoders.fax, onExpand = onFaxExpand)

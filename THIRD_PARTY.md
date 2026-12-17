@@ -75,3 +75,15 @@ JavaScript плагинов выполняется в Web Worker системн�
   as `app/src/main/assets/radio/cty.dat`. The accompanying permission and copyright
   notice from <https://www.country-files.com/cty/copyright.txt> is included in
   `app/src/main/assets/licenses/country-files.txt`.
+
+## DMR voice
+
+- [mbelib 1.3.0](https://github.com/szechyjs/mbelib/tree/9a04ed5c78176a9965f3d43f7aa1b1f5330e771f), ISC.
+  The AMBE 3600/2450 decoder, synthesis and error-correction sources are in
+  `app/src/main/cpp/third_party/mbelib`. The local interpolation change keeps
+  the upper neighbour inside the 57-element harmonic array at harmonic 56.
+  The copyright and permission notice are bundled as `assets/licenses/mbelib.txt`.
+  Review the [upstream patent notice](https://github.com/szechyjs/mbelib/blob/9a04ed5c78176a9965f3d43f7aa1b1f5330e771f/README.md)
+  before distribution.
+- Air interface reference for the independently implemented synchronizer,
+  slot signalling and link control is [ETSI TS 102 361-1 V2.7.1](https://www.etsi.org/deliver/etsi_ts/102300_102399/10236101/02.07.01_60/ts_10236101v020701p.pdf).

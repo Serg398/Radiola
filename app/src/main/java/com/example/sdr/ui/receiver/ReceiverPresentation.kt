@@ -119,6 +119,9 @@ internal class ReceiverPresentation(
         }
     }
     val decoders: DecoderControls get() = if (online.source.online) online.session.decoders else usb.session.decoders
+    val dmr get() = usb.session.dmr
+    val dmrSelected get() = !online.source.online && decoders.selection == DecoderSelection.Dmr &&
+        local().mode == DemodulationMode.NFM
     val ftxMode get() = (decoders.selection as? DecoderSelection.Ftx)?.mode
     val sstvSelected get() = decoders.selection == DecoderSelection.Sstv &&
         state.mode in listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM) &&
@@ -138,7 +141,8 @@ internal class ReceiverPresentation(
                 session.bandwidthHz, session.state == ReceiverConnectionState.Connected)
         }
         val local = local()
-        return ReceiverUiState(source, local.frequencyHz, local.mode, local.bandwidthHz, local.receiving)
+        val bandwidth = if (dmrSelected) DemodulationMode.NFM.bandwidthHz else local.bandwidthHz
+        return ReceiverUiState(source, local.frequencyHz, local.mode, bandwidth, local.receiving)
     }
     init {
         if (initialFtx != null && decoders.selection == DecoderSelection.None)
@@ -215,6 +219,11 @@ internal class ReceiverPresentation(
         changeBandwidth(3000)
         decoders.select(DecoderSelection.Ftx(value))
         onFtxChange(value)
+    }
+    fun selectDmr() {
+        if (online.source.online || dmrSelected) return
+        changeMode(DemodulationMode.NFM)
+        decoders.select(DecoderSelection.Dmr)
     }
     fun selectFax() {
         changeMode(DemodulationMode.USB)

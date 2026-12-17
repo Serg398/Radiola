@@ -16,6 +16,7 @@
 #include <rtl-sdr.h>
 #include "wfm_demodulator.h"
 #include "nfm_demodulator.h"
+#include "dmr/stream.h"
 #include "ssb_demodulator.h"
 #include "am_demodulator.h"
 #include "audio_agc.h"
@@ -66,6 +67,7 @@ struct StreamState {
     int64_t rds_frequency_hz = 0;
     uint64_t rds_tuning = 0; // IQ callback only.
     NfmDemodulator nfm;
+    dmr::Stream dmr;
     SsbDemodulator ssb;
     AmDemodulator am;
     AudioAgc audio_agc;
@@ -130,6 +132,11 @@ int apply_rf_gain() {
     return result;
 }
 
+int channelBandwidth(int mode, bool dmrActive) {
+    const int configured = stream.bandwidths[mode].load(std::memory_order_relaxed);
+    return dmrActive || !configured ? DspProfiles::modes[mode].bandwidthHz : configured;
+}
+
 void on_iq(unsigned char *samples, uint32_t length, void *) {
     const uint64_t demodStarted = visualNowNs();
     stream.bytes.fetch_add(length, std::memory_order_relaxed);
@@ -155,8 +162,8 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
         stream.nfm.retune();
     }
     const auto& profile = DspProfiles::modes[mode];
-    const int selectedBandwidth = stream.bandwidths[mode].load(std::memory_order_relaxed);
-    const int bandwidth = selectedBandwidth == 0 ? profile.bandwidthHz : selectedBandwidth;
+    const bool dmrActive = mode == 2 && stream.dmr.begin(stream.spectrum_session.load(), tuning);
+    const int bandwidth = channelBandwidth(mode, dmrActive);
     const int passband_offset = mode == 3 || mode == 4
         ? (mode == 3 ? 1 : -1) * (std::abs(profile.offsetHz) - profile.bandwidthHz / 2 + bandwidth / 2) : 0;
     if (mode == 0) stream.wfm.setBandwidth(bandwidth);
@@ -171,11 +178,14 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     auto* iqTap = stream.channel_iq.begin(stream.spectrum_session.load(std::memory_order_relaxed),
         tuning, mode, demodStarted, bandwidth, passband_offset) ? &stream.channel_iq : nullptr;
     std::array<int16_t, 4096> pcm{};
+    std::array<float,2048> discriminator;
     size_t audio_count = mode == 1
         ? stream.am.process(samples, length, pcm.data(), pcm.size() / 2, iqTap)
-        : mode == 2 ? stream.nfm.process(samples, length, pcm.data(), pcm.size() / 2, iqTap)
+        : mode == 2 ? stream.nfm.process(samples, length, pcm.data(), pcm.size() / 2, iqTap,
+            dmrActive ? discriminator.data() : nullptr)
         : mode >= 3 ? stream.ssb.process(samples, length, mode, pcm.data(), pcm.size() / 2, iqTap)
         : stream.wfm.process(samples, length, pcm.data(), pcm.size(), iqTap);
+    if (dmrActive) stream.dmr.process(discriminator.data(), pcm.data(), audio_count);
     stream.wfm_stereo_locked.store(mode == 0 && stream.wfm.stereoLocked(), std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(stream.rds_mutex);
@@ -294,8 +304,7 @@ void calculate_spectrum(const SpectrumJob& job) {
         signal = std::max(signal, frame[i]);
     stream.fft_timing.record(visualNowNs() - fftStarted);
     if (!stream.spectrum_running.load(std::memory_order_acquire)) return;
-    const int currentWidth = stream.bandwidths[job.mode].load();
-    const int effectiveWidth = currentWidth == 0 ? DspProfiles::modes[job.mode].bandwidthHz : currentWidth;
+    const int effectiveWidth = channelBandwidth(job.mode, job.mode == 2 && stream.dmr.enabled());
     if (stream.tuning.load() == tuning && stream.demodulation.load() == job.mode && effectiveWidth == bandwidth)
         stream.channel_signal.store(signal, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(stream.spectrum_mutex);
@@ -732,4 +741,47 @@ Java_com_example_sdr_NativeSdr_setWfmStereo(JNIEnv *, jobject, jboolean enabled)
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_example_sdr_NativeSdr_wfmStereoLocked(JNIEnv *, jobject) {
     return stream.wfm_stereo_locked.load(std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_enableDmr(JNIEnv*, jobject, jboolean enabled) {
+    stream.dmr.enable(enabled);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_selectDmrSlot(JNIEnv*, jobject, jint slot) {
+    stream.dmr.selectSlot(slot);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_clearDmrHistory(JNIEnv*, jobject) {
+    stream.dmr.clearHistory();
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_example_sdr_NativeSdr_dmrSnapshot(JNIEnv* env, jobject, jlong hz) {
+    const auto copy = stream.dmr.read();
+    if (copy.frequency != hz) return env->NewLongArray(0);
+    const auto& s = copy.state;
+    // Header followed by 3 current slots (unnumbered, TS1, TS2), then newest events first.
+    constexpr dmr::Snapshot layout{};
+    std::array<jlong,2+8*(layout.slots.size()+layout.history.size())> values{};
+    int pos = 0;
+    values[pos++] = s.frames;
+    values[pos++] = s.playing-1;
+    auto append = [&](const dmr::Status& value) {
+        values[pos++] = value.slot;
+        values[pos++] = value.kind;
+        values[pos++] = value.color;
+        values[pos++] = value.call.from;
+        values[pos++] = value.call.to;
+        values[pos++] = value.call.group;
+        values[pos++] = value.call.privacy;
+        values[pos++] = copy.wallMs-(copy.clock-value.at)/48;
+    };
+    for (const auto& slot : s.slots) append(slot);
+    for (int i = 0; i < s.historySize; ++i) append(s.history[i]);
+    auto result = env->NewLongArray(pos);
+    if (result) env->SetLongArrayRegion(result,0,pos,values.data());
+    return result;
 }
