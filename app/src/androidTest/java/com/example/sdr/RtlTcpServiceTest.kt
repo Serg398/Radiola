@@ -4,9 +4,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.decoders.ftx.FtxMode
+import com.example.sdr.receiver.ReceiverRetryPolicy
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.ui.receiver.ReceiverViewModel
 import com.example.sdr.sources.rtltcp.RtlTcpEndpoint
+import com.example.sdr.sources.usb.ReceiverFailure
 import com.example.sdr.sources.usb.ReceiverState
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
@@ -14,6 +16,7 @@ import org.junit.Test
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
+import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 
@@ -105,12 +108,25 @@ class RtlTcpServiceTest {
                     assertNotNull(service)
                     await(ReceiverState.Error)
                     assertEquals(0, runtime.session.decoders.ftxInformation().collectedSeconds)
+                    // The next connection closes mid-handshake. It must still be retryable.
+                    server.accept().use { client -> client.getOutputStream().write(header, 0, 4) }
+                    val incomplete = await(ReceiverState.Error)
+                    assertEquals(ReceiverFailure.START, incomplete.failure)
+                    assertEquals("Receiver failed: RTL-TCP server disconnected before sending the full header",
+                        incomplete.error)
                     val second = server.accept().use { client ->
                         client.getOutputStream().write(header)
                         await(ReceiverState.Running).also {
                             assertCollectingFt8()
-                            scenario.moveToState(Lifecycle.State.RESUMED)
-                            assertEquals(FtxMode.FT8, model.presentation.ftxMode)
+                            // Resuming a locked phone can outlast the five-second IQ timeout.
+                            val sender = Executors.newSingleThreadScheduledExecutor()
+                            try {
+                                val iq = ByteArray(32768) { 127 }
+                                sender.scheduleAtFixedRate({ client.getOutputStream().write(iq) }, 1, 1, SECONDS)
+                                scenario.moveToState(Lifecycle.State.RESUMED)
+                                assertEquals(ReceiverState.Running, runtime.session.snapshot().state)
+                                assertEquals(FtxMode.FT8, model.presentation.ftxMode)
+                            } finally { sender.shutdownNow() }
                         }
                     }
                     assertTrue(second.sessionId > first.sessionId)
@@ -122,7 +138,8 @@ class RtlTcpServiceTest {
                         runtime.stop()
                     }
                     assertNull(await(ReceiverState.Idle).error)
-                    server.soTimeout = 2500
+                    // Neither short handshake reset the backoff, so cover the third retry.
+                    server.soTimeout = ReceiverRetryPolicy.delayMs(2).toInt() + 500
                     assertThrows(SocketTimeoutException::class.java) { server.accept().close() }
                     instrumentation.runOnMainSync { assertFalse(runtime.tcpReconnecting) }
                 } finally {

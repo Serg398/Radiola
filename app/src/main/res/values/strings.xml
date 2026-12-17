@@ -2,6 +2,7 @@
 <resources>
     <string name="ui_rtl_tcp_timeout">RTL-TCP: no IQ data for 5 seconds. Check the server and network.</string>
     <string name="ui_rtl_tcp_disconnected">RTL-TCP server disconnected</string>
+    <string name="ui_rtl_tcp_incomplete_header">RTL-TCP server disconnected before sending the full header</string>
     <string name="ui_rtl_tcp_read_failed">RTL-TCP network read failed</string>
     <string name="ui_rtl_tcp_host">Server address</string>
     <string name="ui_rtl_tcp_port">Port</string>

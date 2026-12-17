@@ -70,11 +70,13 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
                 val target = requestedDevice ?: return -101
                 val opened = usbManager.openDevice(target) ?: return -101
                 connection = opened // Always owned, including exceptions and cancelled START.
+                // Let Bluetooth start playing silence while the tuner initializes, before PCM arrives.
+                if (!audio.start()) return ReceiverController.AUDIO_START_FAILED
                 NativeSdr.startStream(opened.fileDescriptor, hz)
             }
             if (result != 0) return result
             if (!available(device)) return -101
-            if (!audio.start()) return ReceiverController.AUDIO_START_FAILED
+            if (endpoint != null && !audio.start()) return ReceiverController.AUDIO_START_FAILED
             currentMode = mode; currentFrequency = hz
             decoders.tune(mode, hz)
             audio.setReceiving(true)

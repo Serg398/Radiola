@@ -64,6 +64,19 @@ class ReceiverControllerTest {
         fun start() { controller.start("usb", 100L, DemodulationMode.AM, ReceiverGain()); worker.drain() }
     }
 
+    @Test fun missingExceptionMessageStillIdentifiesStartFailure() {
+        for (message in listOf(null, "  ")) {
+            val f = Fixture()
+            f.hardware.starting = { throw java.io.IOException(message) }
+            f.start()
+            val state = f.controller.snapshot()
+            assertEquals(ReceiverState.Error, state.state)
+            assertEquals(ReceiverFailure.START, state.failure)
+            assertEquals("Receiver failed: IOException", state.error)
+            assertEquals(listOf("start:100", "stop"), f.hardware.calls)
+        }
+    }
+
     @Test fun retryCancellationClearsOnlyTransportErrors() {
         val f = Fixture()
         f.start()

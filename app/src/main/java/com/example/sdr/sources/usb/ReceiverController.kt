@@ -217,9 +217,11 @@ class ReceiverController(
         } catch (error: Exception) {
             synchronized(lock) {
                 if (!current(command)) return
+                val reason = error.message?.takeIf { it.isNotBlank() }
+                    ?: error.javaClass.simpleName.ifBlank { error.javaClass.name }
                 if (action == Action.Stop) publish(snapshot.copy(state = ReceiverState.Error, appliedHz = null,
-                    error = "Stop failed: ${error.message}", failure = ReceiverFailure.STOP))
-                else requestStop("Receiver failed: ${error.message}",
+                    error = "Stop failed: $reason", failure = ReceiverFailure.STOP))
+                else requestStop("Receiver failed: $reason",
                     if (action is Action.Start) ReceiverFailure.START else ReceiverFailure.OTHER)
             }
         }

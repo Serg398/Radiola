@@ -33,6 +33,8 @@ private fun Resources.receiverMessage(value: String): String {
         "USB device disconnected" -> getString(R.string.ui_usb_disconnected)
         "RTL-TCP IQ stream timed out" -> getString(R.string.ui_rtl_tcp_timeout)
         "RTL-TCP server disconnected" -> getString(R.string.ui_rtl_tcp_disconnected)
+        "Receiver failed: RTL-TCP server disconnected before sending the full header" ->
+            getString(R.string.ui_rtl_tcp_incomplete_header)
         "RTL-TCP network read failed" -> getString(R.string.ui_rtl_tcp_read_failed)
         "Headphones disconnected" -> getString(R.string.ui_headphones_disconnected)
         "Invalid WebSDR address" -> getString(R.string.ui_invalid_websdr)

@@ -3,6 +3,8 @@ package com.example.sdr.sources.rtltcp
 import android.os.ParcelFileDescriptor
 import com.example.sdr.NativeSdr
 import java.io.DataInputStream
+import java.io.EOFException
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.InetAddress
@@ -20,7 +22,7 @@ internal class RtlTcpConnection(private val resolve: (String) -> InetAddress = I
         socket.receiveBufferSize = 256 * 1024
         socket.soTimeout = 15_000 // rtl_tcp can take ~5 s to release its previous client.
         val lookup = try { dns.submit<InetAddress> { resolve(endpoint.host) } }
-            catch (_: RejectedExecutionException) { throw java.io.IOException("RTL-TCP DNS resolver is busy") }
+            catch (_: RejectedExecutionException) { throw IOException("RTL-TCP DNS resolver is busy") }
         resolution = lookup
         try {
             if (cancelled) lookup.cancel(true)
@@ -29,7 +31,11 @@ internal class RtlTcpConnection(private val resolve: (String) -> InetAddress = I
             socket.connect(InetSocketAddress(address, endpoint.port), 5000)
         } finally { resolution = null; lookup.cancel(true); dns.purge() }
         val header = ByteArray(12)
-        DataInputStream(socket.getInputStream()).readFully(header)
+        try {
+            DataInputStream(socket.getInputStream()).readFully(header)
+        } catch (error: EOFException) {
+            throw IOException("RTL-TCP server disconnected before sending the full header", error)
+        }
         val information = RtlTcpHeader.parse(header)
         check(!cancelled) { "RTL-TCP connection cancelled" }
         return ParcelFileDescriptor.fromSocket(socket).use { descriptor ->

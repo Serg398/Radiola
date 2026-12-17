@@ -2,6 +2,7 @@
 <resources>
     <string name="ui_rtl_tcp_timeout">RTL-TCP: нет IQ-данных более 5 секунд. Проверьте сервер и сеть.</string>
     <string name="ui_rtl_tcp_disconnected">Сервер RTL-TCP отключился</string>
+    <string name="ui_rtl_tcp_incomplete_header">Сервер RTL-TCP отключился до завершения передачи заголовка</string>
     <string name="ui_rtl_tcp_read_failed">Ошибка чтения потока RTL-TCP</string>
     <string name="ui_rtl_tcp_host">Адрес сервера</string>
     <string name="ui_rtl_tcp_port">Порт</string>

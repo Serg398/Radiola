@@ -34,6 +34,10 @@ class RussianLocalizationTest {
         val ru = context("ru")
         assertEquals("Аудиопоток остановился; переподключение", ru.receiverMessage("Audio stream stalled; reconnecting"))
         assertEquals("Ошибка настройки частоты: -5", ru.receiverMessage("Tune failed: -5"))
+        val incomplete = "Receiver failed: RTL-TCP server disconnected before sending the full header"
+        assertEquals("Сервер RTL-TCP отключился до завершения передачи заголовка; повторная попытка",
+            ru.receiverMessage("$incomplete; retrying"))
+        assertEquals("RTL-TCP server disconnected before sending the full header", context("en").receiverMessage(incomplete))
         val serverNotice = "Server: Receiver in New York / CQ TEST DE K1ABC"
         assertEquals("Сервер: Receiver in New York / CQ TEST DE K1ABC", ru.receiverMessage(serverNotice))
         assertEquals("CQ TEST DE K1ABC", ru.receiverMessage("CQ TEST DE K1ABC"))

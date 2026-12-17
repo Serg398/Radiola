@@ -7,14 +7,21 @@ import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.core.view.allViews
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.sources.usb.ReceiverState
 import com.example.sdr.ui.receiver.ReceiverViewModel
-import com.example.sdr.ui.receiver.Sidebar
 import com.example.sdr.ui.receiver.WaterfallView
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -41,28 +48,40 @@ class ReceiverLifecycleTest {
             }
         }
     }
-    private fun clickText(text: String) {
-        // Sidebar geometry is fixed in dp; OnePlus restricts accessibility roots for instrumentation.
-        val density = context.resources.displayMetrics.density
-        val x = (54 * density).toInt()
-        val index = listOf("Receiver", "Favorites", "Plugins", "Settings").indexOf(text)
-        require(index >= 0)
-        val y = ((46 + index * 36 + 18) * density).toInt()
-        val command = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input tap $x $y")
-        java.io.FileInputStream(command.fileDescriptor).use { it.readBytes() }
-        command.close()
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+    private fun ActivityScenario<MainActivity>.selectTab(label: Int, expectWaterfall: Boolean) {
+        // Read Compose semantics in-process. Some phones restrict external accessibility roots.
+        onActivity { activity ->
+            val name = activity.getString(label)
+            val tab = activity.window.decorView.allViews.filterIsInstance<RootForTest>()
+                .flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+                .single { node ->
+                    node.config.getOrNull(SemanticsProperties.Role) == Role.Tab &&
+                        node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(name) == true
+                }
+            assertTrue("Cannot select $name", tab.config[SemanticsActions.OnClick].action?.invoke() == true)
+        }
+        waitUntil {
+            var visible = false
+            onActivity { activity ->
+                visible = activity.window.decorView.allViews.any { it is WaterfallView && it.isShown }
+            }
+            visible == expectWaterfall
+        }
     }
     @Test fun settingsRetainsWaterfallAndFramesKeepTheirCaptureMetadata() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val online = (context.applicationContext as RadiolaApplication).webSdr
+            val previousSource = online.source
+            val previousPage = online.page
             try {
                 start(scenario)
+                scenario.onActivity { online.selectSource(ReceiverSource.USB) }
                 Thread.sleep(1200)
                 lateinit var history: WaterfallHistory
-                var before = 0L
                 scenario.onActivity {
                     val model = ViewModelProvider(it)[ReceiverViewModel::class.java]
-                    history = model.waterfallHistory; before = history.revision
+                    history = model.waterfallHistory
+                    assertTrue(it.window.decorView.allViews.any { view -> view is WaterfallView && view.isShown })
                     assertTrue(history.size > 10)
                     val spectrum = model.spectrumState.value!!
                     assertEquals(spectrum.timestampNanos, history.timestampAt(history.newestRow))
@@ -70,19 +89,27 @@ class ReceiverLifecycleTest {
                     assertTrue(spectrum.timestampNanos > 0 && spectrum.sessionId > 0)
                     assertEquals(2880000, spectrum.spanHz)
                 }
-                clickText("Settings")
+                scenario.selectTab(R.string.ui_settings, expectWaterfall = false)
+                var before = 0L
+                scenario.onActivity { before = history.revision }
                 Thread.sleep(1000)
                 scenario.onActivity {
                     assertSame(history, ViewModelProvider(it)[ReceiverViewModel::class.java].waterfallHistory)
                     assertTrue(history.revision > before)
                 }
-                clickText("Receiver")
+                scenario.selectTab(R.string.ui_receiver, expectWaterfall = true)
                 scenario.onActivity { assertSame(history, ViewModelProvider(it)[ReceiverViewModel::class.java].waterfallHistory) }
                 val first = NativeSdr.visualStats()[4]
                 Thread.sleep(2000)
                 val frames = NativeSdr.visualStats()[4] - first
                 assertTrue("Unexpected FFT cadence: $frames per 2s", frames in 50..65)
-            } finally { scenario.onActivity { runtime.stop() } }
+            } finally {
+                scenario.onActivity {
+                    runtime.stop()
+                    online.selectSource(previousSource)
+                    online.selectPage(previousPage)
+                }
+            }
         }
     }
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
