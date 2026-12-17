@@ -48,7 +48,10 @@ void Decoder::reset() {
 void Decoder::select(int slot) {
     if (selected_ == slot) return;
     selected_ = slot;
-    stopVoice();
+    if (state_.playing && slot != 0 && state_.playing != slot+1) {
+        state_.slots[state_.playing-1].audio = Audio::OtherSlot;
+        stopVoice();
+    }
 }
 
 void Decoder::stopVoice() {
@@ -91,11 +94,18 @@ void Decoder::detect() {
 }
 
 void Decoder::update(int slot, int kind, int color, Call call) {
+    // Keep the playback decision with each event, including past slot selections.
+    Audio audio = Audio::None;
+    if (call.privacy && kind != Terminator) audio = Audio::Encrypted;
+    else if (kind == Voice) {
+        if (!channels_[slot].clearVoice) audio = Audio::Unknown;
+        else audio = state_.playing == slot+1 ? Audio::Playing : Audio::OtherSlot;
+    }
     auto& previous = state_.slots[slot];
-    const bool changed = previous.kind != kind || previous.color != color ||
+    const bool changed = previous.kind != kind || previous.color != color || previous.audio != audio ||
         previous.call.from != call.from || previous.call.to != call.to ||
         previous.call.group != call.group || previous.call.privacy != call.privacy;
-    previous = {slot,kind,color,call,time_};
+    previous = {slot,kind,color,call,time_,audio};
     if (changed) {
         auto& log = state_.history;
         state_.historySize = std::min(state_.historySize+1, static_cast<int>(log.size()));
@@ -205,15 +215,13 @@ void Decoder::receive(const Candidate& hit, int continuation) {
     }
     ch.next = hit.start + 2*slotSamples;
     call.privacy = ch.privacy;
-    update(slot,Voice,color,call);
     if (ch.privacy || !ch.clearVoice) {
         if (state_.playing == slot+1) stopVoice();
-        return;
-    }
-    if ((selected_ == 0 || selected_ == slot) && (!state_.playing || state_.playing == slot+1)) {
+    } else if ((selected_ == 0 || selected_ == slot) && (!state_.playing || state_.playing == slot+1)) {
         state_.playing = slot+1;
         voice_.push(b);
     }
+    update(slot,Voice,color,call);
 }
 
 void Decoder::process(const float* frequency, int16_t* mono, size_t count) {

@@ -294,6 +294,8 @@
     <string name="dmr_history">Журнал</string>
     <string name="dmr_idle">Свободен</string>
     <string name="dmr_voice">Голос</string>
+    <string name="dmr_unknown">Неизвестный формат</string>
+    <string name="dmr_other_slot">Другой слот</string>
     <string name="dmr_end">Конец вызова</string>
     <string name="dmr_data">Данные</string>
     <string name="dmr_control">Служебный</string>

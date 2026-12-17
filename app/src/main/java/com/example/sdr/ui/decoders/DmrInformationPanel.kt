@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.R
+import com.example.sdr.decoders.dmr.DmrAudio
 import com.example.sdr.decoders.dmr.DmrBurst
 import com.example.sdr.decoders.dmr.DmrController
 import com.example.sdr.decoders.dmr.DmrInformation
@@ -76,9 +77,8 @@ internal fun DmrInformationPanel(info: DmrInformation, receiving: Boolean, contr
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(slotLabel(number), color = if (burst == null) C.secondaryText else C.primary,
                             fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(burst?.let { kindLabel(it) } ?: "—", color = if (info.playing == number) C.success else C.text,
-                            fontSize = 12.sp, maxLines = 1)
-                        if (burst?.privacy == true) Text(stringResource(R.string.dmr_privacy), color = C.warning, fontSize = 10.sp)
+                        if (burst == null) Text("—", color = C.secondaryText, fontSize = 12.sp)
+                        else BurstLabel(burst)
                     }
                     if (burst != null && burst.source != 0) Addresses(burst)
                 }
@@ -108,8 +108,7 @@ internal fun DmrInformationPanel(info: DmrInformation, receiving: Boolean, contr
                         Text(slotLabel(entry.slot), color = C.primary, fontSize = 11.sp)
                         Text(if (entry.colorCode >= 0) "CC ${entry.colorCode}" else "CC —",
                             Modifier.width(37.dp), color = C.secondaryText, fontSize = 11.sp)
-                        Text(kindLabel(entry), color = C.text, fontSize = 11.sp, maxLines = 1)
-                        if (entry.privacy) Text(stringResource(R.string.dmr_privacy), color = C.warning, fontSize = 10.sp)
+                        BurstLabel(entry, history = true)
                         if (entry.source != 0) Addresses(entry)
                     }
                 }
@@ -122,14 +121,26 @@ internal fun DmrInformationPanel(info: DmrInformation, receiving: Boolean, contr
 private fun slotLabel(slot: Int) = if (slot == 0) stringResource(R.string.dmr_direct) else "TS$slot"
 
 @Composable
-private fun kindLabel(burst: DmrBurst) = stringResource(when (burst.type) {
+private fun BurstLabel(burst: DmrBurst, history: Boolean = false) {
+    val (label, color) = when (burst.audio) {
+        DmrAudio.PLAYING -> R.string.dmr_voice to C.success
+        DmrAudio.ENCRYPTED -> R.string.dmr_privacy to C.warning
+        DmrAudio.UNKNOWN -> R.string.dmr_unknown to C.adaptive(Color(0xFF806000), Color(0xFFFFD75F))
+        DmrAudio.OTHER_SLOT -> R.string.dmr_other_slot to C.secondaryText
+        DmrAudio.NONE -> kindLabel(burst.type) to if (burst.type == 9) C.secondaryText else C.text
+    }
+    Text(stringResource(label), color = color, fontSize = if (history) 11.sp else 12.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+private fun kindLabel(type: Int) = when (type) {
     1 -> R.string.dmr_header
     2 -> R.string.dmr_end
     0, 3, 4, 5 -> R.string.dmr_control
     9 -> R.string.dmr_idle
-    16 -> R.string.dmr_voice
+    16 -> R.string.dmr_unknown
     else -> R.string.dmr_data
-})
+}
 
 @Composable
 private fun Addresses(burst: DmrBurst) {

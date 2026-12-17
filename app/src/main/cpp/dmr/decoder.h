@@ -3,10 +3,14 @@
 #include "voice.h"
 
 namespace dmr {
+// Wire values shared with DmrAudio in the Android snapshot.
+enum class Audio { None = 0, Encrypted = 1, Unknown = 2, OtherSlot = 3, Playing = 4 };
+
 struct Status {
     int slot = 0, kind = -1, color = -1; // slot 0 means an unnumbered mobile transmission
     Call call;
     int64_t at = 0;
+    Audio audio = Audio::None;
 };
 
 struct Snapshot {

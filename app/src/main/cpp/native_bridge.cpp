@@ -776,7 +776,7 @@ Java_com_example_sdr_NativeSdr_dmrSnapshot(JNIEnv* env, jobject, jlong hz) {
         values[pos++] = value.call.from;
         values[pos++] = value.call.to;
         values[pos++] = value.call.group;
-        values[pos++] = value.call.privacy;
+        values[pos++] = static_cast<jlong>(value.audio);
         values[pos++] = copy.wallMs-(copy.clock-value.at)/48;
     };
     for (const auto& slot : s.slots) append(slot);

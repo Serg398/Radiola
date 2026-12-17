@@ -115,13 +115,42 @@ static void voice() {
         assert(d.snapshot().slots[1].call.privacy == privacy);
         assert(d.snapshot().slots[2].call.privacy);
         assert(d.snapshot().playing == (privacy ? 0 : 2));
+        const auto expected = privacy ? Audio::Encrypted : Audio::Playing;
+        assert(d.snapshot().slots[1].audio == expected);
+        assert(d.snapshot().slots[2].audio == Audio::Encrypted);
         d.select(2);
         assert(!d.snapshot().playing);
+        assert(d.snapshot().slots[1].audio == (privacy ? Audio::Encrypted : Audio::OtherSlot));
+        assert(d.snapshot().history[1].audio == expected);
     }
     d.reset();
+    d.select(2);
+    send(d,header(false));
+    send(d,header(false),true);
     send(d,v);
+    send(d,v,true);
     send(d,Bits{});
-    assert(!d.snapshot().playing); // no validated privacy information yet
+    assert(d.snapshot().slots[1].audio == Audio::OtherSlot);
+    assert(d.snapshot().slots[2].audio == Audio::Playing);
+    assert(d.snapshot().history[0].audio == Audio::Playing);
+    assert(d.snapshot().history[1].audio == Audio::OtherSlot);
+    d.select(0);
+    assert(d.snapshot().playing == 3);
+    assert(d.snapshot().slots[2].audio == Audio::Playing);
+    for (int i = 0; i < 2; ++i) {
+        d.reset();
+        if (i) {
+            auto bad = header(false);
+            for (int bit=0; bit<90; ++bit) bad[bit] ^= bit%2;
+            send(d,bad);
+            send(d,Bits{},true);
+        }
+        send(d,v);
+        send(d,Bits{});
+        assert(d.snapshot().slots[1].audio == Audio::Unknown);
+        assert(d.snapshot().history[0].audio == Audio::Unknown);
+        assert(!d.snapshot().playing);
+    }
     d.clearHistory();
     assert(!d.snapshot().historySize);
     float noise[480];

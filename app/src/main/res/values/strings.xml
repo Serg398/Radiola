@@ -294,6 +294,8 @@
     <string name="dmr_history">Activity</string>
     <string name="dmr_idle">Idle</string>
     <string name="dmr_voice">Voice</string>
+    <string name="dmr_unknown">Unknown format</string>
+    <string name="dmr_other_slot">Other slot</string>
     <string name="dmr_end">Call ended</string>
     <string name="dmr_data">Data</string>
     <string name="dmr_control">Control</string>
