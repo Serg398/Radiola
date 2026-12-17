@@ -3,12 +3,25 @@ package com.example.sdr.platform
 import androidx.core.content.edit
 import android.content.Context
 import com.example.sdr.DemodulationMode
+import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.ReceiverGain
 import com.example.sdr.receiver.ReceiverSquelch
 import com.example.sdr.receiver.TuningStep
 
 class DisplaySettings(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("display", Context.MODE_PRIVATE)
+    internal fun bandTuning(band: LocalBand) = band.restore(
+        preferences.getLong("band_${band.name}_hz", 0),
+        preferences.getString("band_${band.name}_mode", null),
+    )
+
+    internal fun saveBandTuning(band: LocalBand, hz: Long, mode: DemodulationMode) {
+        preferences.edit {
+            putLong("band_${band.name}_hz", hz)
+            putString("band_${band.name}_mode", mode.name)
+        }
+    }
+
     fun waterfallTheme(): WaterfallTheme = WaterfallTheme.fromStored(preferences.getString("waterfall_theme", null))
     fun saveWaterfallTheme(value: WaterfallTheme) {
         preferences.edit { putString("waterfall_theme", value.name) }

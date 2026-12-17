@@ -52,6 +52,7 @@ import androidx.compose.runtime.derivedStateOf
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.receiver.offsetForBandwidth
 import com.example.sdr.ui.components.BandwidthControl
+import com.example.sdr.ui.components.LocalBandControl
 import com.example.sdr.ui.components.ModeControl
 import com.example.sdr.ui.components.SourcePlaybackControl
 import com.example.sdr.ui.components.WebSdrBandControl
@@ -359,6 +360,12 @@ internal fun ReceiverScreen(
                         enabled = !presentation.dmrSelected && (!remote || webSession.bandwidthAdjustable))
                     if (remote) WebSdrBandControl(webSession.bands, webSession.currentBand,
                         webSession.active, presentation::selectBand)
+                    else LocalBandControl(tunedHz) {
+                        encoderBrakeRequest++
+                        encoderRotating = false
+                        editingFrequency = false
+                        presentation.selectLocalBand(it)
+                    }
                     if (com.example.sdr.BuildConfig.PLUGINS_ENABLED) PluginPicker(plugins, source)
                     if (!remote && activeMode == DemodulationMode.WFM) StereoToggle(
                         activeMode == DemodulationMode.WFM, radio.wfmStereoEnabled, radio.wfmStereoLocked,

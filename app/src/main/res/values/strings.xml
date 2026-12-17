@@ -90,6 +90,10 @@
     <string name="ui_no_receivers">No receivers</string>
     <string name="ui_apply">Apply</string>
     <string name="ui_custom">Custom…</string>
+    <string name="band_air">Air</string>
+    <string name="band_marine">Marine</string>
+    <string name="band_70cm">70 cm</string>
+    <string name="band_meters">%1$s m</string>
     <string name="ui_band">BAND</string>
     <string name="ui_mode_short">MODE</string>
     <string name="ui_local">LOCAL</string>

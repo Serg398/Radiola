@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.favorites.FavoriteStation
 import com.example.sdr.favorites.FavoritesRepository
@@ -31,6 +32,7 @@ internal class ReceiverPresentation(
     val favorites: FavoritesRepository,
     private val local: () -> LocalReceiverState,
     private val usbStep: (Long) -> Unit, private val usbMode: (DemodulationMode) -> Unit,
+    private val usbBand: (LocalBand) -> Unit,
     private val usbBandwidth: (Int?) -> Unit,
     initialFtx: FtxMode? = null, private val onFtxChange: (FtxMode?) -> Unit = {},
 ) {
@@ -104,8 +106,8 @@ internal class ReceiverPresentation(
                             if (endpoint.host != usb.tcpHost || endpoint.port != usb.tcpPort) usb.stop()
                             usb.saveTcpEndpoint(endpoint)
                         }
-                        changeMode(value.mode)
                         usbStep(value.frequencyHz - local().frequencyHz)
+                        changeMode(value.mode)
                     }
                     if (value.ftx != null) selectFtx(value.ftx)
                     changeBandwidth(value.bandwidthHz)
@@ -247,6 +249,13 @@ internal class ReceiverPresentation(
         clearSelection()
         online.session.requestServerMode(id)
     }
+    fun selectLocalBand(band: LocalBand) {
+        if (online.source.online) return
+        cancelFavorite()
+        clearSelection()
+        usbBand(band)
+    }
+
     fun selectBand(index: Int) {
         val session = online.session
         if (ftxMode == null || online.source == ReceiverSource.OPEN_WEB_RX && session.active &&
