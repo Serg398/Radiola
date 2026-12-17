@@ -146,13 +146,6 @@ internal fun ReceiverPlots(
                             drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz > 0) .08f else .22f), Offset(channelLeft, 0f), Offset(channelLeft, size.height), .65.dp.toPx())
                             drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz < 0) .08f else .22f), Offset(channelRight, 0f), Offset(channelRight, size.height), .65.dp.toPx())
                             drawLine(RadiolaColors.receiveChannel.copy(alpha = 201f / 255f), Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
-                            if (!state.remote) {
-                                val height = 2.dp.toPx()
-                                ReceiverPlotGeometry.forEachVisibleBand(state.centerHz, state.spanHz) { band, left, right ->
-                                    drawRect(band.stripColor, Offset(left * size.width, size.height - height),
-                                        Size((right - left) * size.width, height))
-                                }
-                            }
                         }
                         Text(
                             "${state.fps} FPS",
@@ -163,6 +156,17 @@ internal fun ReceiverPlots(
                             color = Color.White.copy(alpha = .9f), fontSize = 9.sp, lineHeight = 11.sp,
                             style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                         )
+                    }
+                }
+            }
+            if (state.showWaterfall && !state.remote) {
+                Canvas(
+                    Modifier.fillMaxWidth().padding(start = ReceiverPlotGeometry.frequencyInset)
+                        .padding(vertical = 1.dp).height(1.dp)
+                ) {
+                    ReceiverPlotGeometry.forEachVisibleBand(state.centerHz, state.spanHz) { band, left, right ->
+                        drawRect(band.stripColor, Offset(left * size.width, 0f),
+                            Size((right - left) * size.width, size.height))
                     }
                 }
             }
