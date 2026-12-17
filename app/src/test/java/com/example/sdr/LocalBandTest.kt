@@ -2,11 +2,26 @@ package com.example.sdr
 
 import com.example.sdr.receiver.BandTuning
 import com.example.sdr.receiver.LocalBand
+import com.example.sdr.ui.receiver.ReceiverPlotGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LocalBandTest {
+    @Test fun waterfallClipsBandsToTheVisibleSpan() {
+        fun visible(center: Double, span: Int) = buildList {
+            ReceiverPlotGeometry.forEachVisibleBand(center, span) { band, left, right ->
+                add(Triple(band, left, right))
+            }
+        }
+        assertEquals(listOf(Triple(LocalBand.CM70, .1f, .6f), Triple(LocalBand.PMR, .9f, .91f)),
+            visible(438_000_000.0, 20_000_000))
+        assertEquals(listOf(Triple(LocalBand.M2, 0f, 1f)), visible(145_000_000.0, 500_000))
+        assertEquals(listOf(Triple(LocalBand.M2, .5f, 1f)), visible(144_000_000.0, 1_000_000))
+        assertEquals(listOf(Triple(LocalBand.M2, 0f, .5f)), visible(146_000_000.0, 1_000_000))
+        assertEquals(emptyList<Any>(), visible(147_000_000.0, 2_000_000))
+    }
+
     @Test fun manualTuningUsesInclusiveEdgesAndAllowsGaps() {
         assertEquals(12, LocalBand.entries.size)
         for (band in LocalBand.entries) {
