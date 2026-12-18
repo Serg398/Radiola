@@ -1,8 +1,19 @@
 package com.example.sdr.sources.websdr
 
+import android.text.Html
 import com.example.sdr.receiver.ReceiverBand
 
 internal object WebSdrBandParser {
+    private val nameField = Regex("""\bname\s*:\s*(['"])(.*?)\1""")
+
+    private fun bandName(chunk: String, index: Int): String {
+        val raw = nameField.find(chunk)?.groupValues?.get(2).orEmpty()
+        val text = if ('<' in raw || '&' in raw) {
+            Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
+        } else raw
+        return text.trim().ifEmpty { "Band ${index + 1}" }
+    }
+
     /** Read numeric band descriptors, without executing any server-supplied JavaScript. */
     fun parse(script: String): List<ReceiverBand> {
         val table = script.substringAfter("var bandinfo", "").substringBefore("var freqbands")
@@ -14,7 +25,7 @@ internal object WebSdrBandParser {
             val span = number("samplerate") * 1000
             val vfo = number("vfo", center / 1000) * 1000
             require(center.isFinite() && center >= 0 && span.isFinite() && span in 100.0..2_000_000_000.0)
-            ReceiverBand(index, Regex("\\bname\\s*:\\s*['\"]([^'\"]*)['\"]").find(chunk)?.groupValues?.get(1) ?: "Band ${index + 1}",
+            ReceiverBand(index, bandName(chunk, index),
                 center.toLong(), span.toInt(), vfo.toLong(), number("maxzoom", 0.0).toInt().coerceIn(0, 20),
                 (number("maxlinbw", 12.0) * 1000).takeIf { it.isFinite() }?.toInt()?.coerceIn(1000, 100_000) ?: 12_000)
         }
