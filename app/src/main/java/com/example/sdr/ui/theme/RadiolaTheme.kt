@@ -76,7 +76,7 @@ internal object RadiolaColors {
 }
 
 @Composable
-internal fun RadiolaTheme(content: @Composable () -> Unit) {
+internal fun RadiolaTheme(interfaceScalePercent: Int?, content: @Composable () -> Unit) {
     val context = LocalContext.current
     remember(context.applicationContext) {
         val preferences = context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE)
@@ -101,8 +101,10 @@ internal fun RadiolaTheme(content: @Composable () -> Unit) {
         surfaceVariant = RadiolaColors.sidebar, onSurfaceVariant = RadiolaColors.secondaryText,
         outline = RadiolaColors.border,
     )
-    MaterialTheme(colorScheme = scheme) {
-        // Keep the existing text metrics: changing colors must not alter layout.
-        CompositionLocalProvider(LocalTextStyle provides TextStyle.Default, content = content)
+    ReceiverScale(interfaceScalePercent) {
+        MaterialTheme(colorScheme = scheme) {
+            // Keep the existing text metrics: changing colors must not alter layout.
+            CompositionLocalProvider(LocalTextStyle provides TextStyle.Default, content = content)
+        }
     }
 }

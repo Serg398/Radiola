@@ -9,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -20,6 +19,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sdr.ui.theme.LocalSystemDensity
 import com.example.sdr.ui.theme.RadiolaColors
 
 @Composable
@@ -47,7 +47,8 @@ internal data class CompactMenuAnchor(val modifier: Modifier, val maxHeight: Dp)
 /** Leave room below the anchor so DropdownMenu never has to move above it. */
 @Composable
 internal fun rememberCompactMenuAnchor(): CompactMenuAnchor {
-    val density = LocalDensity.current
+    // DropdownMenu is measured in its own Android window.
+    val density = LocalSystemDensity.current
     val windowHeight = LocalWindowInfo.current.containerSize.height
     var maxHeight by remember(windowHeight, density) { mutableStateOf(240.dp) }
     return CompactMenuAnchor(Modifier.onGloballyPositioned { coordinates ->

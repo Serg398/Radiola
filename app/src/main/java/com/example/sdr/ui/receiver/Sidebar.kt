@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.R
+import com.example.sdr.ui.theme.LocalSystemDensity
 import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
 
@@ -50,9 +51,9 @@ internal fun Sidebar(selected: String, onSelect: (String) -> Unit) {
     var collapsed by rememberSaveable { mutableStateOf(false) }
     val sidebarWidth by animateDpAsState(if (collapsed) 40.dp else 116.dp,
         animationSpec = tween(220), label = "Sidebar width")
+    val threshold = with(LocalSystemDensity.current) { 24.dp.toPx() }
     Column(Modifier.width(sidebarWidth).fillMaxHeight().clipToBounds().background(RadiolaColors.sidebar)
-        .pointerInput(Unit) {
-            val threshold = 24.dp.toPx()
+        .pointerInput(threshold) {
             var distance = 0f
             detectHorizontalDragGestures(
                 onDragStart = { distance = 0f },

@@ -25,6 +25,7 @@
     <string name="ui_about">О приложении</string>
     <string name="ui_themes">Темы</string>
     <string name="ui_interface">Интерфейс</string>
+    <string name="ui_interface_scale">Масштаб интерфейса</string>
     <string name="ui_waterfall">Водопад</string>
     <string name="ui_standard">Стандартная</string>
     <string name="ui_classic">Классическая</string>
@@ -43,9 +44,9 @@
     <string name="ui_medium_short">СРЕДНЕ</string>
     <string name="ui_high_short">СИЛЬНО</string>
     <string name="ui_auto_short">АВТО</string>
-    <string name="ui_themes_backlight">Темы и подсветка</string>
+    <string name="ui_display_summary">Темы, масштаб и подсветка</string>
     <string name="ui_step_feedback">Шаг настройки и виброотклик</string>
-    <string name="ui_visual_settings">Интерфейс, водопад и S-метр</string>
+    <string name="ui_visual_settings">Интерфейс и водопад</string>
     <string name="ui_waterfall_help">Авто — палитра по теме интерфейса. Классическая — сине-жёлтая, янтарная — графитовая с тёплыми оттенками.</string>
     <string name="ui_step_help">В режиме АВТО шаг зависит от скорости вращения. Коснитесь валкодера, чтобы остановить инерцию.</string>
     <string name="ui_feedback_help">Короткая вибрация при вращении валкодера. Доступны уровни: выключено, слабый и средний.</string>

@@ -43,6 +43,7 @@ import com.example.sdr.sources.openwebrx.OpenWebRxDirectory
 import com.example.sdr.sources.websdr.WebSdrDirectory
 import com.example.sdr.sources.websdr.WebSdrReceiver
 import com.example.sdr.sources.websdr.WebSdrServerList
+import com.example.sdr.ui.theme.LocalSystemDensity
 import com.example.sdr.ui.theme.RadiolaColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -128,6 +129,7 @@ internal fun WebSdrMap(
     val warm = RadiolaColors.primary
     val muted = RadiolaColors.secondaryText
     val density = LocalDensity.current
+    val tapRadius = with(LocalSystemDensity.current) { 28.dp.toPx() }
     val labelSize = with(density) { 10.sp.toPx() }
     val labelGap = with(density) { 13.dp.toPx() }
     val labelSpacing = with(density) { 11.dp.toPx() }
@@ -172,11 +174,11 @@ internal fun WebSdrMap(
         .border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))) {
         if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { viewport = it }
             .pointerInput(Unit) { detectTransformGestures { centroid, pan, scale, _ -> transform(scale, pan, centroid) } }
-            .pointerInput(Unit) { detectTapGestures(
+            .pointerInput(tapRadius) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
                 onTap = { tap ->
                     val receiver = mapReceivers.minByOrNull { (point(it) - tap).getDistance() }
-                        ?.takeIf { (point(it) - tap).getDistance() < 28.dp.toPx() }
+                        ?.takeIf { (point(it) - tap).getDistance() < tapRadius }
                     selectReceiver(receiver)
                 },
             ) }) {
@@ -269,21 +271,34 @@ internal fun WebSdrMap(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(if (openWebRx) "OPENWEBRX" else "WEBSDR", color = warm, fontSize = 12.sp,
-                        lineHeight = 14.sp, letterSpacing = 2.sp, maxLines = 1)
-                    val time = if (updatedAt > 0) SimpleDateFormat("dd MMM HH:mm", locale).format(Date(updatedAt)) else ""
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (openWebRx) "OPENWEBRX" else "WEBSDR", color = warm, fontSize = 12.sp,
+                            lineHeight = 14.sp, letterSpacing = 2.sp, maxLines = 1)
+                        if (cached && !loading && !directoryFailed && !loadFailed) {
+                            Text(stringResource(R.string.ui_saved), color = muted, fontSize = 10.sp,
+                                lineHeight = 12.sp, maxLines = 1)
+                        }
+                    }
+                    val time = remember(updatedAt, locale) {
+                        if (updatedAt > 0) SimpleDateFormat("dd.MM HH:mm", locale).format(Date(updatedAt)) else null
+                    }
                     Text(when {
                         loadFailed -> stringResource(R.string.ui_map_unavailable)
                         loading -> stringResource(R.string.ui_loading_receivers)
                         directoryFailed && mapReceivers.isEmpty() -> stringResource(R.string.ui_load_receivers_failed)
                         directoryFailed -> stringResource(R.string.ui_update_failed_saved, mapReceivers.size)
-                        else -> listOfNotNull(stringResource(R.string.ui_receiver_count, mapReceivers.size), stringResource(R.string.ui_saved).takeIf { cached }, time.takeIf { it.isNotBlank() }).joinToString(" · ")
+                        else -> listOfNotNull(stringResource(R.string.ui_receiver_count, mapReceivers.size), time).joinToString(" · ")
                     }, color = if (directoryFailed || loadFailed) RadiolaColors.warning else muted,
                         fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = { refresh++ }, enabled = !loading, contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.width(48.dp).height(32.dp)) {
-                    Text(stringResource(R.string.ui_refresh), color = if (loading) muted else warm, fontSize = 11.sp)
+                TextButton(
+                    onClick = { refresh++ },
+                    enabled = !loading,
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    modifier = Modifier.widthIn(min = 48.dp).height(32.dp)
+                ) {
+                    Text(stringResource(R.string.ui_refresh), color = if (loading) muted else warm,
+                        fontSize = 11.sp, maxLines = 1)
                 }
             }
             if (!listMode) selectedReceiver?.let { receiver ->

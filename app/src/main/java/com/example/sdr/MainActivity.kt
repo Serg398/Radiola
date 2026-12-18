@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
     private var analogSignalMeter by mutableStateOf(true)
     private var waterfallTheme by mutableStateOf(WaterfallTheme.AUTO)
     private var screenAlwaysOn by mutableStateOf(true)
+    private var interfaceScalePercent by mutableStateOf<Int?>(null)
     private var appLanguage by mutableStateOf(AppLanguage.SYSTEM)
     private fun applyScreenAlwaysOn(enabled: Boolean) {
         screenAlwaysOn = enabled
@@ -237,9 +238,10 @@ class MainActivity : ComponentActivity() {
         signalMeterInertia = displaySettings.signalMeterInertia()
         analogSignalMeter = displaySettings.analogSignalMeter()
         waterfallTheme = displaySettings.waterfallTheme()
+        interfaceScalePercent = displaySettings.interfaceScalePercent()
         applyScreenAlwaysOn(displaySettings.screenAlwaysOn())
         setContent {
-            RadiolaTheme {
+            RadiolaTheme(interfaceScalePercent) {
                 ReceiverScreen(
                     presentation = model.presentation,
                     device = ReceiverDeviceState(
@@ -273,6 +275,7 @@ class MainActivity : ComponentActivity() {
                     display = ReceiverDisplayOptions(
                         appLanguage = appLanguage,
                         screenAlwaysOn = screenAlwaysOn,
+                        interfaceScalePercent = interfaceScalePercent,
                         waterfallTheme = waterfallTheme,
                         analogSignalMeter = analogSignalMeter,
                         signalMeterInertia = signalMeterInertia,
@@ -312,6 +315,10 @@ class MainActivity : ComponentActivity() {
                         onScreenAlwaysOnChange = {
                             applyScreenAlwaysOn(it)
                             displaySettings.saveScreenAlwaysOn(it)
+                        },
+                        onInterfaceScaleChange = {
+                            interfaceScalePercent = it
+                            displaySettings.saveInterfaceScalePercent(it)
                         },
                         onWaterfallThemeChange = {
                             waterfallTheme = it

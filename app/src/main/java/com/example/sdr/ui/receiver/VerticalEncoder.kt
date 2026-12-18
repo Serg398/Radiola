@@ -84,8 +84,8 @@ internal fun VerticalEncoder(
     var travel by remember { mutableFloatStateOf(0f) }
     var phase by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
+    // One visible rib interval is one tuning step at any interface scale.
     val pitch = with(density) { 18.dp.toPx() }
-    val notch = with(density) { 18.dp.toPx() }
     val scope = rememberCoroutineScope()
     var flingJob by remember { mutableStateOf<Job?>(null) }
     var idleJob by remember { mutableStateOf<Job?>(null) }
@@ -117,9 +117,9 @@ internal fun VerticalEncoder(
         activeStepHz = stepHz
         travel += amount
         phase = (phase - amount) % pitch
-        val steps = (travel / notch).toInt()
+        val steps = (travel / pitch).toInt()
         if (steps != 0) {
-            travel -= steps * notch
+            travel -= steps * pitch
             currentStep(steps * stepHz)
             currentTick()
         }
@@ -254,7 +254,7 @@ internal fun VerticalEncoder(
             )
             if (menuExpanded) {
                 // The button anchor sits inside the encoder's 6 × 4 dp padding.
-                val encoderInset = with(LocalDensity.current) { IntOffset(6.dp.roundToPx(), 4.dp.roundToPx()) }
+                val encoderInset = with(density) { IntOffset(6.dp.roundToPx(), 4.dp.roundToPx()) }
                 val position = remember(encoderInset) {
                     object : PopupPositionProvider {
                         override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,

@@ -8,6 +8,8 @@ import com.example.sdr.receiver.ReceiverGain
 import com.example.sdr.receiver.ReceiverSquelch
 import com.example.sdr.receiver.TuningStep
 
+internal val interfaceScalePercentages = 75..125 step 5
+
 class DisplaySettings(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("display", Context.MODE_PRIVATE)
     internal fun bandTuning(band: LocalBand) = band.restore(
@@ -37,8 +39,17 @@ class DisplaySettings(context: Context) {
         preferences.edit { putBoolean("analog_signal_meter", enabled) }
     }
 
-    fun screenAlwaysOn(): Boolean = preferences.getBoolean("screen_always_on", true)
+    fun interfaceScalePercent(): Int? = preferences.getInt("interface_scale_percent", 0)
+        .takeIf { it in interfaceScalePercentages }
 
+    fun saveInterfaceScalePercent(percent: Int?) {
+        preferences.edit {
+            if (percent == null) remove("interface_scale_percent")
+            else putInt("interface_scale_percent", percent)
+        }
+    }
+
+    fun screenAlwaysOn(): Boolean = preferences.getBoolean("screen_always_on", true)
     fun saveScreenAlwaysOn(enabled: Boolean) {
         preferences.edit { putBoolean("screen_always_on", enabled) }
     }

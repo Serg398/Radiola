@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +40,7 @@ import com.example.sdr.ui.theme.RadiolaColors
 @Composable
 internal fun BatteryClockIndicator(percent: Int, charging: Boolean) {
     val textColor = RadiolaColors.secondaryText.toArgb()
+    val clockSizePx = with(LocalDensity.current) { 12.sp.toPx() }
     Column(Modifier.width(IntrinsicSize.Max).height(28.dp), horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Center) {
         BatteryIndicator(percent, charging, Modifier.height(14.dp))
@@ -47,12 +49,13 @@ internal fun BatteryClockIndicator(percent: Int, charging: Boolean) {
                 format24Hour = "HH:mm"
                 format12Hour = "h:mm"
                 includeFontPadding = false
-                textSize = 12f
                 fontFeatureSettings = "tnum"
                 gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-                setTextColor(textColor)
             }
-        }, update = { it.setTextColor(textColor) }, modifier = Modifier.width(36.dp).height(14.dp))
+        }, update = {
+            it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, clockSizePx)
+            it.setTextColor(textColor)
+        }, modifier = Modifier.width(36.dp).height(14.dp))
     }
 }
 

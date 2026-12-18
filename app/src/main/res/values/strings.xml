@@ -25,6 +25,7 @@
     <string name="ui_about">About</string>
     <string name="ui_themes">Themes</string>
     <string name="ui_interface">Interface</string>
+    <string name="ui_interface_scale">Interface scale</string>
     <string name="ui_waterfall">Waterfall</string>
     <string name="ui_standard">Standard</string>
     <string name="ui_classic">Classic</string>
@@ -43,9 +44,9 @@
     <string name="ui_medium_short">MEDIUM</string>
     <string name="ui_high_short">HIGH</string>
     <string name="ui_auto_short">AUTO</string>
-    <string name="ui_themes_backlight">Themes and backlight</string>
+    <string name="ui_display_summary">Themes, scale and backlight</string>
     <string name="ui_step_feedback">Tuning step and tactile feedback</string>
-    <string name="ui_visual_settings">Interface, waterfall and S-meter</string>
+    <string name="ui_visual_settings">Interface and waterfall</string>
     <string name="ui_waterfall_help">Auto follows the interface theme. Classic uses blue and yellow; Amber uses graphite and warm tones.</string>
     <string name="ui_step_help">AUTO adjusts the step to rotation speed. Touch the wheel to stop inertia.</string>
     <string name="ui_feedback_help">Short clicks at the wheel detents, controlled by OFF / LIGHT / MEDIUM.</string>

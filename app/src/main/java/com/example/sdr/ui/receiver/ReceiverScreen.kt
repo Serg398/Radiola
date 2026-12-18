@@ -413,6 +413,7 @@ internal fun ReceiverScreen(
                         signalMeterInertia = display.signalMeterInertia, onSignalMeterInertiaChange = settings.onSignalMeterInertiaChange,
                         analogSignalMeter = display.analogSignalMeter, onAnalogSignalMeterChange = settings.onAnalogSignalMeterChange,
                         screenAlwaysOn = display.screenAlwaysOn, onScreenAlwaysOnChange = settings.onScreenAlwaysOnChange,
+                        interfaceScalePercent = display.interfaceScalePercent, onInterfaceScaleChange = settings.onInterfaceScaleChange,
                         waterfallTheme = display.waterfallTheme, onWaterfallThemeChange = settings.onWaterfallThemeChange,
                         appLanguage = display.appLanguage, onAppLanguageChange = settings.onAppLanguageChange,
                         onClose = { selected = "Receiver" }

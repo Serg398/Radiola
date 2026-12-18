@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -33,8 +35,13 @@ import com.example.sdr.platform.WaterfallTheme
 import com.example.sdr.platform.AppLanguage
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.sdr.platform.EncoderFeedback
+import com.example.sdr.platform.interfaceScalePercentages
 import com.example.sdr.receiver.TuningStep
 import com.example.sdr.ui.theme.RadiolaColors
+import com.example.sdr.ui.theme.interfaceScale
+import com.example.sdr.ui.theme.maxScalePercent
+import com.example.sdr.ui.theme.systemWindowWidthDp
+import kotlin.math.roundToInt
 
 private val settingsEdge get() = RadiolaColors.border
 private val settingsWarm get() = RadiolaColors.primary
@@ -42,7 +49,8 @@ private val settingsIvory get() = RadiolaColors.text
 private val settingsMuted get() = RadiolaColors.secondaryText
 
 private enum class SettingsPage(val title: String) {
-    ROOT("Settings"), DISPLAY("Display"), BACKLIGHT("Backlight"), SIGNAL_METER("S-meter"), METER_TYPE("Type"), METER_INERTIA("Inertia"),
+    ROOT("Settings"), DISPLAY("Display"), SCALE("Interface scale"), BACKLIGHT("Backlight"),
+    SIGNAL_METER("S-meter"), METER_TYPE("Type"), METER_INERTIA("Inertia"),
     ENCODER("Encoder"), STEP("Tuning step"), FEEDBACK("Tactile feedback"),
     ABOUT("About"), THEMES("Themes"), THEME("Interface"), WATERFALL("Waterfall"), LANGUAGE("Language")
 }
@@ -54,6 +62,7 @@ internal fun SettingsPanel(
     signalMeterInertia: SignalMeterInertia, onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
     analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
     screenAlwaysOn: Boolean, onScreenAlwaysOnChange: (Boolean) -> Unit,
+    interfaceScalePercent: Int?, onInterfaceScaleChange: (Int?) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO, onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
@@ -61,6 +70,8 @@ internal fun SettingsPanel(
 ) {
     var path by rememberSaveable { mutableStateOf(listOf(SettingsPage.ROOT)) }
     val page = path.last()
+    val scaleLimit = maxScalePercent(systemWindowWidthDp())
+    val selectedScale = interfaceScalePercent?.coerceAtMost(scaleLimit)
     fun back() { if (path.size > 1) path = path.dropLast(1) else onClose() }
     fun open(next: SettingsPage) { path = path + next }
     BackHandler { back() }
@@ -88,7 +99,8 @@ internal fun SettingsPanel(
                 when (page) {
                     SettingsPage.ROOT -> {
                         val sections = listOf(
-                            Triple(SettingsPage.DISPLAY, "Display", "Themes and backlight"),
+                            Triple(SettingsPage.DISPLAY, "Display", "Themes, scale and backlight"),
+                            Triple(SettingsPage.SIGNAL_METER, "S-meter", if (analogSignalMeter) "Analog" else "Digital"),
                             Triple(SettingsPage.ENCODER, "Encoder", "Tuning step and tactile feedback"),
                             Triple(SettingsPage.LANGUAGE, "Language", appLanguage.label),
                             Triple(SettingsPage.ABOUT, "About", stringResource(R.string.app_name))
@@ -109,13 +121,30 @@ internal fun SettingsPanel(
                         }
                     }
                     SettingsPage.DISPLAY -> {
-                        SettingsEntry("Themes", "Interface, waterfall and S-meter") { open(SettingsPage.THEMES) }
+                        SettingsEntry("Themes", "Interface and waterfall") { open(SettingsPage.THEMES) }
+                        SettingsEntry("Interface scale", selectedScale?.let { "$it%" } ?: autoScaleLabel()) {
+                            open(SettingsPage.SCALE)
+                        }
                         SettingsEntry("Backlight", if (screenAlwaysOn) "Lock" else "Auto") { open(SettingsPage.BACKLIGHT) }
+                    }
+                    SettingsPage.SCALE -> {
+                        SettingsChoice(autoScaleLabel(), selectedScale == null) { onInterfaceScaleChange(null) }
+                        val selectedRow = remember { BringIntoViewRequester() }
+                        interfaceScalePercentages.forEach { percent ->
+                            if (percent <= scaleLimit) {
+                                val active = selectedScale == percent
+                                SettingsChoice("$percent%", active,
+                                    if (active) Modifier.bringIntoViewRequester(selectedRow) else Modifier
+                                ) { onInterfaceScaleChange(percent) }
+                            }
+                        }
+                        LaunchedEffect(selectedScale) {
+                            if (selectedScale != null) selectedRow.bringIntoView()
+                        }
                     }
                     SettingsPage.THEMES -> {
                         SettingsEntry("Interface", RadiolaColors.selected.label) { open(SettingsPage.THEME) }
                         SettingsEntry("Waterfall", waterfallTheme.label) { open(SettingsPage.WATERFALL) }
-                        SettingsEntry("S-meter", if (analogSignalMeter) "Analog" else "Digital") { open(SettingsPage.SIGNAL_METER) }
                     }
                     SettingsPage.WATERFALL -> {
                         WaterfallTheme.entries.forEach { option ->
@@ -175,6 +204,12 @@ internal fun SettingsPanel(
             }
         }
     }
+}
+
+@Composable
+private fun autoScaleLabel(): String {
+    val percent = (interfaceScale(systemWindowWidthDp()) * 100).roundToInt()
+    return "${stringResource(R.string.ui_auto)} ($percent%)"
 }
 
 @Composable

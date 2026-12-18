@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.example.sdr.ui.theme.LocalSystemDensity
 import kotlin.math.abs
 import kotlin.math.sign
 
@@ -28,9 +29,9 @@ internal fun Modifier.plotNavigation(
     val currentStep by rememberUpdatedState(onStep)
     val currentZoomChange by rememberUpdatedState(onZoom)
     val currentContact by rememberUpdatedState(onContact)
-    return this.pointerInput(Unit) {
+    val minimumDistance = with(LocalSystemDensity.current) { 24.dp.toPx() }
+    return this.pointerInput(minimumDistance) {
         val plotInset = ReceiverPlotGeometry.frequencyInset.toPx()
-        val minimumDistance = 24.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             currentContact()
