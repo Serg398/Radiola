@@ -53,6 +53,7 @@ internal data class ReceiverDisplayOptions(
     val waterfallTheme: WaterfallTheme,
     val analogSignalMeter: Boolean,
     val signalMeterInertia: SignalMeterInertia,
+    val automaticDisplay: Boolean,
     val spectrumSmoothing: SpectrumSmoothing,
     val encoderFeedback: EncoderFeedback,
 )
@@ -79,6 +80,7 @@ internal data class ReceiverSettingsActions(
     val onWaterfallThemeChange: (WaterfallTheme) -> Unit,
     val onAnalogSignalMeterChange: (Boolean) -> Unit,
     val onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
+    val onAutomaticDisplayChange: (Boolean) -> Unit,
     val onSpectrumSmoothingChange: (SpectrumSmoothing) -> Unit,
     val onEncoderFeedbackChange: (EncoderFeedback) -> Unit,
 )

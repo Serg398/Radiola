@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
     private val receiverRates by lazy { NativeSdr.receiverRates() }
     private val displaySettings by lazy { DisplaySettings(this) }
     private var signalMeterInertia by mutableStateOf(SignalMeterInertia.MEDIUM)
+    private var automaticDisplay by mutableStateOf(true)
     private var spectrumSmoothing by mutableStateOf(SpectrumSmoothing.MEDIUM)
     private var analogSignalMeter by mutableStateOf(true)
     private var waterfallTheme by mutableStateOf(WaterfallTheme.CLASSIC)
@@ -239,6 +240,7 @@ class MainActivity : ComponentActivity() {
         receiverSquelch = displaySettings.receiverSquelch()
         NativeSdr.setSquelch(receiverSquelch.enabled, receiverSquelch.thresholdDbfs)
         signalMeterInertia = displaySettings.signalMeterInertia()
+        automaticDisplay = displaySettings.automaticDisplay()
         spectrumSmoothing = displaySettings.spectrumSmoothing()
         analogSignalMeter = displaySettings.analogSignalMeter()
         waterfallTheme = displaySettings.waterfallTheme()
@@ -285,6 +287,7 @@ class MainActivity : ComponentActivity() {
                         waterfallTheme = waterfallTheme,
                         analogSignalMeter = analogSignalMeter,
                         signalMeterInertia = signalMeterInertia,
+                        automaticDisplay = automaticDisplay,
                         spectrumSmoothing = spectrumSmoothing,
                         encoderFeedback = encoderFeedback,
                     ),
@@ -342,6 +345,10 @@ class MainActivity : ComponentActivity() {
                         onSignalMeterInertiaChange = {
                             signalMeterInertia = it
                             displaySettings.saveSignalMeterInertia(it)
+                        },
+                        onAutomaticDisplayChange = {
+                            automaticDisplay = it
+                            displaySettings.saveAutomaticDisplay(it)
                         },
                         onSpectrumSmoothingChange = {
                             spectrumSmoothing = it

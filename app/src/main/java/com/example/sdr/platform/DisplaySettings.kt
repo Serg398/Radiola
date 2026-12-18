@@ -44,6 +44,12 @@ class DisplaySettings(context: Context) {
         preferences.edit { putString("signal_meter_inertia", value.name) }
     }
 
+    internal fun automaticDisplay(): Boolean = preferences.getBoolean("automatic_display", true)
+
+    internal fun saveAutomaticDisplay(enabled: Boolean) {
+        preferences.edit { putBoolean("automatic_display", enabled) }
+    }
+
     internal fun spectrumSmoothing(): SpectrumSmoothing =
         SpectrumSmoothing.fromStored(preferences.getString("spectrum_smoothing", null))
 

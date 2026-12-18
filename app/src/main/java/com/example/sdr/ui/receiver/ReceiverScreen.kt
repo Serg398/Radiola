@@ -221,7 +221,7 @@ internal fun ReceiverScreen(
     }
     // Both sources move the RF image under the same fixed tuning cursor.
     val visibleCenterHz = if (encoderRotating) displayFrequencyHz else tunedHz.toDouble()
-    var automaticDisplay by rememberSaveable { mutableStateOf(false) }
+    val automaticDisplay = display.automaticDisplay
     var automaticLevels by remember { mutableStateOf<DisplayLevels?>(null) }
     val autoViewport by rememberUpdatedState(visibleCenterHz to visibleSpanHz)
     LaunchedEffect(automaticDisplay, activeSpectrum, plotsCovered) {
@@ -464,7 +464,7 @@ internal fun ReceiverScreen(
                                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
                                         RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
                                 spectrum = activeSpectrum, history = activeHistory, favorites = plotFavorites,
-                                onAutomatic = { automaticDisplay = !automaticDisplay },
+                                onAutomatic = { settings.onAutomaticDisplayChange(!automaticDisplay) },
                                 onFavorite = { station ->
                                     encoderBrakeRequest++
                                     encoderRotating = false
