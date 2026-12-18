@@ -17,6 +17,7 @@ struct Snapshot {
     std::array<Status,3> slots{};
     std::array<Status,24> history{};
     int historySize = 0;
+    int64_t historyVersion = 0;
     int64_t frames = 0;
     int playing = 0;
 };

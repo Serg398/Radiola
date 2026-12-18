@@ -37,17 +37,32 @@ internal data class DmrInformation(
     val playing: Int = -1,
     val active: List<DmrBurst> = emptyList(),
     val history: List<DmrBurst> = emptyList(),
+    val historyVersion: Long = -1,
 ) {
     companion object {
-        // Native snapshot: count, playing slot, 3 live records, then up to 24 events.
+        // Count, playing slot, history version, 3 live slots, then optional history.
+        private const val HEADER = 3
         private const val WIDTH = 8
-        fun unpack(raw: LongArray): DmrInformation {
-            if (raw.size < 2 + WIDTH * 3 || (raw.size - 2) % WIDTH != 0) return DmrInformation()
+        private const val HISTORY = HEADER + 3 * WIDTH
+        fun unpack(raw: LongArray, previous: DmrInformation = DmrInformation()): DmrInformation {
+            if (raw.size < HISTORY || (raw.size - HISTORY) % WIDTH != 0) return DmrInformation()
             fun read(i: Int) = DmrBurst(raw[i].toInt(), raw[i+1].toInt(), raw[i+2].toInt(),
                 raw[i+3].toInt(), raw[i+4].toInt(), raw[i+5] != 0L, DmrAudio.decode(raw[i+6].toInt()), raw[i+7])
-            val historyStart = 2 + 3 * WIDTH
-            val active = (2 until historyStart step WIDTH).filter { raw[it+1] >= 0 }.map(::read)
-            return DmrInformation(raw[0], raw[1].toInt(), active, (historyStart until raw.size step WIDTH).map(::read))
+            val active = buildList {
+                for (i in HEADER until HISTORY step WIDTH) if (raw[i+1] >= 0) add(read(i))
+            }
+            val version = raw[2]
+            val history = if (version == previous.historyVersion) previous.history else {
+                // IDs decrease by one per row. Retunes and clears also advance the
+                // version, so a row from a previous call cannot be reused by mistake.
+                val added = version - previous.historyVersion
+                List((raw.size - HISTORY) / WIDTH) { index ->
+                    if (added in 1L..index.toLong() && index - added < previous.history.size)
+                        previous.history[index - added.toInt()]
+                    else read(HISTORY + index * WIDTH)
+                }
+            }
+            return DmrInformation(raw[0], raw[1].toInt(), active, history, version)
         }
     }
 }
@@ -67,6 +82,12 @@ internal class DmrController {
         NativeSdr.selectDmrSlot(slot)
     }
 
-    fun snapshot(hz: Long) = DmrInformation.unpack(NativeSdr.dmrSnapshot(hz))
+    private var previous = DmrInformation()
+
+    @Synchronized
+    fun snapshot(hz: Long): DmrInformation {
+        val raw = NativeSdr.dmrSnapshot(hz, previous.historyVersion)
+        return DmrInformation.unpack(raw, previous).also { previous = it }
+    }
     fun clearHistory() = NativeSdr.clearDmrHistory()
 }

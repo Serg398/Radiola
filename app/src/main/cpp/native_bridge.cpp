@@ -759,16 +759,17 @@ Java_com_example_sdr_NativeSdr_clearDmrHistory(JNIEnv*, jobject) {
 }
 
 extern "C" JNIEXPORT jlongArray JNICALL
-Java_com_example_sdr_NativeSdr_dmrSnapshot(JNIEnv* env, jobject, jlong hz) {
+Java_com_example_sdr_NativeSdr_dmrSnapshot(JNIEnv* env, jobject, jlong hz, jlong knownHistory) {
     const auto copy = stream.dmr.read();
     if (copy.frequency != hz) return env->NewLongArray(0);
     const auto& s = copy.state;
-    // Header followed by 3 current slots (unnumbered, TS1, TS2), then newest events first.
+    // Always send live slots. A changed version includes the full log, possibly empty.
     constexpr dmr::Snapshot layout{};
-    std::array<jlong,2+8*(layout.slots.size()+layout.history.size())> values{};
+    std::array<jlong,3+8*(layout.slots.size()+layout.history.size())> values{};
     int pos = 0;
     values[pos++] = s.frames;
     values[pos++] = s.playing-1;
+    values[pos++] = s.historyVersion;
     auto append = [&](const dmr::Status& value) {
         values[pos++] = value.slot;
         values[pos++] = value.kind;
@@ -780,7 +781,9 @@ Java_com_example_sdr_NativeSdr_dmrSnapshot(JNIEnv* env, jobject, jlong hz) {
         values[pos++] = copy.wallMs-(copy.clock-value.at)/48;
     };
     for (const auto& slot : s.slots) append(slot);
-    for (int i = 0; i < s.historySize; ++i) append(s.history[i]);
+    if (knownHistory != s.historyVersion) {
+        for (int i = 0; i < s.historySize; ++i) append(s.history[i]);
+    }
     auto result = env->NewLongArray(pos);
     if (result) env->SetLongArrayRegion(result,0,pos,values.data());
     return result;

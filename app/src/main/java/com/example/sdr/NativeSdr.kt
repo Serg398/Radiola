@@ -27,7 +27,7 @@ object NativeSdr {
     external fun enableDmr(enabled: Boolean)
     external fun selectDmrSlot(slot: Int)
     external fun clearDmrHistory()
-    external fun dmrSnapshot(frequencyHz: Long): LongArray
+    external fun dmrSnapshot(frequencyHz: Long, knownHistory: Long): LongArray
     external fun rds(): RdsFrame
     external fun receiverRates(): IntArray
     external fun setFrequency(frequencyHz: Long): Int

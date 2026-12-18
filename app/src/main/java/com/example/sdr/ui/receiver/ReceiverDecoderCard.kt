@@ -77,8 +77,7 @@ internal fun ReceiverDecoderCard(
     ) {
         if (card.first == "dmr") androidx.compose.runtime.key(tunedHz, receiving) {
             val dmr = presentation.dmr
-            val info = decoderSnapshot(dmr, 150) { snapshot(tunedHz) }
-            com.example.sdr.ui.decoders.DmrInformationPanel(info, receiving, dmr)
+            com.example.sdr.ui.decoders.DmrInformationPanel(tunedHz, receiving, dmr)
         } else if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
             decoderSnapshot(decoders.sstv) { snapshot() }, decoders.sstv, activeMode, presentation::sstvTransport)
         else if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(

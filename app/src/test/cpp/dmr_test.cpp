@@ -73,6 +73,37 @@ static void send(Decoder& d, const Bits& b, bool second=false) {
     for (int i=0; i<1440; i+=97) d.process(samples+i,pcm+i,std::min(97,1440-i));
 }
 
+static void interpolation() {
+    VoiceInterpolator filter;
+    for (int i = 0; i < filter.taps; ++i) filter.process(12000);
+    for (auto v : filter.process(12000)) assert(v == 12000);
+    filter.reset();
+    for (auto v : filter.process(0)) assert(v == 0);
+
+    // 3.4 kHz is near the speech band edge. Its first image is at 4.6 kHz.
+    constexpr double pi = 3.141592653589793;
+    double real[2]{}, imag[2]{};
+    constexpr int length = 800;
+    for (int i = -80; i < length; ++i) {
+        const auto samples = filter.process(std::lround(16000 * std::sin(2*pi*3400*i/8000)));
+        if (i < 0) continue;
+        for (int j = 0; j < filter.phases; ++j) {
+            const double t = (i*filter.phases+j)/48000.0;
+            for (int k = 0; k < 2; ++k) {
+                const double angle = 2*pi*(k ? 4600 : 3400)*t;
+                real[k] += samples[j]*std::cos(angle);
+                imag[k] += samples[j]*std::sin(angle);
+            }
+        }
+    }
+    const double gain = std::hypot(real[0],imag[0]) * 2 / (length*filter.phases*16000);
+    const double image = std::hypot(real[1],imag[1]) / std::hypot(real[0],imag[0]);
+    std::printf("DMR 3400 Hz gain %.3f dB, 4600 Hz image %.1f dBc\n",
+                20*std::log10(gain),20*std::log10(image));
+    assert(std::abs(gain-1) < 0.001);
+    assert(image < 0.001);
+}
+
 static void vocoder() {
     // Synthetic zero-index AMBE parameters. The second Golay codeword
     // is whitened with the sequence for a zero first codeword.
@@ -93,10 +124,12 @@ static void vocoder() {
         for (int n=0; n<2880; ++n) nonzero += out.next()!=0;
     }
     assert(nonzero > 100);
+    for (int n=0; n<(VoiceInterpolator::taps-1)*VoiceInterpolator::phases; ++n) out.next();
     assert(out.next() == 0);
     out.push(b);
+    for (int i=0; i<901; ++i) out.next();
     out.reset();
-    assert(out.next() == 0);
+    for (int i=0; i<480; ++i) assert(out.next() == 0);
 }
 
 static void voice() {
@@ -151,8 +184,12 @@ static void voice() {
         assert(d.snapshot().history[0].audio == Audio::Unknown);
         assert(!d.snapshot().playing);
     }
+    const auto version = d.snapshot().historyVersion;
     d.clearHistory();
-    assert(!d.snapshot().historySize);
+    assert(!d.snapshot().historySize && d.snapshot().historyVersion > version);
+    const auto cleared = d.snapshot().historyVersion;
+    d.reset();
+    assert(d.snapshot().historyVersion > cleared);
     float noise[480];
     int16_t pcm[480];
     std::mt19937 rng(42);
@@ -170,6 +207,7 @@ static void voice() {
 
 int main() {
     protocol();
+    interpolation();
     vocoder();
     voice();
     std::puts("DMR link control, embedded LC, 4FSK, privacy, slot selection and noise passed");

@@ -41,7 +41,10 @@ void Decoder::reset() {
     candidate_ = {};
     pos_ = time_ = 0;
     searchAfter_ = 0;
+    // Keep event IDs unique across retunes, including resets to the same Hz.
+    const auto nextVersion = state_.historyVersion + 1;
     state_ = {};
+    state_.historyVersion = nextVersion;
     stopVoice();
 }
 
@@ -62,6 +65,7 @@ void Decoder::stopVoice() {
 
 void Decoder::clearHistory() {
     state_.historySize = 0;
+    ++state_.historyVersion;
     ++revision_;
 }
 
@@ -111,6 +115,7 @@ void Decoder::update(int slot, int kind, int color, Call call) {
         state_.historySize = std::min(state_.historySize+1, static_cast<int>(log.size()));
         std::move_backward(log.begin(),log.begin()+state_.historySize-1,log.begin()+state_.historySize);
         log.front() = previous;
+        ++state_.historyVersion;
     }
     ++state_.frames;
     ++revision_;
