@@ -346,7 +346,7 @@ internal fun ReceiverScreen(
                         .background(surface, RoundedCornerShape(5.dp)),
                 ) {
                 // Leave the middle free for the server view switch in both source layouts.
-                val meterWidth = (maxWidth / 2 - 148.dp).coerceAtLeast(0.dp)
+                val meterWidth = (maxWidth / 2 - 136.dp).coerceAtLeast(0.dp)
                 Row(Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
