@@ -104,7 +104,7 @@ class DmrAndroidTest {
             }
             val link = RtlTcpConnection()
             try {
-                SessionDecoders(onDmrEnabled = dmr::enable).use { decoders ->
+                SessionDecoders(onIqChanged = { mode, _ -> dmr.enable(mode == DecoderSelection.Dmr) }).use { decoders ->
                     NativeSdr.setDemodulation(DemodulationMode.NFM.nativeId)
                     decoders.select(DecoderSelection.Dmr)
                     decoders.tune(DemodulationMode.NFM, hz)

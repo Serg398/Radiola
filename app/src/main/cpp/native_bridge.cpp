@@ -17,6 +17,7 @@
 #include "wfm_demodulator.h"
 #include "nfm_demodulator.h"
 #include "dmr/stream.h"
+#include "lora/stream.h"
 #include "ssb_demodulator.h"
 #include "am_demodulator.h"
 #include "audio_agc.h"
@@ -68,6 +69,7 @@ struct StreamState {
     uint64_t rds_tuning = 0; // IQ callback only.
     NfmDemodulator nfm;
     dmr::Stream dmr;
+    lora::Stream lora;
     SsbDemodulator ssb;
     AmDemodulator am;
     AudioAgc audio_agc;
@@ -84,6 +86,7 @@ struct StreamState {
     RfGainController rf_gain_controller; // Protected by stream_mutex.
     std::array<std::atomic<int>, 6> bandwidths{}; // zero selects the profile default
     std::atomic<int> demodulation{0}; // 0=WFM, 1=AM, 2=NFM, 3=USB, 4=LSB, 5=CW
+    bool wasLora = false;
     int active_demodulation = 0; // IQ callback thread only
     std::atomic<bool> retune_audio{false};
     ChannelIqTap channel_iq;
@@ -163,29 +166,34 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     }
     const auto& profile = DspProfiles::modes[mode];
     const bool dmrActive = mode == 2 && stream.dmr.begin(stream.spectrum_session.load(), tuning);
-    const int bandwidth = channelBandwidth(mode, dmrActive);
+    const int loraWidth = mode == 2 ? stream.lora.bandwidth() : 0;
+    if (stream.wasLora && !loraWidth) stream.nfm.reset();
+    stream.wasLora = loraWidth != 0;
+    const int bandwidth = loraWidth ? loraWidth : channelBandwidth(mode, dmrActive);
     const int passband_offset = mode == 3 || mode == 4
         ? (mode == 3 ? 1 : -1) * (std::abs(profile.offsetHz) - profile.bandwidthHz / 2 + bandwidth / 2) : 0;
     if (mode == 0) stream.wfm.setBandwidth(bandwidth);
     else if (mode == 1) stream.am.setBandwidth(bandwidth);
-    else if (mode == 2) stream.nfm.setBandwidth(bandwidth);
-    else stream.ssb.setBandwidth(mode, bandwidth);
+    else if (mode == 2 && !loraWidth) stream.nfm.setBandwidth(bandwidth);
+    else if (mode >= 3) stream.ssb.setBandwidth(mode, bandwidth);
     stream.wfm.setFrequencyOffset(offsetHz);
     stream.am.setFrequencyOffset(offsetHz);
     stream.nfm.setFrequencyOffset(offsetHz);
     stream.ssb.setFrequencyOffset(offsetHz);
     stream.wfm.setStereo(stream.wfm_stereo_enabled.load(std::memory_order_relaxed));
-    auto* iqTap = stream.channel_iq.begin(stream.spectrum_session.load(std::memory_order_relaxed),
+    auto* iqTap = !loraWidth && stream.channel_iq.begin(stream.spectrum_session.load(std::memory_order_relaxed),
         tuning, mode, demodStarted, bandwidth, passband_offset) ? &stream.channel_iq : nullptr;
     std::array<int16_t, 4096> pcm{};
     std::array<float,2048> discriminator;
-    size_t audio_count = mode == 1
+    size_t audio_count = loraWidth
+        ? std::min(pcm.size() / 2, stream.lora.process(samples, length, stream.spectrum_session.load(), tuning))
+        : mode == 1
         ? stream.am.process(samples, length, pcm.data(), pcm.size() / 2, iqTap)
         : mode == 2 ? stream.nfm.process(samples, length, pcm.data(), pcm.size() / 2, iqTap,
             dmrActive ? discriminator.data() : nullptr)
         : mode >= 3 ? stream.ssb.process(samples, length, mode, pcm.data(), pcm.size() / 2, iqTap)
         : stream.wfm.process(samples, length, pcm.data(), pcm.size(), iqTap);
-    if (dmrActive) stream.dmr.process(discriminator.data(), pcm.data(), audio_count);
+    if (dmrActive && !loraWidth) stream.dmr.process(discriminator.data(), pcm.data(), audio_count);
     stream.wfm_stereo_locked.store(mode == 0 && stream.wfm.stereoLocked(), std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(stream.rds_mutex);
@@ -304,7 +312,8 @@ void calculate_spectrum(const SpectrumJob& job) {
         signal = std::max(signal, frame[i]);
     stream.fft_timing.record(visualNowNs() - fftStarted);
     if (!stream.spectrum_running.load(std::memory_order_acquire)) return;
-    const int effectiveWidth = channelBandwidth(job.mode, job.mode == 2 && stream.dmr.enabled());
+    const int loraWidth = job.mode == 2 ? stream.lora.bandwidth() : 0;
+    const int effectiveWidth = loraWidth ? loraWidth : channelBandwidth(job.mode, job.mode == 2 && stream.dmr.enabled());
     if (stream.tuning.load() == tuning && stream.demodulation.load() == job.mode && effectiveWidth == bandwidth)
         stream.channel_signal.store(signal, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(stream.spectrum_mutex);
@@ -741,6 +750,31 @@ Java_com_example_sdr_NativeSdr_setWfmStereo(JNIEnv *, jobject, jboolean enabled)
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_example_sdr_NativeSdr_wfmStereoLocked(JNIEnv *, jobject) {
     return stream.wfm_stereo_locked.load(std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_selectLora(JNIEnv*, jobject, jint sf, jint bandwidth, jint sync) {
+    stream.lora.select(sf, bandwidth, sync);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_example_sdr_NativeSdr_loraPacket(JNIEnv* env, jobject, jlong hz, jint known) {
+    const auto tuning = stream.tuning.load();
+    if (static_cast<int64_t>(tuning >> 32) != hz) return nullptr;
+    lora::Packet packet;
+    int64_t timeMs;
+    const auto count = stream.lora.read(stream.spectrum_session.load(), tuning, known, packet, timeMs);
+    if (!count) return nullptr;
+    auto result = env->NewByteArray(16 + packet.size);
+    if (!result) return nullptr;
+    const jbyte header[] = {jbyte(count), jbyte(count >> 8), jbyte(count >> 16), jbyte(count >> 24), jbyte(packet.cr)};
+    env->SetByteArrayRegion(result, 0, 5, header);
+    // Android ABIs are little-endian.
+    env->SetByteArrayRegion(result, 5, sizeof(timeMs), reinterpret_cast<const jbyte*>(&timeMs));
+    const jbyte radio[] = {jbyte(packet.sf), jbyte(packet.bandwidth / 62500), jbyte(packet.sync)};
+    env->SetByteArrayRegion(result, 13, sizeof(radio), radio);
+    env->SetByteArrayRegion(result, 16, packet.size, reinterpret_cast<const jbyte*>(packet.bytes.data()));
+    return result;
 }
 
 extern "C" JNIEXPORT void JNICALL

@@ -59,7 +59,7 @@ internal fun ModeControl(
             modifier = Modifier.heightIn(max = menuAnchor.maxHeight), containerColor = RadiolaColors.surface) {
             @Composable
             fun Entry(label: String, active: Boolean, enabled: Boolean = true, action: () -> Unit) {
-                Box(Modifier.width(40.dp).height(30.dp)
+                Box(Modifier.width(if (label.length > 5) 72.dp else 40.dp).height(30.dp)
                     .background(if (active) RadiolaColors.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
                     .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { expanded = false; action() },
                     contentAlignment = Alignment.Center) {
@@ -84,10 +84,12 @@ internal fun ModeControl(
                 Text(stringResource(R.string.ui_decoders), color = RadiolaColors.secondaryText, fontSize = 9.sp,
                     modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 3.dp))
             }
-            Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                DecoderSelection.forSource(source).forEach { item ->
-                    val enabled = ready && item.transport(mode, audioModes) != null
-                    Entry(item.label, active = decoder == item, enabled = enabled) { onDecoder(item) }
+            DecoderSelection.forSource(source).chunked(5).forEach { row ->
+                Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    row.forEach { item ->
+                        val enabled = ready && item.transport(mode, audioModes) != null
+                        Entry(item.label, active = decoder == item, enabled = enabled) { onDecoder(item) }
+                    }
                 }
             }
             if (remote) {

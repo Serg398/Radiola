@@ -24,10 +24,11 @@ import com.example.sdr.ui.theme.RadiolaColors
 
 @Composable
 internal fun CompactMenuEntry(label: String, selected: Boolean = false,
-    subtitle: String? = null, onClick: () -> Unit) {
+    subtitle: String? = null, rowHeight: Dp = if (subtitle == null) 30.dp else 38.dp,
+    onClick: () -> Unit) {
     val color = if (selected) RadiolaColors.onActiveMode else RadiolaColors.text
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)
-        .height(if (subtitle == null) 30.dp else 38.dp)
+        .height(rowHeight)
         .background(if (selected) RadiolaColors.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 10.dp), verticalArrangement = Arrangement.Center) {

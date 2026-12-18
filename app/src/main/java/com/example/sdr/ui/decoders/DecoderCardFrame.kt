@@ -9,12 +9,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.sdr.ui.theme.RadiolaColors
 
-internal val DecoderCardHeight = 160.dp
+internal val DecoderCardHeight = 144.dp
 
-/** FT8 card geometry shared by every modulation panel. */
+/** Built-in decoders share a single height. Plugins supply their own layout. */
 @Composable
 internal fun DecoderCardFrame(
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.height(DecoderCardHeight),
     sidebar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {

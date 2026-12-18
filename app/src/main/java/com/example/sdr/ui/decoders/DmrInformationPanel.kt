@@ -84,34 +84,29 @@ internal fun DmrInformationPanel(hz: Long, receiving: Boolean, control: DmrContr
             }
         }
     }
-    DecoderCardFrame(Modifier.fillMaxWidth().height(144.dp), sidebar = {
+    DecoderCardFrame(sidebar = {
         val locked = receiving && state.active.isNotEmpty()
         val cc = state.cc
         val slotDescription = stringResource(R.string.dmr_slot)
-        Column(Modifier.width(DecoderSidebarWidth).fillMaxHeight().padding(top = 3.dp),
-            verticalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("DMR", color = C.primary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("CC " + (cc?.takeIf { it >= 0 }?.toString() ?: "—"),
-                    color = if (locked) C.text else C.secondaryText, fontSize = 11.sp)
-            }
+        DecoderSidebar("DMR") {
+            Text("CC " + (cc?.takeIf { it >= 0 }?.toString() ?: "—"))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(Modifier.size(6.dp).background(if (locked) C.success else C.secondaryText, CircleShape))
                 Text(stringResource(when {
                     !receiving -> R.string.ui_stopped
                     locked -> R.string.dmr_sync
                     else -> R.string.dmr_search
-                }), color = if (locked) C.success else C.secondaryText, fontSize = 11.sp, maxLines = 1)
+                }), color = if (locked) C.success else C.secondaryText, maxLines = 1)
             }
             FrameCounter(state)
-            Row(Modifier.fillMaxWidth().height(25.dp).selectableGroup()
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(SidebarControlHeight).selectableGroup()
                 .semantics { contentDescription = slotDescription }
-                .background(C.plot, RoundedCornerShape(4.dp))) {
+                .background(C.plot, SidebarControlShape)) {
                 for (slot in 0..2) {
                     val selected = slot == control.selectedSlot
                     Box(Modifier.weight(if (slot == 0) 1.4f else 1f).fillMaxHeight()
-                        .background(if (selected) C.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
+                        .background(if (selected) C.activeMode else Color.Transparent, SidebarControlShape)
                         .selectable(selected, role = Role.RadioButton) { control.selectSlot(slot) },
                         contentAlignment = Alignment.Center) {
                         Text(if (slot == 0) stringResource(R.string.ui_auto_short) else "TS$slot",
@@ -129,7 +124,7 @@ internal fun DmrInformationPanel(hz: Long, receiving: Boolean, control: DmrContr
 
 @Composable
 private fun FrameCounter(state: DmrPanelState) {
-    Text(stringResource(R.string.dmr_frames, state.frames), color = C.secondaryText, fontSize = 11.sp)
+    Text(stringResource(R.string.dmr_frames, state.frames))
 }
 
 @Composable

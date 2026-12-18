@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,7 +91,7 @@ internal fun ReceiverPlots(
             .border(1.dp, edge, RoundedCornerShape(6.dp))
             .background(RadiolaColors.plot, RoundedCornerShape(6.dp))
     ) {
-        Column(Modifier.fillMaxSize().padding(4.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 2.dp)) {
             ReceiverPlotHeader(
                 stations = favorites,
                 centerHz = state.centerHz,
@@ -171,7 +172,9 @@ internal fun ReceiverPlots(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().height(18.dp).padding(start = ReceiverPlotGeometry.frequencyInset, end = 4.dp),
+                Modifier.fillMaxWidth().heightIn(min = 14.dp)
+                    .padding(start = ReceiverPlotGeometry.frequencyInset, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 for (fraction in listOf(-0.5, -0.25, 0.0, 0.25, 0.5)) {

@@ -8,6 +8,7 @@ import com.example.sdr.receiver.ReceiverConnectionState
 import androidx.compose.runtime.*
 import com.example.sdr.DemodulationMode
 import com.example.sdr.decoders.DecoderControls
+import com.example.sdr.decoders.DecoderInput
 import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.decoders.ftx.FtxMode
 import com.example.sdr.plugins.PluginManifest
@@ -126,6 +127,7 @@ internal class ReceiverPresentation(
     }
     val decoders: DecoderControls get() = if (online.source.online) online.session.decoders else usb.session.decoders
     val dmr get() = usb.session.dmr
+    val iqSelected get() = activeDecoder.input == DecoderInput.IQ
     val dmrSelected get() = activeDecoder == DecoderSelection.Dmr
     val audioModes get() = if (online.source.online) online.session.audioModes else null
     val activeDecoder: DecoderSelection get() {
@@ -148,7 +150,11 @@ internal class ReceiverPresentation(
                 session.bandwidthHz, session.state == ReceiverConnectionState.Connected)
         }
         val local = local()
-        val bandwidth = if (dmrSelected) DemodulationMode.NFM.bandwidthHz else local.bandwidthHz
+        val bandwidth = when (val decoder = activeDecoder) {
+            DecoderSelection.LoRa -> decoders.loraProfile.captureWidth
+            DecoderSelection.Dmr -> DemodulationMode.NFM.bandwidthHz
+            else -> decoder.lora?.captureWidth ?: local.bandwidthHz
+        }
         return ReceiverUiState(source, local.frequencyHz, local.mode, bandwidth, local.receiving)
     }
     init {
@@ -226,7 +232,7 @@ internal class ReceiverPresentation(
         if (decoder !in DecoderSelection.forSource(source)) return false
         if (source.online && !online.session.active) return false
         val transport = decoder.transport(state.mode, audioModes) ?: return false
-        if (decoder == DecoderSelection.Dmr && dmrSelected) return true
+        if (decoder.input == DecoderInput.IQ && activeDecoder == decoder) return true
         changeMode(transport)
         if (state.mode != transport) return false
         decoder.bandwidth(transport)?.let(::changeBandwidth)

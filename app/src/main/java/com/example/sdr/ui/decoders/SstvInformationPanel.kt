@@ -7,8 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,11 +31,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val sstvTransports = listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM)
+
 @Composable
 internal fun SstvInformationPanel(info: SstvInformation, decoder: SstvControls,
     transport: DemodulationMode, onTransport: (DemodulationMode) -> Unit, onExpand: () -> Unit) {
-    var modeMenu by remember { mutableStateOf(false) }
-    var transportMenu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf<SstvImage?>(null) }
     var saveStatus by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -69,30 +67,15 @@ internal fun SstvInformationPanel(info: SstvInformation, decoder: SstvControls,
         SstvStatus.UNSUPPORTED_RATE -> R.string.ui_sstv_low_rate
         SstvStatus.FAILED -> R.string.ui_sstv_failed
     })
-    DecoderCardFrame(Modifier.fillMaxWidth().height(160.dp), sidebar = {
+    DecoderCardFrame(sidebar = {
         DecoderSidebar("SSTV") {
-            Box {
-                Text((if (decoder.selectedMode == SstvControls.AUTO) stringResource(R.string.ui_auto) else decoder.selectedMode) + " ▾",
-                    color = RadiolaColors.text, modifier = Modifier.clickable { modeMenu = true })
-                DropdownMenu(modeMenu, { modeMenu = false }) {
-                    SstvControls.MODES.forEach { mode ->
-                        DropdownMenuItem(text = { Text(if (mode == SstvControls.AUTO) stringResource(R.string.ui_auto) else mode) },
-                            onClick = { decoder.selectMode(mode); modeMenu = false; saveStatus = "" })
-                    }
-                }
-            }
-            Box {
-                Text((if (transport == DemodulationMode.NFM) "FM" else transport.name) + " ▾",
-                    color = RadiolaColors.secondaryText, modifier = Modifier.clickable { transportMenu = true })
-                DropdownMenu(transportMenu, { transportMenu = false }) {
-                    listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM).forEach { value ->
-                        DropdownMenuItem(text = { Text(if (value == DemodulationMode.NFM) "FM" else value.name) },
-                            onClick = { transportMenu = false; onTransport(value) })
-                    }
-                }
-            }
-            if (image != null) Text(stringResource(R.string.ui_image_lines, image.lines, image.bitmap.height),
-                color = RadiolaColors.secondaryText, fontSize = 11.sp)
+            SidebarMenu(transport, sstvTransports,
+                label = { if (it == DemodulationMode.NFM) "FM" else it.name },
+                onSelect = onTransport)
+            SidebarMenu(decoder.selectedMode, SstvControls.MODES,
+                label = { if (it == SstvControls.AUTO) stringResource(R.string.ui_auto) else it },
+                onSelect = { decoder.selectMode(it); saveStatus = "" })
+            if (image != null) Text(stringResource(R.string.ui_image_lines, image.lines, image.bitmap.height))
         }
     }) {
         DecoderToolbar {

@@ -140,7 +140,7 @@ internal fun ReceiverScreen(
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val remote = source == ReceiverSource.WEB_SDR || openWebRx
     val tunedHz = uiState.frequencyHz
-    var imageExpanded by remember(tunedHz, source, selected, presentation.activeDecoder, plugin) { mutableStateOf(false) }
+    var decoderExpanded by remember(tunedHz, source, selected, presentation.activeDecoder, plugin) { mutableStateOf(false) }
     val activeMode = uiState.mode
     val activeBandwidth = uiState.bandwidthHz
     var remoteInput by remember { mutableStateOf("") }
@@ -355,7 +355,7 @@ internal fun ReceiverScreen(
                     BandwidthControl(activeMode, activeBandwidth,
                         if (remote) webSession.bandwidthDefault else bandwidthDefault, changeBandwidth,
                         if (remote) webSession.bandwidthOptions else BandwidthOptions.forMode(activeMode),
-                        enabled = !presentation.dmrSelected && (!remote || webSession.bandwidthAdjustable))
+                        enabled = !presentation.iqSelected && (!remote || webSession.bandwidthAdjustable))
                     if (remote) WebSdrBandControl(webSession.bands, webSession.currentBand,
                         webSession.active, presentation::selectBand)
                     else LocalBandControl(tunedHz) {
@@ -430,7 +430,8 @@ internal fun ReceiverScreen(
                     Modifier.fillMaxSize().padding(end = ReceiverPlotGeometry.encoderReserve),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-            if (showSpectrum || showWaterfall) ReceiverPlots(
+            val loraExpanded = decoderExpanded && presentation.activeDecoder.lora != null
+            if (!loraExpanded && (showSpectrum || showWaterfall)) ReceiverPlots(
                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
                     passbandOffsetHz, remote, automaticDisplay, automaticLevels, showSpectrum, showWaterfall,
                     if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
@@ -456,7 +457,7 @@ internal fun ReceiverScreen(
             ReceiverDecoderCard(
                 presentation, activeMode, ftxMode, plugin != null, radio.rdsInformation,
                 tunedHz, receiving, radio.wfmStereoEnabled, radio.wfmStereoLocked, plots.signalDbfs, source,
-                webSdrReceiverUrl, onImageExpand = { imageExpanded = true },
+                webSdrReceiverUrl, loraExpanded = loraExpanded, onExpandChange = { decoderExpanded = it },
             )
             if (plugin != null) {
                 PluginCard(plugins, pluginLayout, onLayout = { pluginLayout = it },
@@ -465,7 +466,7 @@ internal fun ReceiverScreen(
             }
                 }
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = imageExpanded && (presentation.faxSelected || presentation.sstvSelected),
+                    visible = decoderExpanded && (presentation.faxSelected || presentation.sstvSelected),
                     modifier = Modifier.fillMaxSize().padding(end = ReceiverPlotGeometry.encoderReserve),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
                         androidx.compose.animation.scaleIn(
@@ -478,10 +479,10 @@ internal fun ReceiverScreen(
                 ) {
                     if (presentation.sstvSelected) {
                         com.example.sdr.ui.decoders.SstvImageViewer(decoderSnapshot(presentation.decoders.sstv) { snapshot() },
-                            onClose = { imageExpanded = false })
+                            onClose = { decoderExpanded = false })
                     } else if (presentation.faxSelected) {
                         com.example.sdr.ui.decoders.FaxImageViewer(decoderSnapshot(presentation.decoders.fax) { snapshot() },
-                            onClose = { imageExpanded = false })
+                            onClose = { decoderExpanded = false })
                     }
                 }
                 VerticalEncoder(

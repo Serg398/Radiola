@@ -8,6 +8,7 @@ import com.example.sdr.DemodulationMode
 import com.example.sdr.NativeSdr
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.audio.AudioOutput
+import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.decoders.SessionDecoders
 import com.example.sdr.receiver.ReceiverGain
 import java.util.concurrent.Executors
@@ -25,7 +26,10 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
     @Volatile private var tcpCancelled = false
     val isTcp get() = requestedTcp != null
     internal val dmr = com.example.sdr.decoders.dmr.DmrController()
-    internal val decoders = SessionDecoders(context, dmr::enable)
+    internal val decoders = SessionDecoders(context) { selected, profile ->
+        dmr.enable(selected == DecoderSelection.Dmr)
+        NativeSdr.selectLora(profile?.sf ?: -1, profile?.bandwidth ?: 0, profile?.sync ?: 0)
+    }
     @Volatile private var currentMode = DemodulationMode.WFM
     private var currentFrequency = 0L
     private val plugins = (context?.applicationContext as? com.example.sdr.RadiolaApplication)?.plugins

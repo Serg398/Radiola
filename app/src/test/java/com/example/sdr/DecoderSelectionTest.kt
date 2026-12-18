@@ -7,10 +7,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DecoderSelectionTest {
-    @Test fun onlyIqSourcesOfferDmr() {
+    @Test fun onlyIqSourcesOfferRadioDecoders() {
         for (source in ReceiverSource.entries) {
             val expected = listOf("FT8", "FT4", "FAX", "SSTV")
-            assertEquals(if (source.online) expected else expected + "DMR",
+            assertEquals(if (source.online) expected else expected + listOf("DMR", "LoRa", "MeshCore", "Meshtastic"),
                 DecoderSelection.forSource(source).map { it.label })
         }
     }

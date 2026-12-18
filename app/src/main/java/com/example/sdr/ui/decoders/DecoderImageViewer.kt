@@ -24,7 +24,18 @@ import com.example.sdr.ui.theme.RadiolaColors
 
 @Composable
 internal fun BoxScope.ExpandImageButton(enabled: Boolean, expandDescription: String, onExpand: () -> Unit) {
-    Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(32.dp)
+    DecoderExpandButton(enabled, expandDescription, onExpand,
+        Modifier.align(Alignment.TopEnd).padding(7.dp).size(32.dp))
+}
+
+@Composable
+internal fun DecoderExpandButton(
+    enabled: Boolean,
+    expandDescription: String,
+    onExpand: () -> Unit,
+    modifier: Modifier,
+) {
+    Box(modifier
         .clip(RoundedCornerShape(10.dp))
         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
             RadiolaColors.surface.copy(alpha = .78f), RadiolaColors.surface.copy(alpha = .48f))))
@@ -69,7 +80,7 @@ internal fun DecoderImageViewer(
             Text(mode, color = RadiolaColors.secondaryText, fontSize = 11.sp)
             Text(lines, color = RadiolaColors.secondaryText, fontSize = 10.sp)
             Spacer(Modifier.weight(1f))
-            ImageCloseButton(onClose)
+            DecoderCloseButton(onClose)
         }
         Box(Modifier.fillMaxWidth().weight(1f)
             .border(.5.dp, RadiolaColors.border, RoundedCornerShape(3.dp)).padding(1.dp).clipToBounds()) {
@@ -79,7 +90,7 @@ internal fun DecoderImageViewer(
 }
 
 @Composable
-private fun ImageCloseButton(onClose: () -> Unit) {
+internal fun DecoderCloseButton(onClose: () -> Unit) {
     val color = RadiolaColors.primary
     val closeLabel = stringResource(R.string.ui_close)
     Box(Modifier.size(30.dp).clip(RoundedCornerShape(50))

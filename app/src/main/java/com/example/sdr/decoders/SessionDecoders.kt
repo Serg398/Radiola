@@ -41,6 +41,8 @@ internal interface SstvControls {
 
 /** UI commands. Only the transport may start a stream or submit audio. */
 internal interface DecoderControls {
+    val loraProfile: LoraProfile
+    fun configureLora(profile: LoraProfile)
     val selection: DecoderSelection
     fun select(value: DecoderSelection)
     val fax: FaxControls
@@ -58,13 +60,22 @@ internal interface DecoderControls {
 /** The selection survives transport gaps. Each stream has its own sample clock. */
 internal class SessionDecoders(
     context: Context? = null,
-    private val onDmrEnabled: ((Boolean) -> Unit)? = null,
+    private val onIqChanged: ((DecoderSelection, LoraProfile?) -> Unit)? = null,
 ) : DecoderControls, AutoCloseable {
-    private var dmrEnabled = false
-    private fun enableDmr(value: Boolean) {
-        if (dmrEnabled == value) return
-        dmrEnabled = value
-        onDmrEnabled?.invoke(value)
+    override var loraProfile by mutableStateOf(LoraProfile())
+        private set
+    @Synchronized override fun configureLora(profile: LoraProfile) {
+        if (loraProfile == profile) return
+        loraProfile = profile
+        if (iq == DecoderSelection.LoRa) onIqChanged?.invoke(iq, profile)
+    }
+
+    private var iq = DecoderSelection.None
+    private fun selectIq(value: DecoderSelection) {
+        val next = if (value.input == DecoderInput.IQ) value else DecoderSelection.None
+        if (iq == next) return
+        iq = next
+        onIqChanged?.invoke(next, if (next == DecoderSelection.LoRa) loraProfile else next.lora)
     }
 
     private val cw = CwDecodeWorker(context)
@@ -80,7 +91,7 @@ internal class SessionDecoders(
     private var frequency = 0L
 
     @Synchronized override fun select(value: DecoderSelection) {
-        if (selection == value || value.input == DecoderInput.IQ && onDmrEnabled == null) return
+        if (selection == value || value.input == DecoderInput.IQ && onIqChanged == null) return
         selection = value
         applySelection()
     }
@@ -102,7 +113,7 @@ internal class SessionDecoders(
         val selected = selection.takeIf { mode in it.transports } ?: DecoderSelection.None
         val previous = input
         input = DecoderSelection.None
-        enableDmr(selected == DecoderSelection.Dmr)
+        selectIq(selected)
         cw.configure(mode == DemodulationMode.CW, frequency)
         if (selected.ftx != null || previous.ftx != null) ftx.configure(selected.ftx, frequency)
         if (selected == DecoderSelection.Fax || previous == DecoderSelection.Fax)
@@ -118,7 +129,7 @@ internal class SessionDecoders(
             DecoderSelection.Ft8, DecoderSelection.Ft4 -> ftx.offer(samples, count, rate, channels)
             DecoderSelection.Fax -> faxWorker.value.offer(samples, count, rate, channels)
             DecoderSelection.Sstv -> sstvWorker.value.offer(samples, count, rate, channels)
-            DecoderSelection.None, DecoderSelection.Dmr -> Unit
+            else -> Unit
         }
     }
 
@@ -137,7 +148,7 @@ internal class SessionDecoders(
 
     @Synchronized override fun close() {
         input = DecoderSelection.None
-        enableDmr(false)
+        selectIq(DecoderSelection.None)
         cw.close()
         ftx.close()
         if (faxWorker.isInitialized()) faxWorker.value.close()

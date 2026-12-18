@@ -46,13 +46,11 @@ internal fun ModulationInformationPanel(
     serverUrl: String? = null,
     otherModes: @Composable () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().height(DecoderCardHeight)) {
     if (ftxMode != null) FtxInformationRoute(ftxMode, ftx, onFtxClear, source, serverUrl)
     else when (mode) {
         DemodulationMode.WFM -> WfmInformationPanel(information, frequencyHz, streaming, stereo, signalDbfs)
         DemodulationMode.CW -> CwInformationPanel(cw, onCwClear, cwDecodeEnabled, onCwDecodeChange, cwBackend, onCwBackendChange)
         else -> otherModes()
-    }
     }
 }
 
@@ -72,10 +70,10 @@ private fun WfmInformationPanel(
     }.joinToString("  /  ")
     DecoderCardFrame(sidebar = {
         DecoderSidebar("WFM") {
-            Text(if (streaming) if (stereo) stringResource(R.string.ui_stereo) else stringResource(R.string.ui_mono) else "",
-                color = RadiolaColors.secondaryText)
-            Text(if (streaming) "%.0f dBFS".format(Locale.US, signalDbfs) else "",
-                color = RadiolaColors.secondaryText)
+            if (streaming) {
+                Text(stringResource(if (stereo) R.string.ui_stereo else R.string.ui_mono))
+                Text("%.0f dBFS".format(Locale.US, signalDbfs))
+            }
         }
     }) {
         DecoderToolbar {

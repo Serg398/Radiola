@@ -8,11 +8,8 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -34,9 +31,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+private val faxFormats = listOf(576, 288).flatMap { ioc ->
+    listOf(120, 60, 90, 240).map { lpm -> lpm to ioc }
+}
+
 @Composable
 internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onExpand: () -> Unit = {}) {
-    var formatMenu by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf<FaxInformation?>(null) }
     val expandDescription = stringResource(R.string.ui_expand_fax)
@@ -65,21 +65,14 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onE
     fun saveImage() {
         if (info.lines > 0) { saving = info; save.launch("Radiola-FAX-${System.currentTimeMillis()}.png") }
     }
-    DecoderCardFrame(modifier = Modifier.fillMaxWidth().height(160.dp), sidebar = {
+    DecoderCardFrame(sidebar = {
         DecoderSidebar("FAX") {
-            Text(stringResource(R.string.ui_usb_3khz), color = RadiolaColors.secondaryText)
-            Box {
-                Text("${info.lpm} / ${info.ioc} \u25be", color = RadiolaColors.text,
-                    fontSize = 13.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                    modifier = Modifier.clickable { formatMenu = true })
-                DropdownMenu(formatMenu, { formatMenu = false }) {
-                    for (ioc in listOf(576, 288)) for (lpm in listOf(120, 60, 90, 240)) {
-                        DropdownMenuItem(text = { Text("$lpm LPM / IOC $ioc") },
-                            onClick = { formatMenu = false; decoder.format(lpm, ioc) })
-                    }
-                }
-            }
-            Text(stringResource(R.string.ui_line_count, info.lines), color = RadiolaColors.secondaryText)
+            Text(stringResource(R.string.ui_usb_3khz))
+            SidebarMenu(info.lpm to info.ioc, faxFormats,
+                label = { (lpm, ioc) -> "$lpm LPM / IOC $ioc" },
+                selectedLabel = "${info.lpm} / ${info.ioc}",
+                onSelect = { (lpm, ioc) -> decoder.format(lpm, ioc) })
+            Text(stringResource(R.string.ui_line_count, info.lines))
         }
     }) {
             DecoderToolbar {
