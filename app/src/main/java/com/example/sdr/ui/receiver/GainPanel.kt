@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -40,18 +41,22 @@ import com.example.sdr.ui.theme.RadiolaColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val GainThumbRadius = 6.dp
+
 @Composable
 internal fun GainPanel(gain: ReceiverGain, gainSteps: List<Int>, onChange: (ReceiverGain) -> Unit, modifier: Modifier = Modifier) {
     val value = if (gain.rfAgc) stringResource(R.string.ui_auto_short)
         else stringResource(R.string.ui_tcp_gain_value, gain.gainTenthsDb / 10.0)
     val readoutWidth = 46.dp
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val sliderHeight = 20.dp
+    // Balance the touch area below the visible thumb without shrinking the slider.
+    Column(modifier.padding(top = sliderHeight / 2 - GainThumbRadius), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             GainToggle("RF AGC", gain.rfAgc, Modifier.weight(.8f)) { onChange(gain.copy(rfAgc = !gain.rfAgc)) }
             GainToggle("AUDIO AGC", gain.audioAgc, Modifier.weight(1f)) { onChange(gain.copy(audioAgc = !gain.audioAgc)) }
             GainToggle("BIAS-T", gain.biasT, Modifier.width(readoutWidth)) { onChange(gain.copy(biasT = !gain.biasT)) }
         }
-        Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().height(sliderHeight), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             GainSlider(gain, gainSteps, onChange, Modifier.weight(1f).fillMaxHeight())
             Box(Modifier.width(readoutWidth), contentAlignment = Alignment.CenterEnd) {
@@ -114,7 +119,7 @@ private fun GainSlider(
         val start = Offset(thickness / 2, y)
         drawLine(RadiolaColors.border, start, Offset(size.width - thickness / 2, y), thickness, StrokeCap.Round)
         drawLine(color, start, thumb, thickness, StrokeCap.Round)
-        drawCircle(RadiolaColors.surface, 6.dp.toPx(), thumb)
+        drawCircle(RadiolaColors.surface, GainThumbRadius.toPx(), thumb)
         drawCircle(color, 5.dp.toPx(), thumb)
         drawCircle(RadiolaColors.surface, 2.dp.toPx(), thumb)
     }

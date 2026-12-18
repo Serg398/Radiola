@@ -70,7 +70,8 @@ internal fun Sidebar(selected: String, onSelect: (String) -> Unit) {
         }) {
         val labelAlpha = ((sidebarWidth.value - 40f) / 76f).coerceIn(0f, 1f)
         Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(116.dp)
-            .height(46.dp).padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
+            .padding(start = 12.dp, top = ReceiverHeaderTop).height(ReceiverHeaderHeight),
+            contentAlignment = Alignment.CenterStart) {
             Text(stringResource(R.string.app_name).uppercase(Locale.ROOT),
                 modifier = Modifier.alpha(labelAlpha), color = RadiolaColors.primary, fontSize = 18.sp,
                 fontWeight = FontWeight.Light, letterSpacing = 0.3.sp, maxLines = 1)

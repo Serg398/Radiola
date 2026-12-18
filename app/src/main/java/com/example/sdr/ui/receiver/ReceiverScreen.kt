@@ -63,6 +63,9 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal val ReceiverHeaderTop = 6.dp
+internal val ReceiverHeaderHeight = 52.dp
+
 private val backdrop get() = RadiolaColors.background
 private val surface get() = RadiolaColors.surface
 private val edge get() = RadiolaColors.border
@@ -250,11 +253,11 @@ internal fun ReceiverScreen(
                 selected = it
             })
         Column(
-            Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
+            Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, end = 8.dp, top = ReceiverHeaderTop, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(84.dp)) {
-                Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().height(ReceiverHeaderHeight + 4.dp + 28.dp)) {
+                Row(Modifier.fillMaxWidth().height(ReceiverHeaderHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!serverMode) {
                 if (remote) {
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
