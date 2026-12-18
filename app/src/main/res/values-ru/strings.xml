@@ -90,6 +90,10 @@
     <string name="ui_no_receivers">Нет серверов</string>
     <string name="ui_apply">Применить</string>
     <string name="ui_custom">Своя…</string>
+    <string name="band_air">Авиа</string>
+    <string name="band_marine">Морской</string>
+    <string name="band_70cm">70 см</string>
+    <string name="band_meters">%1$s м</string>
     <string name="ui_band">ДИАПАЗОН</string>
     <string name="ui_mode_short">МОДУЛЯЦИЯ</string>
     <string name="ui_local">ЛОКАЛЬНО</string>

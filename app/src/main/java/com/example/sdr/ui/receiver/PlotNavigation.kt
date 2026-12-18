@@ -14,7 +14,7 @@ import kotlin.math.sign
 
 /** Drag the RF image under the fixed tuning cursor; two fingers exclusively zoom. */
 @Composable
-internal fun Modifier.waterfallNavigation(
+internal fun Modifier.plotNavigation(
     visibleSpanHz: Int,
     zoom: Float,
     maxZoom: Float = 16f,

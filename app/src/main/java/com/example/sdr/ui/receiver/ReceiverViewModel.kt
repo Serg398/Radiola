@@ -18,6 +18,7 @@ import com.example.sdr.decoders.ftx.FtxMode
 import com.example.sdr.platform.DisplaySettings
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.ui.receiver.LocalReceiverState
+import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.ReceiverGain
 import com.example.sdr.ui.receiver.ReceiverPresentation
 import com.example.sdr.receiver.ReceiverSquelch
@@ -34,7 +35,7 @@ class ReceiverViewModel(application: Application, private val savedState: SavedS
             favorites = com.example.sdr.favorites.FavoritesRepository(application),
             local = { LocalReceiverState(frequencyHz, demodulationMode,
                 runtime.snapshot.state == ReceiverState.Running, runtime.bandwidth(demodulationMode)) },
-            usbStep = ::stepFrequency, usbMode = ::changeDemodulationMode,
+            usbStep = ::stepFrequency, usbMode = ::changeDemodulationMode, usbBand = ::selectBand,
             usbBandwidth = { runtime.setBandwidth(demodulationMode, it) },
             initialFtx = savedState.get<String>("ftxMode")?.let { name -> FtxMode.entries.firstOrNull { it.name == name } },
             onFtxChange = { savedState["ftxMode"] = it?.name })
@@ -81,7 +82,28 @@ class ReceiverViewModel(application: Application, private val savedState: SavedS
         frequencyInputError = null
     }
 
+    // Flush on leaving a band or backgrounding, never on every encoder tick.
+    // The initial 100 MHz placeholder must not replace a saved FM station.
+    private var pendingBand: LocalBand? = null
+
+    fun savePendingBand() {
+        pendingBand?.let { settings.saveBandTuning(it, frequencyHz, demodulationMode) }
+        pendingBand = null
+    }
+
+    private fun selectBand(band: LocalBand) {
+        savePendingBand()
+        val target = settings.bandTuning(band)
+        requestFrequency(target.hz)
+        changeDemodulationMode(target.mode)
+    }
+
     fun requestFrequency(hz: Long) {
+        if (hz != frequencyHz) {
+            val next = LocalBand.at(hz)
+            if (pendingBand != next) savePendingBand()
+            pendingBand = next
+        }
         frequencyInputError = null
         // Display the request immediately; only the controller tracks hardware acknowledgements.
         frequencyHz = hz
@@ -91,6 +113,7 @@ class ReceiverViewModel(application: Application, private val savedState: SavedS
 
     fun changeDemodulationMode(mode: DemodulationMode) {
         if (mode == demodulationMode) return
+        pendingBand = LocalBand.at(frequencyHz)
         demodulationMode = mode
         runtime.mode = mode
         runtime.session.setMode(mode)

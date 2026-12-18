@@ -362,6 +362,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        model.savePendingBand()
         encoderHaptics.cancel()
         unregisterReceiver(batteryReceiver)
         runtime.removeObserver(receiverObserver)

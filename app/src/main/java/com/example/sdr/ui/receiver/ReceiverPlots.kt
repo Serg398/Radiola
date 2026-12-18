@@ -39,9 +39,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.sdr.SpectrumFrame
+import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
+
+private val LocalBand.stripColor: Color
+    get() = when (this) {
+        LocalBand.M80, LocalBand.M40, LocalBand.M20, LocalBand.M10,
+        LocalBand.M2, LocalBand.CM70 -> Color(0xFF49D98B)
+        LocalBand.FM -> Color(0xFF499BFF)
+        LocalBand.AIR -> Color(0xFFFF953D)
+        LocalBand.MARINE -> Color(0xFFBC89FF)
+        LocalBand.CB, LocalBand.PMR -> Color(0xFFFFD34E)
+        LocalBand.ISM -> Color(0xFF4CE3E9)
+    }
 
 private val edge get() = RadiolaColors.border
 private val warm get() = RadiolaColors.primary
@@ -90,55 +102,72 @@ internal fun ReceiverPlots(
                 onAutomatic = onAutomatic,
                 onFavorite = onFavorite,
             )
-            if (state.showSpectrum) {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    AmberSpectrum(spectrum, state.spanHz, state.bandwidthHz, state.channelOffsetHz, state.passbandOffsetHz.toInt(), state.centerHz, Modifier.fillMaxSize(), relative = state.remote,
-                        displayRange = if (state.automatic) state.levels?.spectrum else null)
-                    FavoriteFrequencyGuides(favorites, state.centerHz, state.spanHz,
-                        Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset))
+            Column(
+                Modifier.fillMaxWidth().weight(1f).plotNavigation(
+                    state.spanHz, navigation.zoom, navigation.maximumZoom,
+                    navigation.onStep, navigation.onZoom, navigation.onContact
+                )
+            ) {
+                if (state.showSpectrum) {
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        AmberSpectrum(spectrum, state.spanHz, state.bandwidthHz, state.channelOffsetHz, state.passbandOffsetHz.toInt(), state.centerHz, Modifier.fillMaxSize(), relative = state.remote,
+                            displayRange = if (state.automatic) state.levels?.spectrum else null)
+                        FavoriteFrequencyGuides(favorites, state.centerHz, state.spanHz,
+                            Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset))
+                    }
+                }
+                if (state.showWaterfall) {
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        androidx.compose.runtime.key(history) {
+                        AndroidView(
+                            factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024, separateSurface = true) },
+                            update = { view ->
+                                view.setPalette(state.waterfallPalette)
+                                view.setDisplayRange(if (state.automatic) state.levels?.waterfall else null)
+                                view.setTuning(state.centerHz.toLong(), state.spanHz)
+                                view.refresh()
+                            },
+                            modifier = Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset)
+                        )
+                        }
+                        Canvas(Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset).clipToBounds()) {
+                            val center = size.width * (0.5f + state.channelOffsetHz.toFloat() / state.spanHz)
+                            val channelWidth = size.width * (state.bandwidthHz.toFloat() / state.spanHz)
+                            val passbandCenter = size.width * (0.5f + (state.channelOffsetHz + state.passbandOffsetHz).toFloat() / state.spanHz)
+                            val channelLeft = passbandCenter - channelWidth / 2f
+                            val channelRight = passbandCenter + channelWidth / 2f
+                            drawRect(
+                                Brush.horizontalGradient(
+                                    listOf(RadiolaColors.receiveChannel.copy(alpha = 20f / 255f), RadiolaColors.receiveChannel.copy(alpha = if (RadiolaColors.selected == RadiolaColors.Theme.LIGHT) .14f else 51f / 255f), RadiolaColors.receiveChannel.copy(alpha = 20f / 255f)),
+                                    startX = channelLeft, endX = channelRight
+                                ),
+                                Offset(channelLeft, 0f), Size(channelWidth, size.height)
+                            )
+                            drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz > 0) .08f else .22f), Offset(channelLeft, 0f), Offset(channelLeft, size.height), .65.dp.toPx())
+                            drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz < 0) .08f else .22f), Offset(channelRight, 0f), Offset(channelRight, size.height), .65.dp.toPx())
+                            drawLine(RadiolaColors.receiveChannel.copy(alpha = 201f / 255f), Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
+                        }
+                        Text(
+                            "${state.fps} FPS",
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                                .background(Color(0xA6111D30), RoundedCornerShape(4.dp))
+                                .border(.5.dp, Color.White.copy(alpha = .15f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            color = Color.White.copy(alpha = .9f), fontSize = 9.sp, lineHeight = 11.sp,
+                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        )
+                    }
                 }
             }
-            if (state.showWaterfall) {
-                Box(Modifier.fillMaxWidth().weight(1f).waterfallNavigation(state.spanHz, navigation.zoom, navigation.maximumZoom,
-                    navigation.onStep, navigation.onZoom, navigation.onContact)) {
-                    androidx.compose.runtime.key(history) {
-                    AndroidView(
-                        factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024, separateSurface = true) },
-                        update = { view ->
-                            view.setPalette(state.waterfallPalette)
-                            view.setDisplayRange(if (state.automatic) state.levels?.waterfall else null)
-                            view.setTuning(state.centerHz.toLong(), state.spanHz)
-                            view.refresh()
-                        },
-                        modifier = Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset)
-                    )
+            if (state.showWaterfall && !state.remote) {
+                Canvas(
+                    Modifier.fillMaxWidth().padding(start = ReceiverPlotGeometry.frequencyInset)
+                        .padding(vertical = 1.dp).height(1.dp)
+                ) {
+                    ReceiverPlotGeometry.forEachVisibleBand(state.centerHz, state.spanHz) { band, left, right ->
+                        drawRect(band.stripColor, Offset(left * size.width, 0f),
+                            Size((right - left) * size.width, size.height))
                     }
-                    Canvas(Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset).clipToBounds()) {
-                        val center = size.width * (0.5f + state.channelOffsetHz.toFloat() / state.spanHz)
-                        val channelWidth = size.width * (state.bandwidthHz.toFloat() / state.spanHz)
-                        val passbandCenter = size.width * (0.5f + (state.channelOffsetHz + state.passbandOffsetHz).toFloat() / state.spanHz)
-                        val channelLeft = passbandCenter - channelWidth / 2f
-                        val channelRight = passbandCenter + channelWidth / 2f
-                        drawRect(
-                            Brush.horizontalGradient(
-                                listOf(RadiolaColors.receiveChannel.copy(alpha = 20f / 255f), RadiolaColors.receiveChannel.copy(alpha = if (RadiolaColors.selected == RadiolaColors.Theme.LIGHT) .14f else 51f / 255f), RadiolaColors.receiveChannel.copy(alpha = 20f / 255f)),
-                                startX = channelLeft, endX = channelRight
-                            ),
-                            Offset(channelLeft, 0f), Size(channelWidth, size.height)
-                        )
-                        drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz > 0) .08f else .22f), Offset(channelLeft, 0f), Offset(channelLeft, size.height), .65.dp.toPx())
-                        drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz < 0) .08f else .22f), Offset(channelRight, 0f), Offset(channelRight, size.height), .65.dp.toPx())
-                        drawLine(RadiolaColors.receiveChannel.copy(alpha = 201f / 255f), Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
-                    }
-                    Text(
-                        "${state.fps} FPS",
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                            .background(Color(0xA6111D30), RoundedCornerShape(4.dp))
-                            .border(.5.dp, Color.White.copy(alpha = .15f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                        color = Color.White.copy(alpha = .9f), fontSize = 9.sp, lineHeight = 11.sp,
-                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    )
                 }
             }
             Row(
