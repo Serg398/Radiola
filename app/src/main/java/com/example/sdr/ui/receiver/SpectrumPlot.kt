@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.SpectrumFrame
+import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.telemetry.RenderTimings
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlin.math.roundToInt
@@ -35,13 +36,14 @@ internal fun AmberSpectrum(
     channelOffsetHz: Long,
     passbandOffsetHz: Int,
     visibleCenterHz: Double,
+    smoothing: SpectrumSmoothing,
     modifier: Modifier = Modifier,
     relative: Boolean = false,
     displayRange: DisplayDbRange? = null,
 ) {
     val trace = remember { Path() }
     val fill = remember { Path() }
-    val traceSmoother = remember { SpectrumTraceSmoother() }
+    val traceSmoother = remember(smoothing) { SpectrumTraceSmoother(smoothing) }
     val axisPaint = remember {
         android.graphics.Paint().apply {
             color = RadiolaColors.secondaryText.toArgb()

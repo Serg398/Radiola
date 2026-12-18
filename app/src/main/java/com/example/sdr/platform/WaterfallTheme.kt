@@ -7,6 +7,7 @@ enum class WaterfallTheme(val label: String) {
         if (this != AUTO) this else if (neonInterface) NEON else if (monochromeInterface) MONOCHROME else if (darkInterface) AMBER else CLASSIC
 
     companion object {
-        fun fromStored(value: String?): WaterfallTheme = entries.firstOrNull { it.name == value } ?: AUTO
+        fun fromStored(value: String?, hasPreviousTheme: Boolean = false): WaterfallTheme =
+            entries.firstOrNull { it.name == value } ?: if (value == null && !hasPreviousTheme) CLASSIC else AUTO
     }
 }

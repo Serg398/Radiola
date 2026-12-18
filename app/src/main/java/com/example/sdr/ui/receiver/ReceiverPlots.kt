@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.sdr.SpectrumFrame
+import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.ui.theme.RadiolaColors
@@ -66,6 +67,7 @@ internal data class ReceiverPlotState(
     val channelOffsetHz: Long, val passbandOffsetHz: Long,
     val remote: Boolean, val automatic: Boolean, val levels: DisplayLevels?,
     val showSpectrum: Boolean, val showWaterfall: Boolean, val fps: Int,
+    val spectrumSmoothing: SpectrumSmoothing,
     val waterfallPalette: com.example.sdr.platform.WaterfallTheme = com.example.sdr.platform.WaterfallTheme.CLASSIC,
 )
 
@@ -111,7 +113,9 @@ internal fun ReceiverPlots(
             ) {
                 if (state.showSpectrum) {
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        AmberSpectrum(spectrum, state.spanHz, state.bandwidthHz, state.channelOffsetHz, state.passbandOffsetHz.toInt(), state.centerHz, Modifier.fillMaxSize(), relative = state.remote,
+                        AmberSpectrum(spectrum, state.spanHz, state.bandwidthHz, state.channelOffsetHz,
+                            state.passbandOffsetHz.toInt(), state.centerHz, state.spectrumSmoothing,
+                            Modifier.fillMaxSize(), relative = state.remote,
                             displayRange = if (state.automatic) state.levels?.spectrum else null)
                         FavoriteFrequencyGuides(favorites, state.centerHz, state.spanHz,
                             Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset))

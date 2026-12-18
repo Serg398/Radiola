@@ -30,6 +30,7 @@ import com.example.sdr.platform.AppLanguage
 import com.example.sdr.platform.AppLanguages
 import com.example.sdr.platform.WaterfallTheme
 import com.example.sdr.platform.SignalMeterInertia
+import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.platform.EncoderHaptics
 import com.example.sdr.receiver.VisualFramePacer
@@ -150,8 +151,9 @@ class MainActivity : ComponentActivity() {
     private val receiverRates by lazy { NativeSdr.receiverRates() }
     private val displaySettings by lazy { DisplaySettings(this) }
     private var signalMeterInertia by mutableStateOf(SignalMeterInertia.MEDIUM)
+    private var spectrumSmoothing by mutableStateOf(SpectrumSmoothing.MEDIUM)
     private var analogSignalMeter by mutableStateOf(true)
-    private var waterfallTheme by mutableStateOf(WaterfallTheme.AUTO)
+    private var waterfallTheme by mutableStateOf(WaterfallTheme.CLASSIC)
     private var screenAlwaysOn by mutableStateOf(true)
     private var interfaceScalePercent by mutableStateOf<Int?>(null)
     private var appLanguage by mutableStateOf(AppLanguage.SYSTEM)
@@ -236,6 +238,7 @@ class MainActivity : ComponentActivity() {
         receiverSquelch = displaySettings.receiverSquelch()
         NativeSdr.setSquelch(receiverSquelch.enabled, receiverSquelch.thresholdDbfs)
         signalMeterInertia = displaySettings.signalMeterInertia()
+        spectrumSmoothing = displaySettings.spectrumSmoothing()
         analogSignalMeter = displaySettings.analogSignalMeter()
         waterfallTheme = displaySettings.waterfallTheme()
         interfaceScalePercent = displaySettings.interfaceScalePercent()
@@ -279,6 +282,7 @@ class MainActivity : ComponentActivity() {
                         waterfallTheme = waterfallTheme,
                         analogSignalMeter = analogSignalMeter,
                         signalMeterInertia = signalMeterInertia,
+                        spectrumSmoothing = spectrumSmoothing,
                         encoderFeedback = encoderFeedback,
                     ),
                     controls = ReceiverActions(
@@ -331,6 +335,10 @@ class MainActivity : ComponentActivity() {
                         onSignalMeterInertiaChange = {
                             signalMeterInertia = it
                             displaySettings.saveSignalMeterInertia(it)
+                        },
+                        onSpectrumSmoothingChange = {
+                            spectrumSmoothing = it
+                            displaySettings.saveSpectrumSmoothing(it)
                         },
                         onEncoderFeedbackChange = {
                             encoderFeedback = it

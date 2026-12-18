@@ -17,8 +17,19 @@ import androidx.compose.ui.text.TextStyle
 
 /** Observable palette shared by Compose and native Canvas drawing. */
 internal object RadiolaColors {
-    enum class Theme(val label: String) { LIGHT("Standard"), DARK("Amber"), MONOCHROME("Monochrome"), OLED("OLED"), NEON_OLED("Neon OLED") }
-    var selected by mutableStateOf(Theme.LIGHT)
+    enum class Theme(val label: String) {
+        LIGHT("Standard"), DARK("Amber"), MONOCHROME("Monochrome"), OLED("OLED"), NEON_OLED("Neon OLED");
+
+        companion object {
+            fun fromStored(value: String?, legacyDark: Boolean?): Theme =
+                entries.firstOrNull { it.name == value } ?: when {
+                    value == null && legacyDark == null -> DARK
+                    value != "RETRO" && legacyDark == true -> DARK
+                    else -> LIGHT
+                }
+        }
+    }
+    var selected by mutableStateOf(Theme.DARK)
         private set
     val dark get() = selected != Theme.LIGHT
     private val oled get() = selected == Theme.OLED || selected == Theme.NEON_OLED
@@ -81,8 +92,8 @@ internal fun RadiolaTheme(interfaceScalePercent: Int?, content: @Composable () -
     remember(context.applicationContext) {
         val preferences = context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE)
         val saved = preferences.getString("theme", null)
-        val theme = RadiolaColors.Theme.entries.firstOrNull { it.name == saved }
-            ?: if (saved != "RETRO" && preferences.getBoolean("dark", false)) RadiolaColors.Theme.DARK else RadiolaColors.Theme.LIGHT
+        val legacyDark = if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null
+        val theme = RadiolaColors.Theme.fromStored(saved, legacyDark)
         RadiolaColors.select(theme, context)
         true
     }

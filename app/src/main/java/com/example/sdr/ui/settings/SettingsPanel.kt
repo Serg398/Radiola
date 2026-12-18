@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -29,8 +30,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sdr.BuildConfig
 import com.example.sdr.R
 import com.example.sdr.platform.SignalMeterInertia
+import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.platform.WaterfallTheme
 import com.example.sdr.platform.AppLanguage
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,10 +52,12 @@ private val settingsIvory get() = RadiolaColors.text
 private val settingsMuted get() = RadiolaColors.secondaryText
 
 private enum class SettingsPage(val title: String) {
-    ROOT("Settings"), DISPLAY("Display"), SCALE("Interface scale"), BACKLIGHT("Backlight"),
+    ROOT("Settings"),
+    DISPLAY("Display"), THEME("Interface theme"), SCALE("Interface scale"), BACKLIGHT("Backlight"),
+    SPECTRUM("Spectrum and waterfall"), SPECTRUM_SMOOTHING("Spectrum smoothing"), WATERFALL("Waterfall palette"),
     SIGNAL_METER("S-meter"), METER_TYPE("Type"), METER_INERTIA("Inertia"),
     ENCODER("Encoder"), STEP("Tuning step"), FEEDBACK("Tactile feedback"),
-    ABOUT("About"), THEMES("Themes"), THEME("Interface"), WATERFALL("Waterfall"), LANGUAGE("Language")
+    LANGUAGE("Language"), ABOUT("About")
 }
 
 @Composable
@@ -60,12 +65,13 @@ internal fun SettingsPanel(
     tuningStep: TuningStep, onStepChange: (TuningStep) -> Unit,
     feedback: EncoderFeedback, onFeedbackChange: (EncoderFeedback) -> Unit,
     signalMeterInertia: SignalMeterInertia, onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
+    spectrumSmoothing: SpectrumSmoothing, onSpectrumSmoothingChange: (SpectrumSmoothing) -> Unit,
     analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
     screenAlwaysOn: Boolean, onScreenAlwaysOnChange: (Boolean) -> Unit,
     interfaceScalePercent: Int?, onInterfaceScaleChange: (Int?) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    waterfallTheme: WaterfallTheme = WaterfallTheme.AUTO, onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
+    waterfallTheme: WaterfallTheme = WaterfallTheme.CLASSIC, onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
     appLanguage: AppLanguage = AppLanguage.SYSTEM, onAppLanguageChange: (AppLanguage) -> Unit = {},
 ) {
     var path by rememberSaveable { mutableStateOf(listOf(SettingsPage.ROOT)) }
@@ -73,7 +79,10 @@ internal fun SettingsPanel(
     val scaleLimit = maxScalePercent(systemWindowWidthDp())
     val selectedScale = interfaceScalePercent?.coerceAtMost(scaleLimit)
     fun back() { if (path.size > 1) path = path.dropLast(1) else onClose() }
-    fun open(next: SettingsPage) { path = path + next }
+    @Composable
+    fun Section(next: SettingsPage, value: String) {
+        SettingsEntry(next.title, value) { path = path + next }
+    }
     BackHandler { back() }
     Column(modifier.fillMaxSize().border(1.dp, settingsEdge, RoundedCornerShape(6.dp))
         .background(RadiolaColors.surface, RoundedCornerShape(6.dp)).padding(12.dp)) {
@@ -98,16 +107,15 @@ internal fun SettingsPanel(
                 verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 when (page) {
                     SettingsPage.ROOT -> {
-                        val sections = listOf(
-                            Triple(SettingsPage.DISPLAY, "Display", "Themes, scale and backlight"),
-                            Triple(SettingsPage.SIGNAL_METER, "S-meter", if (analogSignalMeter) "Analog" else "Digital"),
-                            Triple(SettingsPage.ENCODER, "Encoder", "Tuning step and tactile feedback"),
-                            Triple(SettingsPage.LANGUAGE, "Language", appLanguage.label),
-                            Triple(SettingsPage.ABOUT, "About", stringResource(R.string.app_name))
-                        )
-                        sections.forEach { (next, title, subtitle) ->
-                            SettingsEntry(title, subtitle) { open(next) }
-                        }
+                        val language = if (appLanguage == AppLanguage.SYSTEM) {
+                            if (LocalConfiguration.current.locales[0].language == "ru") AppLanguage.RUSSIAN else AppLanguage.ENGLISH
+                        } else appLanguage
+                        Section(SettingsPage.DISPLAY, "${optionLabel(RadiolaColors.selected.label)} · ${scaleLabel(selectedScale)}")
+                        Section(SettingsPage.SPECTRUM, "${smoothingLabel(spectrumSmoothing)} · ${optionLabel(waterfallTheme.label)}")
+                        Section(SettingsPage.SIGNAL_METER, "${meterTypeLabel(analogSignalMeter)} · ${optionLabel(signalMeterInertia.label)}")
+                        Section(SettingsPage.ENCODER, "${stepLabel(tuningStep)} · ${feedbackLabel(feedback)}")
+                        Section(SettingsPage.LANGUAGE, language.label)
+                        Section(SettingsPage.ABOUT, BuildConfig.VERSION_NAME)
                     }
                     SettingsPage.LANGUAGE -> {
                         AppLanguage.entries.forEach { language ->
@@ -121,11 +129,9 @@ internal fun SettingsPanel(
                         }
                     }
                     SettingsPage.DISPLAY -> {
-                        SettingsEntry("Themes", "Interface and waterfall") { open(SettingsPage.THEMES) }
-                        SettingsEntry("Interface scale", selectedScale?.let { "$it%" } ?: autoScaleLabel()) {
-                            open(SettingsPage.SCALE)
-                        }
-                        SettingsEntry("Backlight", if (screenAlwaysOn) "Lock" else "Auto") { open(SettingsPage.BACKLIGHT) }
+                        Section(SettingsPage.THEME, optionLabel(RadiolaColors.selected.label))
+                        Section(SettingsPage.SCALE, scaleLabel(selectedScale))
+                        Section(SettingsPage.BACKLIGHT, optionLabel(if (screenAlwaysOn) "Lock" else "Auto"))
                     }
                     SettingsPage.SCALE -> {
                         SettingsChoice(autoScaleLabel(), selectedScale == null) { onInterfaceScaleChange(null) }
@@ -142,9 +148,9 @@ internal fun SettingsPanel(
                             if (selectedScale != null) selectedRow.bringIntoView()
                         }
                     }
-                    SettingsPage.THEMES -> {
-                        SettingsEntry("Interface", RadiolaColors.selected.label) { open(SettingsPage.THEME) }
-                        SettingsEntry("Waterfall", waterfallTheme.label) { open(SettingsPage.WATERFALL) }
+                    SettingsPage.SPECTRUM -> {
+                        Section(SettingsPage.SPECTRUM_SMOOTHING, smoothingLabel(spectrumSmoothing))
+                        Section(SettingsPage.WATERFALL, optionLabel(waterfallTheme.label))
                     }
                     SettingsPage.WATERFALL -> {
                         WaterfallTheme.entries.forEach { option ->
@@ -154,9 +160,16 @@ internal fun SettingsPanel(
                         Text(stringResource(R.string.ui_waterfall_help),
                             color = settingsMuted, fontSize = 13.sp)
                     }
+                    SettingsPage.SPECTRUM_SMOOTHING -> {
+                        SpectrumSmoothing.entries.forEach { option ->
+                            SettingsChoice(smoothingLabel(option), spectrumSmoothing == option) {
+                                onSpectrumSmoothingChange(option)
+                            }
+                        }
+                    }
                     SettingsPage.SIGNAL_METER -> {
-                        SettingsEntry("Type", if (analogSignalMeter) "Analog" else "Digital") { open(SettingsPage.METER_TYPE) }
-                        SettingsEntry("Inertia", signalMeterInertia.label) { open(SettingsPage.METER_INERTIA) }
+                        Section(SettingsPage.METER_TYPE, meterTypeLabel(analogSignalMeter))
+                        Section(SettingsPage.METER_INERTIA, optionLabel(signalMeterInertia.label))
                     }
                     SettingsPage.METER_TYPE -> {
                         SettingsChoice("Digital", !analogSignalMeter) { onAnalogSignalMeterChange(false) }
@@ -172,31 +185,26 @@ internal fun SettingsPanel(
                         SettingsChoice("Lock", screenAlwaysOn) { onScreenAlwaysOnChange(true) }
                     }
                     SettingsPage.ENCODER -> {
-                        SettingsEntry("Tuning step", tuningStep.label) { open(SettingsPage.STEP) }
-                        SettingsEntry("Tactile feedback", feedback.label) { open(SettingsPage.FEEDBACK) }
+                        Section(SettingsPage.STEP, stepLabel(tuningStep))
+                        Section(SettingsPage.FEEDBACK, feedbackLabel(feedback))
                     }
                     SettingsPage.STEP -> {
                         TuningStep.entries.forEach { option ->
-                            SettingsChoice(option.label, option == tuningStep) { onStepChange(option) }
+                            SettingsChoice(stepLabel(option), option == tuningStep) { onStepChange(option) }
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.ui_step_help), color = settingsMuted, fontSize = 13.sp)
                     }
                     SettingsPage.FEEDBACK -> {
                         EncoderFeedback.entries.forEach { option ->
-                            SettingsChoice(option.label, option == feedback) { onFeedbackChange(option) }
+                            SettingsChoice(feedbackLabel(option), option == feedback) { onFeedbackChange(option) }
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.ui_feedback_help), color = settingsMuted, fontSize = 13.sp)
                     }
                     SettingsPage.ABOUT -> {
-                        val context = LocalContext.current
-                        val version = remember(context) {
-                            @Suppress("DEPRECATION")
-                            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "\u2014"
-                        }
                         Text(stringResource(R.string.app_name), color = settingsWarm, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                        SettingsInfo("Version", version)
+                        SettingsInfo("Version", BuildConfig.VERSION_NAME)
                         SettingsInfo("Developer", "Serg398")
                         SettingsInfo("Receiver", "RTL-SDR Blog V4")
                     }
@@ -205,6 +213,35 @@ internal fun SettingsPanel(
         }
     }
 }
+
+@Composable
+private fun meterTypeLabel(analog: Boolean) = stringResource(if (analog) R.string.ui_analog else R.string.ui_digital)
+
+@Composable
+private fun stepLabel(step: TuningStep) =
+    if (step == TuningStep.AUTO) stringResource(R.string.ui_auto) else optionLabel(step.label)
+
+@Composable
+private fun feedbackLabel(feedback: EncoderFeedback) = stringResource(
+    when (feedback) {
+        EncoderFeedback.OFF -> R.string.ui_feedback_off
+        EncoderFeedback.LIGHT -> R.string.ui_feedback_light
+        EncoderFeedback.MEDIUM -> R.string.ui_feedback_medium
+    }
+)
+
+@Composable
+private fun scaleLabel(selected: Int?) = selected?.let { "$it%" } ?: autoScaleLabel()
+
+@Composable
+private fun smoothingLabel(option: SpectrumSmoothing): String = stringResource(
+    when (option) {
+        SpectrumSmoothing.DISABLED -> R.string.ui_smoothing_disabled
+        SpectrumSmoothing.LOW -> R.string.ui_smoothing_low
+        SpectrumSmoothing.MEDIUM -> R.string.ui_smoothing_medium
+        SpectrumSmoothing.HIGH -> R.string.ui_smoothing_high
+    }
+)
 
 @Composable
 private fun autoScaleLabel(): String {
@@ -219,7 +256,7 @@ private fun SettingsEntry(title: String, subtitle: String, modifier: Modifier = 
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(optionLabel(title), color = settingsIvory, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text(optionLabel(subtitle), color = settingsMuted, fontSize = 12.sp, modifier = Modifier.weight(1.4f),
+            Text(subtitle, color = settingsMuted, fontSize = 12.sp, modifier = Modifier.weight(1.4f),
                 textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("\u203a", color = settingsMuted, fontSize = 18.sp)
         }

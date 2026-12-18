@@ -11,7 +11,8 @@ import com.example.sdr.receiver.TuningStep
 internal val interfaceScalePercentages = 75..125 step 5
 
 class DisplaySettings(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("display", Context.MODE_PRIVATE)
+    private val application = context.applicationContext
+    private val preferences = application.getSharedPreferences("display", Context.MODE_PRIVATE)
     internal fun bandTuning(band: LocalBand) = band.restore(
         preferences.getLong("band_${band.name}_hz", 0),
         preferences.getString("band_${band.name}_mode", null),
@@ -24,7 +25,16 @@ class DisplaySettings(context: Context) {
         }
     }
 
-    fun waterfallTheme(): WaterfallTheme = WaterfallTheme.fromStored(preferences.getString("waterfall_theme", null))
+    fun waterfallTheme(): WaterfallTheme {
+        val saved = preferences.getString("waterfall_theme", null)
+        if (saved != null) return WaterfallTheme.fromStored(saved)
+
+        // Older installs saved the interface theme on startup but left the default AUTO palette unset.
+        val appearance = application.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+        val hasPreviousTheme = appearance.contains("theme") || appearance.contains("dark")
+        return WaterfallTheme.fromStored(null, hasPreviousTheme).also(::saveWaterfallTheme)
+    }
+
     fun saveWaterfallTheme(value: WaterfallTheme) {
         preferences.edit { putString("waterfall_theme", value.name) }
     }
@@ -32,6 +42,13 @@ class DisplaySettings(context: Context) {
         SignalMeterInertia.fromStored(preferences.getString("signal_meter_inertia", null))
     fun saveSignalMeterInertia(value: SignalMeterInertia) {
         preferences.edit { putString("signal_meter_inertia", value.name) }
+    }
+
+    internal fun spectrumSmoothing(): SpectrumSmoothing =
+        SpectrumSmoothing.fromStored(preferences.getString("spectrum_smoothing", null))
+
+    internal fun saveSpectrumSmoothing(value: SpectrumSmoothing) {
+        preferences.edit { putString("spectrum_smoothing", value.name) }
     }
 
     fun analogSignalMeter(): Boolean = preferences.getBoolean("analog_signal_meter", true)

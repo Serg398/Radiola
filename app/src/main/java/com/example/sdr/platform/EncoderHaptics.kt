@@ -9,7 +9,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
-enum class EncoderFeedback(val label: String) { OFF("OFF"), LIGHT("LIGHT"), MEDIUM("MEDIUM") }
+enum class EncoderFeedback { OFF, LIGHT, MEDIUM }
 
 /** Short tactile detents. Reuse effects and never queue a burst for missed notches. */
 class EncoderHaptics(context: Context) {

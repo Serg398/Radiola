@@ -1,16 +1,18 @@
 package com.example.sdr.ui.receiver
 
 import com.example.sdr.SpectrumFrame
+import com.example.sdr.platform.SpectrumSmoothing
 import kotlin.math.exp
 import kotlin.math.floor
 
 /** Display-only smoothing; never blend bins belonging to different RF frequencies. */
-internal class SpectrumTraceSmoother {
+internal class SpectrumTraceSmoother(private val smoothing: SpectrumSmoothing = SpectrumSmoothing.MEDIUM) {
     private var previous: SpectrumFrame? = null
     private var levels = FloatArray(0)
     private var scratch = FloatArray(0)
 
     fun update(frame: SpectrumFrame): FloatArray {
+        if (smoothing == SpectrumSmoothing.DISABLED) return frame.bins
         val old = previous
         if (old === frame) return levels
         if (old == null || old.sessionId != frame.sessionId ||
@@ -39,8 +41,8 @@ internal class SpectrumTraceSmoother {
             }
             val elapsed = if (frame.timestampNanos > old.timestampNanos)
                 (frame.timestampNanos - old.timestampNanos) / 1_000_000_000.0 else 1.0 / 30.0
-            val rise = (1.0 - exp(-elapsed / 0.060)).toFloat()
-            val fall = (1.0 - exp(-elapsed / 0.120)).toFloat()
+            val rise = (1.0 - exp(-elapsed / smoothing.riseSeconds)).toFloat()
+            val fall = (1.0 - exp(-elapsed / smoothing.fallSeconds)).toFloat()
             for (i in levels.indices) {
                 val target = frame.bins[i]
                 levels[i] += (target - levels[i]) * if (target > levels[i]) rise else fall

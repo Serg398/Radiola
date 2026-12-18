@@ -6,6 +6,7 @@ import com.example.sdr.SpectrumFrame
 import com.example.sdr.platform.AppLanguage
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.platform.SignalMeterInertia
+import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.platform.WaterfallTheme
 import com.example.sdr.receiver.ReceiverGain
 import com.example.sdr.receiver.ReceiverSquelch
@@ -51,6 +52,7 @@ internal data class ReceiverDisplayOptions(
     val waterfallTheme: WaterfallTheme,
     val analogSignalMeter: Boolean,
     val signalMeterInertia: SignalMeterInertia,
+    val spectrumSmoothing: SpectrumSmoothing,
     val encoderFeedback: EncoderFeedback,
 )
 
@@ -75,5 +77,6 @@ internal data class ReceiverSettingsActions(
     val onWaterfallThemeChange: (WaterfallTheme) -> Unit,
     val onAnalogSignalMeterChange: (Boolean) -> Unit,
     val onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
+    val onSpectrumSmoothingChange: (SpectrumSmoothing) -> Unit,
     val onEncoderFeedbackChange: (EncoderFeedback) -> Unit,
 )
