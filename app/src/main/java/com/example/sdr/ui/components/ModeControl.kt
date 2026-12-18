@@ -1,6 +1,5 @@
 package com.example.sdr.ui.components
 
-import com.example.sdr.ui.localization.optionLabel
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -16,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.DemodulationMode
@@ -56,67 +57,69 @@ internal fun ModeControl(
             ToolbarValue(selected)
         }
         DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
-            modifier = Modifier.heightIn(max = menuAnchor.maxHeight), containerColor = RadiolaColors.surface) {
-            @Composable
-            fun Entry(label: String, active: Boolean, enabled: Boolean = true, action: () -> Unit) {
-                Box(Modifier.width(if (label.length > 5) 72.dp else 40.dp).height(30.dp)
-                    .background(if (active) RadiolaColors.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
-                    .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { expanded = false; action() },
-                    contentAlignment = Alignment.Center) {
-                    val color = if (active) RadiolaColors.onActiveMode else RadiolaColors.text
-                    Text(label, color = color.copy(alpha = if (enabled) 1f else .4f), fontSize = 11.sp)
-                }
-            }
-            @Composable
-            fun Header(title: String, subtitle: String) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(optionLabel(title), color = RadiolaColors.primary, fontSize = 10.sp, letterSpacing = 1.sp)
-                    Text(optionLabel(subtitle), color = RadiolaColors.secondaryText, fontSize = 9.sp,
-                        modifier = Modifier.padding(start = 12.dp))
-                }
-            }
-            Header("LOCAL", if (remote) "DECODERS / SERVER AUDIO" else "MODULATION")
-            if (!remote) {
-                Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    modes.forEach { (label, value) -> Entry(label, active = plain && mode == value) { onMode(value) } }
-                }
-                Text(stringResource(R.string.ui_decoders), color = RadiolaColors.secondaryText, fontSize = 9.sp,
-                    modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 3.dp))
-            }
-            DecoderSelection.forSource(source).chunked(5).forEach { row ->
-                Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    row.forEach { item ->
-                        val enabled = ready && item.transport(mode, audioModes) != null
-                        Entry(item.label, active = decoder == item, enabled = enabled) { onDecoder(item) }
-                    }
-                }
-            }
-            if (remote) {
-                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = RadiolaColors.border)
-                Header("SERVER", "MODULATION")
-            }
+            modifier = Modifier.width(if (remote && serverModes != null) 324.dp else 252.dp)
+                .heightIn(max = menuAnchor.maxHeight), containerColor = RadiolaColors.surface) {
+            ModeHeader(stringResource(R.string.ui_modulation))
             if (remote && serverModes != null) {
-                if (serverModes.isEmpty()) Text(stringResource(R.string.ui_connect_modes), color = RadiolaColors.secondaryText,
-                    fontSize = 11.sp, modifier = Modifier.padding(12.dp))
-                serverModes.chunked(5).forEach { row ->
-                    Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        row.forEach { option ->
-                            val active = plain && option.id == serverModeId
-                            Box(Modifier.width(82.dp).height(36.dp)
-                                .background(if (active) RadiolaColors.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
-                                .selectable(selected = active, role = Role.RadioButton) { expanded = false; onServerMode(option.id) }, contentAlignment = Alignment.Center) {
-                                Text(option.label, color = if (active) RadiolaColors.onActiveMode else RadiolaColors.text,
-                                    fontSize = 11.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            }
-                        }
+                if (serverModes.isEmpty()) {
+                    Text(stringResource(R.string.ui_connect_modes), color = RadiolaColors.secondaryText,
+                        fontSize = 11.sp, modifier = Modifier.padding(12.dp))
+                }
+                ModeGrid(serverModes, columns = 4) { option ->
+                    ModeEntry(option.label, active = plain && option.id == serverModeId, lines = 2) {
+                        expanded = false
+                        onServerMode(option.id)
                     }
                 }
-            } else if (remote) Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                modes.forEach { (label, value) -> Entry(label, active = plain && mode == value) { onMode(value) } }
+            } else {
+                ModeGrid(modes, columns = modes.size) { (label, value) ->
+                    ModeEntry(label, active = plain && mode == value) {
+                        expanded = false
+                        onMode(value)
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 9.dp, vertical = 4.dp), color = RadiolaColors.border)
+            ModeHeader(stringResource(R.string.ui_decoders))
+            ModeGrid(DecoderSelection.forSource(source), columns = 4) { item ->
+                ModeEntry(item.label, active = decoder == item,
+                    enabled = ready && item.transport(mode, audioModes) != null) {
+                    expanded = false
+                    onDecoder(item)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ModeHeader(title: String) {
+    Text(title, Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        color = RadiolaColors.primary, fontSize = 10.sp, letterSpacing = 1.sp)
+}
+
+@Composable
+private fun <T> ModeGrid(items: List<T>, columns: Int, entry: @Composable RowScope.(T) -> Unit) {
+    for (start in items.indices step columns) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(columns) { column ->
+                val index = start + column
+                if (index < items.size) entry(items[index]) else Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ModeEntry(
+    label: String, active: Boolean, enabled: Boolean = true, lines: Int = 1, action: () -> Unit,
+) {
+    Box(Modifier.weight(1f).height(if (lines == 1) 30.dp else 36.dp)
+        .background(if (active) RadiolaColors.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
+        .selectable(selected = active, enabled = enabled, role = Role.RadioButton, onClick = action),
+        contentAlignment = Alignment.Center) {
+        val color = if (active) RadiolaColors.onActiveMode else RadiolaColors.text
+        Text(label, color = color.copy(alpha = if (enabled) 1f else .4f), fontSize = 11.sp,
+            maxLines = lines, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }

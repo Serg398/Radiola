@@ -96,11 +96,9 @@
     <string name="band_meters">%1$s м</string>
     <string name="ui_band">ДИАПАЗОН</string>
     <string name="ui_mode_short">МОДУЛЯЦИЯ</string>
-    <string name="ui_local">ЛОКАЛЬНО</string>
     <string name="ui_server">СЕРВЕР</string>
     <string name="ui_modulation">МОДУЛЯЦИЯ</string>
     <string name="ui_decoders">ДЕКОДЕРЫ</string>
-    <string name="ui_server_audio_decoders">ДЕКОДЕРЫ / ЗВУК СЕРВЕРА</string>
     <string name="ui_connect_modes">Подключитесь для загрузки режимов</string>
     <string name="ui_select_range">Выберите для загрузки диапазона</string>
     <string name="ui_gain">УСИЛ.</string>

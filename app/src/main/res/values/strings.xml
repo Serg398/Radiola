@@ -96,11 +96,9 @@
     <string name="band_meters">%1$s m</string>
     <string name="ui_band">BAND</string>
     <string name="ui_mode_short">MODE</string>
-    <string name="ui_local">LOCAL</string>
     <string name="ui_server">SERVER</string>
     <string name="ui_modulation">MODULATION</string>
     <string name="ui_decoders">DECODERS</string>
-    <string name="ui_server_audio_decoders">DECODERS / SERVER AUDIO</string>
     <string name="ui_connect_modes">Connect to load modes</string>
     <string name="ui_select_range">Select to load range</string>
     <string name="ui_gain">GAIN</string>

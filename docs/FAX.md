@@ -1,6 +1,6 @@
 # Local WEFAX / Radiofax decoder
 
-Select **LOCAL → FAX**. The receiver uses USB with a 3 kHz passband; audio is
+Select **DECODERS → FAX**. The receiver uses USB with a 3 kHz passband; audio is
 decoded locally for USB, WebSDR and OpenWebRX. The top-level layout is unchanged.
 The app decodes the audio locally even when connected to a web receiver.
 
