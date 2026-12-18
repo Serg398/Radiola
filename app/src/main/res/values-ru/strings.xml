@@ -12,6 +12,11 @@
     <string name="app_name">Радиола</string>
     <string name="ui_settings">Настройки</string>
     <string name="ui_display">Дисплей</string>
+    <string name="ui_sound">Звук</string>
+    <string name="ui_headset_continue_summary">При снятии наушника · Продолжать</string>
+    <string name="ui_headset_stop_summary">При снятии наушника · Остановить</string>
+    <string name="ui_headset_continue">Продолжать воспроизведение при снятии наушника</string>
+    <string name="ui_headset_continue_help">Если включено, Радиола игнорирует команду паузы от Bluetooth-наушников. Кнопка паузы на самих наушниках тоже может перестать действовать. При отключении наушников приём остановится.</string>
     <string name="ui_receiver">Приёмник</string>
     <string name="ui_favorites">Избранное</string>
     <string name="ui_plugins">Плагины</string>

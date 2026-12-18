@@ -71,6 +71,11 @@ class DisplaySettings(context: Context) {
         preferences.edit { putBoolean("screen_always_on", enabled) }
     }
 
+    internal fun ignoreHeadsetPause(): Boolean = preferences.getBoolean("ignore_headset_pause", false)
+    internal fun saveIgnoreHeadsetPause(enabled: Boolean) {
+        preferences.edit { putBoolean("ignore_headset_pause", enabled) }
+    }
+
     fun bandwidth(mode: DemodulationMode): Int? = preferences.getInt("bandwidth_${mode.name}", 0)
         .takeIf { it in mode.minBandwidthHz..mode.maxBandwidthHz }
     fun saveBandwidth(mode: DemodulationMode, hz: Int?) {

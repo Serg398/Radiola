@@ -12,6 +12,11 @@
     <string name="app_name">Радиола</string>
     <string name="ui_settings">Settings</string>
     <string name="ui_display">Display</string>
+    <string name="ui_sound">Sound</string>
+    <string name="ui_headset_continue_summary">Earbud removal · Keep playing</string>
+    <string name="ui_headset_stop_summary">Earbud removal · Stop</string>
+    <string name="ui_headset_continue">Keep playing when an earbud is removed</string>
+    <string name="ui_headset_continue_help">When enabled, Radiola ignores pause commands from Bluetooth headphones. This may also affect the pause button on the headphones. Reception stops if the headphones disconnect.</string>
     <string name="ui_receiver">Receiver</string>
     <string name="ui_favorites">Favorites</string>
     <string name="ui_plugins">Plugins</string>

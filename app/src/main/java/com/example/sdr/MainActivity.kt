@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
     private var analogSignalMeter by mutableStateOf(true)
     private var waterfallTheme by mutableStateOf(WaterfallTheme.CLASSIC)
     private var screenAlwaysOn by mutableStateOf(true)
+    private var ignoreHeadsetPause by mutableStateOf(false)
     private var interfaceScalePercent by mutableStateOf<Int?>(null)
     private var appLanguage by mutableStateOf(AppLanguage.SYSTEM)
     private fun applyScreenAlwaysOn(enabled: Boolean) {
@@ -243,6 +244,7 @@ class MainActivity : ComponentActivity() {
         waterfallTheme = displaySettings.waterfallTheme()
         interfaceScalePercent = displaySettings.interfaceScalePercent()
         applyScreenAlwaysOn(displaySettings.screenAlwaysOn())
+        ignoreHeadsetPause = displaySettings.ignoreHeadsetPause()
         setContent {
             RadiolaTheme(interfaceScalePercent) {
                 ReceiverScreen(
@@ -278,6 +280,7 @@ class MainActivity : ComponentActivity() {
                     display = ReceiverDisplayOptions(
                         appLanguage = appLanguage,
                         screenAlwaysOn = screenAlwaysOn,
+                        ignoreHeadsetPause = ignoreHeadsetPause,
                         interfaceScalePercent = interfaceScalePercent,
                         waterfallTheme = waterfallTheme,
                         analogSignalMeter = analogSignalMeter,
@@ -319,6 +322,10 @@ class MainActivity : ComponentActivity() {
                         onScreenAlwaysOnChange = {
                             applyScreenAlwaysOn(it)
                             displaySettings.saveScreenAlwaysOn(it)
+                        },
+                        onIgnoreHeadsetPauseChange = {
+                            ignoreHeadsetPause = it
+                            displaySettings.saveIgnoreHeadsetPause(it)
                         },
                         onInterfaceScaleChange = {
                             interfaceScalePercent = it

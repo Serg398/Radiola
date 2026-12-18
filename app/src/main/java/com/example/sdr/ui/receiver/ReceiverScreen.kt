@@ -414,6 +414,7 @@ internal fun ReceiverScreen(
                         spectrumSmoothing = display.spectrumSmoothing, onSpectrumSmoothingChange = settings.onSpectrumSmoothingChange,
                         analogSignalMeter = display.analogSignalMeter, onAnalogSignalMeterChange = settings.onAnalogSignalMeterChange,
                         screenAlwaysOn = display.screenAlwaysOn, onScreenAlwaysOnChange = settings.onScreenAlwaysOnChange,
+                        ignoreHeadsetPause = display.ignoreHeadsetPause, onIgnoreHeadsetPauseChange = settings.onIgnoreHeadsetPauseChange,
                         interfaceScalePercent = display.interfaceScalePercent, onInterfaceScaleChange = settings.onInterfaceScaleChange,
                         waterfallTheme = display.waterfallTheme, onWaterfallThemeChange = settings.onWaterfallThemeChange,
                         appLanguage = display.appLanguage, onAppLanguageChange = settings.onAppLanguageChange,

@@ -35,7 +35,9 @@ class ReceiverService : Service() {
     }
     override fun onCreate() {
         super.onCreate()
-        playback = PlaybackNotification(this, "USB receiver") { runtime.stop() }
+        playback = PlaybackNotification(this, "USB receiver", audioRoute = { runtime.session.audioMetrics().route }) {
+            runtime.stop()
+        }
         runtime.serviceOwner = this
         ownedSessionId = runtime.session.snapshot().sessionId
         getSystemService(NotificationManager::class.java).createNotificationChannel(

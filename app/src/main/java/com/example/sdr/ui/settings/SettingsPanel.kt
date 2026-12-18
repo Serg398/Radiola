@@ -11,8 +11,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,7 +59,7 @@ private enum class SettingsPage(val title: String) {
     SPECTRUM("Spectrum and waterfall"), SPECTRUM_SMOOTHING("Spectrum smoothing"), WATERFALL("Waterfall palette"),
     SIGNAL_METER("S-meter"), METER_TYPE("Type"), METER_INERTIA("Inertia"),
     ENCODER("Encoder"), STEP("Tuning step"), FEEDBACK("Tactile feedback"),
-    LANGUAGE("Language"), ABOUT("About")
+    SOUND("Sound"), LANGUAGE("Language"), ABOUT("About")
 }
 
 @Composable
@@ -68,6 +70,7 @@ internal fun SettingsPanel(
     spectrumSmoothing: SpectrumSmoothing, onSpectrumSmoothingChange: (SpectrumSmoothing) -> Unit,
     analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
     screenAlwaysOn: Boolean, onScreenAlwaysOnChange: (Boolean) -> Unit,
+    ignoreHeadsetPause: Boolean, onIgnoreHeadsetPauseChange: (Boolean) -> Unit,
     interfaceScalePercent: Int?, onInterfaceScaleChange: (Int?) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -114,8 +117,26 @@ internal fun SettingsPanel(
                         Section(SettingsPage.SPECTRUM, "${smoothingLabel(spectrumSmoothing)} · ${optionLabel(waterfallTheme.label)}")
                         Section(SettingsPage.SIGNAL_METER, "${meterTypeLabel(analogSignalMeter)} · ${optionLabel(signalMeterInertia.label)}")
                         Section(SettingsPage.ENCODER, "${stepLabel(tuningStep)} · ${feedbackLabel(feedback)}")
+                        Section(SettingsPage.SOUND, stringResource(if (ignoreHeadsetPause)
+                            R.string.ui_headset_continue_summary else R.string.ui_headset_stop_summary))
                         Section(SettingsPage.LANGUAGE, language.label)
                         Section(SettingsPage.ABOUT, BuildConfig.VERSION_NAME)
+                    }
+                    SettingsPage.SOUND -> {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(ignoreHeadsetPause, role = Role.Switch, onValueChange = onIgnoreHeadsetPauseChange)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(stringResource(R.string.ui_headset_continue), color = settingsIvory,
+                                fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            Switch(checked = ignoreHeadsetPause, onCheckedChange = null)
+                        }
+                        HorizontalDivider(color = settingsEdge.copy(alpha = .5f), thickness = .5.dp)
+                        Text(stringResource(R.string.ui_headset_continue_help), color = settingsMuted,
+                            fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                     }
                     SettingsPage.LANGUAGE -> {
                         AppLanguage.entries.forEach { language ->

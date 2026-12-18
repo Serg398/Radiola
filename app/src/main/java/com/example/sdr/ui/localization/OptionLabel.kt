@@ -11,6 +11,7 @@ internal fun optionLabel(value: String): String = when (value) {
     "System default" -> stringResource(R.string.ui_system_language)
     "Settings" -> stringResource(R.string.ui_settings)
     "Display" -> stringResource(R.string.ui_display)
+    "Sound" -> stringResource(R.string.ui_sound)
     "Receiver" -> stringResource(R.string.ui_receiver)
     "Favorites" -> stringResource(R.string.ui_favorites)
     "Plugins" -> stringResource(R.string.ui_plugins)

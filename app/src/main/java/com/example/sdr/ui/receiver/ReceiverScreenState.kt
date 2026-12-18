@@ -48,6 +48,7 @@ internal data class ReceiverVisualState(
 internal data class ReceiverDisplayOptions(
     val appLanguage: AppLanguage,
     val screenAlwaysOn: Boolean,
+    val ignoreHeadsetPause: Boolean,
     val interfaceScalePercent: Int?,
     val waterfallTheme: WaterfallTheme,
     val analogSignalMeter: Boolean,
@@ -73,6 +74,7 @@ internal data class ReceiverActions(
 internal data class ReceiverSettingsActions(
     val onAppLanguageChange: (AppLanguage) -> Unit,
     val onScreenAlwaysOnChange: (Boolean) -> Unit,
+    val onIgnoreHeadsetPauseChange: (Boolean) -> Unit,
     val onInterfaceScaleChange: (Int?) -> Unit,
     val onWaterfallThemeChange: (WaterfallTheme) -> Unit,
     val onAnalogSignalMeterChange: (Boolean) -> Unit,

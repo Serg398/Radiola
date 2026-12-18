@@ -33,7 +33,9 @@ class WebSdrService : Service() {
     }
     override fun onCreate() {
         super.onCreate(); runtime.serviceOwner = this
-        playback = PlaybackNotification(this, "WebSDR receiver") { runtime.disconnect() }
+        playback = PlaybackNotification(this, "WebSDR receiver", audioRoute = { runtime.session.audioMetrics.route }) {
+            runtime.disconnect()
+        }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("websdr", AppLanguages.wrap(this).getString(R.string.ui_channel_online), NotificationManager.IMPORTANCE_LOW))
         ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
