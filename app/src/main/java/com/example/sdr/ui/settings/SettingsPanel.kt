@@ -13,8 +13,9 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -124,19 +125,25 @@ internal fun SettingsPanel(
                     }
                     SettingsPage.SOUND -> {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .toggleable(ignoreHeadsetPause, role = Role.Switch, onValueChange = onIgnoreHeadsetPauseChange)
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 42.dp)
+                                .toggleable(ignoreHeadsetPause, role = Role.Checkbox, onValueChange = onIgnoreHeadsetPauseChange)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(stringResource(R.string.ui_headset_continue), color = settingsIvory,
-                                fontSize = 16.sp, modifier = Modifier.weight(1f))
-                            Switch(checked = ignoreHeadsetPause, onCheckedChange = null)
+                                fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Checkbox(
+                                checked = ignoreHeadsetPause,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = settingsWarm,
+                                    uncheckedColor = settingsMuted,
+                                    checkmarkColor = RadiolaColors.surface
+                                )
+                            )
                         }
                         HorizontalDivider(color = settingsEdge.copy(alpha = .5f), thickness = .5.dp)
-                        Text(stringResource(R.string.ui_headset_continue_help), color = settingsMuted,
-                            fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                     }
                     SettingsPage.LANGUAGE -> {
                         AppLanguage.entries.forEach { language ->
