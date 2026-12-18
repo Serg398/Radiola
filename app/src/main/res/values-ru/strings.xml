@@ -147,8 +147,6 @@
     <string name="ui_edit_favorite_access">Изменить избранное; удерживайте 1 секунду для удаления</string>
     <string name="ui_show_radio">Показать приёмник</string>
     <string name="ui_show_map">Показать карту серверов</string>
-    <string name="ui_screen_on">Экран: не гасить</string>
-    <string name="ui_screen_auto">Экран: автоматически</string>
     <string name="ui_signal_unavailable">Уровень сигнала недоступен</string>
     <string name="ui_battery_unavailable">Заряд батареи недоступен</string>
     <string name="ui_expand_sstv">Развернуть изображение SSTV</string>

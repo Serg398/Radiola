@@ -30,7 +30,7 @@
     <string name="ui_classic">Classic</string>
     <string name="ui_amber">Amber</string>
     <string name="ui_auto">Auto</string>
-    <string name="ui_lock">Lock</string>
+    <string name="ui_lock">Keep screen on</string>
     <string name="ui_analog">Analog</string>
     <string name="ui_digital">Digital</string>
     <string name="ui_disabled">Disabled</string>
@@ -147,8 +147,6 @@
     <string name="ui_edit_favorite_access">Edit favorite; hold 1 second to delete</string>
     <string name="ui_show_radio">Show radio</string>
     <string name="ui_show_map">Show server map</string>
-    <string name="ui_screen_on">Screen: keep on</string>
-    <string name="ui_screen_auto">Screen: auto</string>
     <string name="ui_signal_unavailable">Signal unavailable</string>
     <string name="ui_battery_unavailable">Battery level unavailable</string>
     <string name="ui_expand_sstv">Expand SSTV image</string>

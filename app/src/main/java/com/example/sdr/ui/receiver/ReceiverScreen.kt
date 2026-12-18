@@ -259,7 +259,7 @@ internal fun ReceiverScreen(
                 if (remote) {
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
                         webSdrReceiverName, webSession, online.startError)
-                } else GainPanel(radio.receiverGain, radio.gainSteps, controls.onReceiverGainChange, Modifier.width(180.dp))
+                } else GainPanel(radio.receiverGain, radio.gainSteps, controls.onReceiverGainChange, Modifier.width(164.dp))
                 FrequencyControl(tunedHz, activeInput, editingFrequency, changeInput, applyInput,
                     inputError = if (remote) remoteInputError else radio.frequencyInputError,
                     onEditingChange = { editingFrequency = it }, step = {
@@ -331,7 +331,7 @@ internal fun ReceiverScreen(
                         }
                         },
                     )
-                    BatteryBacklightStatus(device.batteryPercent, device.batteryCharging, display.screenAlwaysOn, settings.onScreenAlwaysOnChange)
+                    BatteryClockIndicator(device.batteryPercent, device.batteryCharging)
                 }
                 }
                 if (serverMode) RtlTcpServerStatusRow(usbServer,

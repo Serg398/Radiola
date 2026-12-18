@@ -5,14 +5,11 @@ import androidx.compose.ui.res.stringResource
 import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,12 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -117,28 +110,5 @@ internal fun ServerViewToggle(page: String, active: Boolean, onSelect: (String) 
                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
             }
         }
-    }
-}
-
-@Composable
-internal fun BacklightControl(alwaysOn: Boolean, onChange: (Boolean) -> Unit) {
-    val description = stringResource(if (alwaysOn) R.string.ui_screen_on else R.string.ui_screen_auto)
-    Box(Modifier.width(28.dp).height(28.dp)
-        .semantics { contentDescription = description }
-        .toggleable(value = alwaysOn, role = Role.Switch, onValueChange = onChange),
-        contentAlignment = Alignment.Center) {
-        SidebarIcon(if (alwaysOn) "ScreenLocked" else "ScreenAuto",
-            if (alwaysOn) RadiolaColors.primary else RadiolaColors.secondaryText)
-    }
-}
-
-@Composable
-internal fun BatteryBacklightStatus(percent: Int, charging: Boolean,
-    alwaysOn: Boolean, onBacklightChange: (Boolean) -> Unit) {
-    Row(Modifier.height(28.dp).padding(end = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        BatteryClockIndicator(percent, charging)
-        BacklightControl(alwaysOn, onBacklightChange)
     }
 }

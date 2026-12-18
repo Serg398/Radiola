@@ -101,7 +101,7 @@ internal fun Sidebar(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
-internal fun SidebarIcon(name: String, tint: Color) {
+private fun SidebarIcon(name: String, tint: Color) {
     Box(Modifier.width(24.dp).height(24.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.width(20.dp).height(20.dp)) {
             val unit = size.width / 24f
@@ -127,36 +127,6 @@ internal fun SidebarIcon(name: String, tint: Color) {
                     close()
                 }
                 drawPath(star, tint, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            } else if (name == "ScreenLocked" || name == "ScreenAuto") {
-                drawCircle(tint, 6f * unit, point(12f, 12f), style = Stroke(1.4f * unit))
-                repeat(8) { index ->
-                    val angle = index * Math.PI / 4
-                    fun ray(radius: Float) = point(12f + kotlin.math.cos(angle).toFloat() * radius,
-                        12f + kotlin.math.sin(angle).toFloat() * radius)
-                    drawLine(tint, ray(8.5f), ray(11f), strokeWidth = 1.4f * unit, cap = StrokeCap.Round)
-                }
-                val symbolStroke = 1.1f * unit
-                if (name == "ScreenAuto") {
-                    val letter = Path().apply {
-                        moveTo(9f * unit, 15.5f * unit)
-                        lineTo(12f * unit, 8.5f * unit)
-                        lineTo(15f * unit, 15.5f * unit)
-                        moveTo(10.1f * unit, 13f * unit)
-                        lineTo(13.9f * unit, 13f * unit)
-                    }
-                    drawPath(letter, tint, style = Stroke(symbolStroke, cap = StrokeCap.Round,
-                        join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                } else {
-                    val shackle = Path().apply {
-                        moveTo(10f * unit, 11f * unit)
-                        lineTo(10f * unit, 9.5f * unit)
-                        cubicTo(10f * unit, 6.5f * unit, 14f * unit, 6.5f * unit, 14f * unit, 9.5f * unit)
-                        lineTo(14f * unit, 11f * unit)
-                    }
-                    drawPath(shackle, tint, style = Stroke(symbolStroke, cap = StrokeCap.Round))
-                    drawRoundRect(tint, topLeft = point(9f, 11f), size = androidx.compose.ui.geometry.Size(6f * unit, 5f * unit),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(.8f * unit), style = Stroke(symbolStroke))
-                }
             } else {
                 val gear = Path().apply {
                     // Eight rounded teeth, with the same visual bounds as the receiver icon.
