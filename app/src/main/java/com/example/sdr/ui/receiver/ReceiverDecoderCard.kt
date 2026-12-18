@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.example.sdr.DemodulationMode
+import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.RdsInformation
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.Lifecycle
@@ -16,7 +17,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.ui.decoders.ModulationInformationPanel
-import com.example.sdr.ui.decoders.ServerDecodedInformationPanel
 
 
 // The session keeps decoding when the screen is off. Only visible cards need UI refreshes.
@@ -38,7 +38,6 @@ internal fun <T, R> decoderSnapshot(owner: T, interval: Long = 200, read: T.() -
 @Composable
 internal fun ReceiverDecoderCard(
     presentation: ReceiverPresentation,
-    openWebRx: Boolean,
     activeMode: DemodulationMode,
     ftxMode: com.example.sdr.decoders.ftx.FtxMode?,
     pluginSelected: Boolean,
@@ -50,17 +49,12 @@ internal fun ReceiverDecoderCard(
     signalDbfs: State<Float>,
     source: ReceiverSource,
     webSdrReceiverUrl: String?,
-    onFaxExpand: () -> Unit,
+    loraExpanded: Boolean,
+    onExpandChange: (Boolean) -> Unit,
 ) {
-    val webSession = presentation.online.session
     val decoders = presentation.decoders
-    val cardKind = when {
-        presentation.dmrSelected -> "dmr"
-        presentation.sstvSelected -> "sstv"
-        presentation.faxSelected -> "fax"
-        openWebRx && webSession.serverDataMode -> "server"
-        activeMode == DemodulationMode.CW || ftxMode != null -> "local"
-        else -> null
+    val cardKind = presentation.activeDecoder.takeIf {
+        it != DecoderSelection.None || activeMode == DemodulationMode.CW || ftxMode != null
     }
     // Keep the outgoing card composed until its exit animation has finished.
     var lastCard by remember { mutableStateOf(Triple(cardKind, activeMode, ftxMode)) }
@@ -75,17 +69,17 @@ internal fun ReceiverDecoderCard(
             animationSpec = androidx.compose.animation.core.tween(180), shrinkTowards = Alignment.Bottom) +
             androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
     ) {
-        if (card.first == "dmr") androidx.compose.runtime.key(tunedHz, receiving) {
+        val selected = card.first
+        if (selected?.lora != null) androidx.compose.runtime.key(selected, tunedHz, receiving) {
+            com.example.sdr.ui.decoders.LoraInformationPanel(
+                selected, receiving, decoders, loraExpanded, onExpandChange)
+        } else if (selected == DecoderSelection.Dmr) androidx.compose.runtime.key(tunedHz, receiving) {
             val dmr = presentation.dmr
             com.example.sdr.ui.decoders.DmrInformationPanel(tunedHz, receiving, dmr)
-        } else if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
-            decoderSnapshot(decoders.sstv) { snapshot() }, decoders.sstv, activeMode, presentation::sstvTransport)
-        else if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(
-            decoderSnapshot(decoders.fax) { snapshot() }, decoders.fax, onExpand = onFaxExpand)
-        else if (card.first == "server") ServerDecodedInformationPanel(
-            webSession.modeLabel, webSession.decodedText, webSession::clearDecodedText,
-            sstv = webSession.serverModeId == "sstv", image = webSession.sstvImage,
-            adsb = webSession.serverModeId == "adsb", aircraft = webSession.aircraftReports)
+        } else if (selected == DecoderSelection.Sstv) com.example.sdr.ui.decoders.SstvInformationPanel(
+            decoderSnapshot(decoders.sstv) { snapshot() }, decoders.sstv, activeMode, presentation::sstvTransport, { onExpandChange(true) })
+        else if (selected == DecoderSelection.Fax) com.example.sdr.ui.decoders.FaxInformationPanel(
+            decoderSnapshot(decoders.fax) { snapshot() }, decoders.fax, onExpand = { onExpandChange(true) })
         else ModulationInformationPanel(
             card.second, rdsInformation, tunedHz, receiving,
             wfmStereoEnabled && wfmStereoLocked, signalDbfs.value,

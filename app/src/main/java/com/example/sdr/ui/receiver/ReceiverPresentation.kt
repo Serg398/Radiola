@@ -8,6 +8,7 @@ import com.example.sdr.receiver.ReceiverConnectionState
 import androidx.compose.runtime.*
 import com.example.sdr.DemodulationMode
 import com.example.sdr.decoders.DecoderControls
+import com.example.sdr.decoders.DecoderInput
 import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.decoders.ftx.FtxMode
 import com.example.sdr.plugins.PluginManifest
@@ -93,10 +94,14 @@ internal class ReceiverPresentation(
                             while (!session.tuningReady || session.currentBand != index) delay(50)
                         }
                         check(session.bands[index].contains(value.frequencyHz)) { "Frequency outside saved band" }
-                        if (value.serverMode != null) {
-                            check(session.serverModes?.any { it.id == value.serverMode } == true) { "Saved mode is unavailable" }
-                            selectServerMode(value.serverMode)
-                        } else changeMode(value.mode)
+                        val saved = value.serverMode
+                        val decoder = saved?.let(DecoderSelection::legacyAudio)
+                        when {
+                            decoder != null -> check(selectDecoder(decoder)) { "Saved decoder requires compatible audio" }
+                            saved == null -> changeMode(value.mode)
+                            session.serverModes?.any { it.id == saved } == true -> selectServerMode(saved)
+                            else -> changeMode(value.mode)
+                        }
                         session.tune(value.frequencyHz)
                         online.selectPage("Radio")
                     } else {
@@ -109,7 +114,7 @@ internal class ReceiverPresentation(
                         usbStep(value.frequencyHz - local().frequencyHz)
                         changeMode(value.mode)
                     }
-                    if (value.ftx != null) selectFtx(value.ftx)
+                    if (value.ftx != null) check(selectDecoder(DecoderSelection.fromFtx(value.ftx))) { "USB unavailable" }
                     changeBandwidth(value.bandwidthHz)
                     onReady()
                 }
@@ -122,14 +127,16 @@ internal class ReceiverPresentation(
     }
     val decoders: DecoderControls get() = if (online.source.online) online.session.decoders else usb.session.decoders
     val dmr get() = usb.session.dmr
-    val dmrSelected get() = !online.source.online && decoders.selection == DecoderSelection.Dmr &&
-        local().mode == DemodulationMode.NFM
-    val ftxMode get() = (decoders.selection as? DecoderSelection.Ftx)?.mode
-    val sstvSelected get() = decoders.selection == DecoderSelection.Sstv &&
-        state.mode in listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM) &&
-        !(online.source.online && online.session.serverDataMode)
-    val faxSelected get() = decoders.selection == DecoderSelection.Fax && state.mode == DemodulationMode.USB &&
-        !(online.source.online && online.session.serverDataMode)
+    val iqSelected get() = activeDecoder.input == DecoderInput.IQ
+    val dmrSelected get() = activeDecoder == DecoderSelection.Dmr
+    val audioModes get() = if (online.source.online) online.session.audioModes else null
+    val activeDecoder: DecoderSelection get() {
+        val mode = if (online.source.online) online.session.mode else local().mode
+        return decoders.selection.takeIf { mode in it.transports } ?: DecoderSelection.None
+    }
+    val ftxMode get() = activeDecoder.ftx
+    val sstvSelected get() = activeDecoder == DecoderSelection.Sstv
+    val faxSelected get() = activeDecoder == DecoderSelection.Fax
     fun clearSelection() {
         decoders.select(DecoderSelection.None)
         onFtxChange(null)
@@ -143,12 +150,12 @@ internal class ReceiverPresentation(
                 session.bandwidthHz, session.state == ReceiverConnectionState.Connected)
         }
         val local = local()
-        val bandwidth = if (dmrSelected) DemodulationMode.NFM.bandwidthHz else local.bandwidthHz
+        val bandwidth = activeDecoder.displayBandwidth(local.mode, local.bandwidthHz, decoders.loraProfile)
         return ReceiverUiState(source, local.frequencyHz, local.mode, bandwidth, local.receiving)
     }
     init {
         if (initialFtx != null && decoders.selection == DecoderSelection.None)
-            decoders.select(DecoderSelection.Ftx(initialFtx))
+            decoders.select(DecoderSelection.fromFtx(initialFtx))
     }
 
     val tuningRange: LongRange?
@@ -216,34 +223,27 @@ internal class ReceiverPresentation(
     fun changeBandwidth(value: Int?) {
         if (online.source.online) online.session.setBandwidth(value) else usbBandwidth(value)
     }
-    fun selectFtx(value: FtxMode) {
-        changeMode(DemodulationMode.USB)
-        changeBandwidth(3000)
-        decoders.select(DecoderSelection.Ftx(value))
-        onFtxChange(value)
-    }
-    fun selectDmr() {
-        if (online.source.online || dmrSelected) return
-        changeMode(DemodulationMode.NFM)
-        decoders.select(DecoderSelection.Dmr)
-    }
-    fun selectFax() {
-        changeMode(DemodulationMode.USB)
-        changeBandwidth(3000)
-        decoders.select(DecoderSelection.Fax)
-    }
-    fun selectSstv() {
-        val transport = if (state.mode == DemodulationMode.NFM) DemodulationMode.NFM else DemodulationMode.USB
+    fun selectDecoder(decoder: DecoderSelection): Boolean {
+        val source = online.source
+        if (decoder !in DecoderSelection.forSource(source)) return false
+        if (source.online && !online.session.active) return false
+        val transport = decoder.transport(state.mode, audioModes) ?: return false
+        if (decoder.input == DecoderInput.IQ && activeDecoder == decoder) return true
         changeMode(transport)
-        changeBandwidth(if (transport == DemodulationMode.NFM) 12000 else 3000)
-        decoders.select(DecoderSelection.Sstv)
-        decoders.sstv.enable(true)
+        if (state.mode != transport) return false
+        decoder.bandwidth(transport)?.let(::changeBandwidth)
+        decoders.select(decoder)
+        if (decoder == DecoderSelection.Sstv) decoders.sstv.enable(true)
+        decoder.ftx?.let(onFtxChange)
+        return true
     }
+
     fun sstvTransport(value: DemodulationMode) {
-        require(value in listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM))
+        val decoder = DecoderSelection.Sstv
+        if (decoder.transport(value, audioModes) != value) return
         decoders.sstv.clear()
         if (online.source.online) online.session.requestMode(value) else usbMode(value)
-        changeBandwidth(if (value == DemodulationMode.NFM) 12000 else 3000)
+        decoder.bandwidth(value)?.let(::changeBandwidth)
     }
     fun selectServerMode(id: String) {
         clearSelection()

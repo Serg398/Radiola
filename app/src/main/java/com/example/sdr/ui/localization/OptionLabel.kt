@@ -91,9 +91,7 @@ internal fun optionLabel(value: String): String = when (value) {
     "LOCATION ACCESS" -> stringResource(R.string.ui_location_access)
     "ENABLE LOCATION" -> stringResource(R.string.ui_enable_location)
     "LOCATING..." -> stringResource(R.string.ui_locating)
-    "LOCAL" -> stringResource(R.string.ui_local)
     "MODULATION" -> stringResource(R.string.ui_modulation)
-    "DECODERS / SERVER AUDIO" -> stringResource(R.string.ui_server_audio_decoders)
     "RF AGC" -> stringResource(R.string.ui_rf_agc)
     "AUDIO AGC" -> stringResource(R.string.ui_audio_agc)
     else -> when {

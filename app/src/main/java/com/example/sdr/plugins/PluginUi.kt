@@ -24,7 +24,6 @@ import com.example.sdr.ui.components.rememberCompactMenuAnchor
 import com.example.sdr.ui.components.toolbarButtonSurface
 import com.example.sdr.ui.decoders.DecoderCardFrame
 import com.example.sdr.ui.decoders.DecoderAction
-import com.example.sdr.ui.decoders.DecoderCardHeight
 import com.example.sdr.ui.decoders.DecoderDivider
 import com.example.sdr.ui.decoders.DecoderToolbar
 import com.example.sdr.ui.decoders.DecoderToolbarText
@@ -58,7 +57,7 @@ internal fun Modifier.pluginCardLayout(layout: PluginLayout, scope: ColumnScope)
     val width = this@pluginCardLayout.fillMaxWidth()
     when (layout) {
         PluginLayout.BOTH -> width.height(80.dp)
-        PluginLayout.TALL -> width.height(DecoderCardHeight)
+        PluginLayout.TALL -> width.height(160.dp)
         PluginLayout.SPECTRUM, PluginLayout.WATERFALL -> width.height(116.dp)
         PluginLayout.CARD -> width.weight(1f)
     }

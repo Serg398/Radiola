@@ -41,6 +41,7 @@ internal data class ReceiverVisualState(
     val waterfallHistory: WaterfallHistory,
     val actualWaterfallFps: Int,
     val signalDbfs: State<Float>,
+    val setMeterOnly: (Boolean) -> Unit,
 )
 
 internal data class ReceiverDisplayOptions(

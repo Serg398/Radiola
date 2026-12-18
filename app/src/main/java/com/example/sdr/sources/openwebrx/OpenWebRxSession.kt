@@ -42,22 +42,21 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     private var selectedMode by mutableStateOf<OpenWebRxMode?>(null)
     private var initialModeId = "am"
     private var appliedStartMode: String? = null
-    private val availableModes get() = modeDescriptors.filter { candidate -> candidate.requirements.all { features[it] == true } }
-    override val serverModes get() = availableModes.map {
-        ReceiverModeOption(it.id, it.label, it.secondary || it.id !in setOf("am", "nfm", "fm", "wfm", "usb", "lsb", "cw", "sam"))
+    private var modesReceived by mutableStateOf(false)
+    private val availableModes by derivedStateOf {
+        modeDescriptors.filter { candidate -> candidate.requirements.all { features[it] == true } }
+    }
+    override val serverModes by derivedStateOf {
+        availableModes.map { ReceiverModeOption(it.id, it.label) }
+    }
+    override val audioModes by derivedStateOf {
+        if (modesReceived) availableModes.mapTo(mutableSetOf()) { it.basicMode } else null
     }
     override val serverModeId get() = selectedMode?.id
     override val modeLabel get() = selectedMode?.label ?: mode.label
-    override val serverDataMode get() = selectedMode?.secondary == true
-    override var decodedText by mutableStateOf(""); private set
-    private val sstv = OpenWebRxSstv()
-    override var sstvImage by mutableStateOf<com.example.sdr.receiver.SstvImage?>(null); private set
-    override var aircraftReports by mutableStateOf<List<com.example.sdr.receiver.AircraftReport>>(emptyList()); private set
-    override fun clearDecodedText() { decodedText = ""; sstv.clear(); sstvImage = null; aircraftReports = emptyList() }
     override val passbandOffsetHz get() = selectedMode?.let {
         (it.lowCut(bandwidthHz) ?: -bandwidthHz / 2) + bandwidthHz / 2 - it.cwTone
     } ?: mode.offsetForBandwidth(bandwidthHz)
-    private val needsAudio get() = selectedMode?.hasAudio != false
     override val bandwidthAdjustable get() = selectedMode?.let { it.low != null } ?: true
     override val bandwidthOptions get() = BandwidthOptions(selectedMode?.defaultWidth ?: WebSdrBandwidth.default(mode),
         100, bandwidthLimit, listOf(100, 200, 300, 500, 1000, 2400, 3000, 5000, 6000, 8000, 9000,
@@ -155,9 +154,6 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             val captured = SpectrumFrame(row.bins, row.center, ++frameId, row.timestampNanos, row.token, row.span)
             if (waterfallHistory.binCount != row.bins.size) waterfallHistory = WaterfallHistory(row.bins.size)
             waterfallHistory.append(captured); frame = captured; frames++; renderedFft++; spectrumWarning = null
-            if (!needsAudio && state != ReceiverConnectionState.Connected) {
-                state = ReceiverConnectionState.Connected; error = null; retry = 0
-            }
         }
     }
     private fun clearPendingFrames() = pendingRows.clear()
@@ -192,7 +188,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             }
             if (changingProfile && now - openedAt > 15_000) {
                 recover("Profile change timed out")
-            } else if (openedAt > 0 && now - maxOf(openedAt, if (needsAudio) lastAudioAt else lastPacketAt) > 20_000) {
+            } else if (openedAt > 0 && now - maxOf(openedAt, lastAudioAt) > 20_000) {
                 recover("Audio stream stalled")
             }
             if (initialized && !changingProfile && fftExpectedAt > 0 &&
@@ -264,7 +260,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             onSignal = { value -> publish(token) { signalDbm = value } },
             squelchSetting = { squelchSetting },
             onSquelchOpen = { value -> if (squelchOpen != value) publish(token) { squelchOpen = value } },
-            noiseModel = { if (serverDataMode) 0 else com.example.sdr.audio.HamNoiseSettings.model(mode) },
+            noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(mode) },
             needsPlayedPcm = decoders::needsPlayback,
             onPlayedPcm = { rate, samples, offset, count -> if (token == generation) {
                 decoders.played(rate, samples, offset, count, 1)
@@ -287,39 +283,12 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
                     }
                     "modes" -> {
                         val descriptors = OpenWebRxMode.parse(message.getJSONArray("value"))
-                        publish(token) { modeDescriptors = descriptors; adoptInitialMode() }
+                        publish(token) { modeDescriptors = descriptors; modesReceived = true; adoptInitialMode() }
                     }
                     "features" -> {
                         val value = message.getJSONObject("value")
                         val available = value.keys().asSequence().associateWith { value.optBoolean(it, false) }
-                        publish(token) { features = available }
-                    }
-                    "secondary_demod" -> {
-                        val value = message.opt("value")
-                        if (value is JSONObject && value.optString("mode") in setOf("ADSB", "ADSB-LIST")) {
-                            val reports = OpenWebRxAircraft.parse(value)
-                            val snapshot = value.optString("mode") == "ADSB-LIST"
-                            publish(token) {
-                                if (selectedMode?.id == "adsb") {
-                                    aircraftReports = if (snapshot) reports else OpenWebRxAircraft.merge(aircraftReports, reports)
-                                    state = ReceiverConnectionState.Connected; error = null; retry = 0
-                                }
-                            }
-                            return
-                        }
-                        if (value is JSONObject && value.optString("mode").equals("SSTV", ignoreCase = true)) {
-                            publish(token) {
-                                if (selectedMode?.id == "sstv") sstv.accept(value)?.let { sstvImage = it }
-                            }
-                            return
-                        }
-                        val line = formatDecoded(value)
-                        publish(token) {
-                            if (serverDataMode && line.isNotEmpty()) {
-                                decodedText = (decodedText + line).takeLast(8000)
-                                if (!needsAudio) state = ReceiverConnectionState.Connected
-                            }
-                        }
+                        publish(token) { features = available; adoptInitialMode() }
                     }
                     "log_message" -> publish(token) {
                         val notice = message.optString("value").take(240)
@@ -434,19 +403,16 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     }
 
     private fun applyProfileMode(id: String) {
-        selectedMode = null; initialModeId = id
-        mode = when (id) {
-            "nfm", "fm" -> DemodulationMode.NFM
-            "wfm" -> DemodulationMode.WFM
-            "usb" -> DemodulationMode.USB
-            "lsb" -> DemodulationMode.LSB
-            "cw" -> DemodulationMode.CW
-            else -> DemodulationMode.AM
+        selectedMode = null
+        initialModeId = when {
+            OpenWebRxMode.audioMode(id) != null -> id
+            com.example.sdr.decoders.DecoderSelection.legacyAudio(id) != null -> "usb"
+            else -> "am"
         }
+        mode = requireNotNull(OpenWebRxMode.audioMode(initialModeId))
         bandwidthDefault = true
         bandwidthHz = WebSdrBandwidth.default(mode).coerceAtMost(bandwidthLimit)
-        clearDecodedText()
-        modeDescriptors.firstOrNull { it.id == id }?.let { applyServerMode(it) }
+        availableModes.firstOrNull { it.id == initialModeId }?.let { applyServerMode(it) }
     }
 
     private fun restoreProfile() {
@@ -486,7 +452,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
 
     private fun sendTuning() {
         if (!initialized || changingProfile) return
-        if (active && !serverDataMode) decoders.tune(mode, frequencyHz) else decoders.stop()
+        if (active) decoders.tune(mode, frequencyHz) else decoders.stop()
         val selected = selectedMode
         val half = bandwidthHz / 2
         val low = if (selected != null) selected.lowCut(bandwidthHz) else when (mode) {
@@ -496,22 +462,20 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             else -> -half
         }
         val tone = selected?.cwTone ?: if (mode == DemodulationMode.CW) 750 else 0
-        tuning.offer(JSONObject().put("mod", selected?.baseId ?: mode.name.lowercase())
+        tuning.offer(JSONObject().put("mod", selected?.id ?: mode.name.lowercase())
             .put("offset_freq", frequencyHz - centerHz - tone)
             .put("low_cut", low ?: JSONObject.NULL).put("high_cut", low?.plus(bandwidthHz) ?: JSONObject.NULL)
-            .put("squelch_level", -150).put("secondary_offset_freq", 1000)
-            .put("secondary_mod", if (selected?.secondary == true) selected.id else false))
+            .put("squelch_level", -150).put("secondary_mod", false))
     }
 
     private fun adoptInitialMode() {
         if (selectedMode != null) return
-        modeDescriptors.firstOrNull { it.id == initialModeId }?.let { applyServerMode(it); sendTuning() }
+        availableModes.firstOrNull { it.id == initialModeId }?.let { applyServerMode(it); sendTuning() }
     }
     private fun applyServerMode(descriptor: OpenWebRxMode) {
         selectedMode = descriptor; mode = descriptor.basicMode
         initialModeId = descriptor.id
         bandwidthDefault = true; bandwidthHz = descriptor.defaultWidth.coerceIn(100, bandwidthLimit)
-        clearDecodedText()
         openedAt = SystemClock.elapsedRealtime(); lastAudioAt = 0
     }
     override fun requestServerMode(id: String) {
@@ -521,21 +485,12 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         }
         applyServerMode(descriptor); error = null; sendTuning()
     }
-    private fun formatDecoded(value: Any?): String = when (value) {
-        is String -> value.take(2000)
-        is JSONObject -> value.keys().asSequence()
-            .filter { it.lowercase() !in setOf("data", "image", "pixels", "samples", "png", "buffer") }
-            .take(12).joinToString("  ") { "$it: ${value.opt(it).toString().take(180)}" }.take(2000) + "\n"
-        else -> ""
-    }
-
     override fun tune(hz: Long) {
         if (!active || !initialized || changingProfile) return
         if (hz !in (centerHz - spanHz / 2)..(centerHz + spanHz / 2)) {
             error = "Frequency outside this profile"
             handler.removeCallbacks(clearWarning); handler.postDelayed(clearWarning, 3000); return
         }
-        if (hz != frequencyHz && selectedMode?.id == "sstv") clearDecodedText()
         frequencyHz = hz; error = null; sendTuning()
     }
     override fun selectBand(index: Int) {
@@ -551,9 +506,14 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     }
     override fun requestMode(value: DemodulationMode) {
         val id = value.name.lowercase()
-        if (modeDescriptors.isNotEmpty()) { requestServerMode(id); return }
+        if (modesReceived) {
+            val option = availableModes.firstOrNull { it.id == id }
+                ?: availableModes.firstOrNull { it.basicMode == value } ?: return
+            requestServerMode(option.id)
+            return
+        }
         if (value == DemodulationMode.WFM) return
-        selectedMode = null
+        selectedMode = null; initialModeId = id
         mode = value; bandwidthDefault = true
         bandwidthHz = WebSdrBandwidth.default(value).coerceAtMost(bandwidthLimit)
         sendTuning()
@@ -596,7 +556,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     override fun disconnect() {
         handler.removeCallbacksAndMessages(null); closeTransport()
         bands = emptyList(); knownBands.clear(); profiles = emptyList(); profile = ""
-        modeDescriptors = emptyList(); features = emptyMap(); selectedMode = null; clearDecodedText()
+        modeDescriptors = emptyList(); features = emptyMap(); selectedMode = null; modesReceived = false
         resume = null; requestedProfile = null
         centerHz = 0; spanHz = 0; frame = null; waterfallHistory.clear()
         frames = 0; frameId = 0; retry = 0; fpsAt = SystemClock.elapsedRealtime()

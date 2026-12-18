@@ -33,18 +33,18 @@ class DmrAndroidTest {
                     model.online.selectSource(ReceiverSource.USB)
                     p.changeMode(DemodulationMode.NFM)
                     p.changeBandwidth(15000)
-                    p.selectDmr()
+                    p.selectDecoder(DecoderSelection.Dmr)
                     assertTrue(p.dmrSelected)
                     assertEquals(12500, p.state.bandwidthHz)
                     p.changeMode(DemodulationMode.NFM)
                     assertFalse(p.dmrSelected)
                     assertEquals(15000, p.state.bandwidthHz)
                     model.online.selectSource(ReceiverSource.RTL_TCP)
-                    p.selectDmr()
+                    p.selectDecoder(DecoderSelection.Dmr)
                     assertTrue(p.dmrSelected)
                     p.clearSelection()
                     model.online.selectSource(ReceiverSource.WEB_SDR)
-                    p.selectDmr()
+                    p.selectDecoder(DecoderSelection.Dmr)
                     assertFalse(p.dmrSelected)
                 } finally {
                     model.online.selectSource(ReceiverSource.USB)
@@ -104,7 +104,7 @@ class DmrAndroidTest {
             }
             val link = RtlTcpConnection()
             try {
-                SessionDecoders(onDmrEnabled = dmr::enable).use { decoders ->
+                SessionDecoders(onIqChanged = { mode, _ -> dmr.enable(mode == DecoderSelection.Dmr) }).use { decoders ->
                     NativeSdr.setDemodulation(DemodulationMode.NFM.nativeId)
                     decoders.select(DecoderSelection.Dmr)
                     decoders.tune(DemodulationMode.NFM, hz)

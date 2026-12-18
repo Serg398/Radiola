@@ -109,13 +109,11 @@ private fun FtxInformationPanel(mode: FtxMode, info: FtxInformation, rows: List<
         enteringRows = 0
     }
     val scrollbarColor = RadiolaColors.secondaryText.copy(alpha = .45f)
-    DecoderCardFrame(modifier = Modifier.fillMaxSize(), sidebar = {
+    DecoderCardFrame(sidebar = {
         DecoderSidebar(mode.name) {
-            Text(stringResource(R.string.ui_usb_3khz), color = RadiolaColors.secondaryText)
-            Text(stringResource(R.string.ui_message_count, rows.size), color = RadiolaColors.secondaryText)
-            Spacer(Modifier.height(2.dp))
-            Text(if (remote) stringResource(R.string.ui_server) else stringResource(R.string.ui_phone), color = RadiolaColors.secondaryText,
-                fontSize = 11.sp, letterSpacing = .5.sp)
+            Text(stringResource(R.string.ui_usb_3khz))
+            Text(stringResource(R.string.ui_message_count, rows.size))
+            Text(stringResource(if (remote) R.string.ui_server else R.string.ui_phone))
             if (origin != null) {
                 Text(coordinateLabel(origin.lat, latitude = true), color = RadiolaColors.text,
                     lineHeight = 16.sp, maxLines = 1, fontFamily = FontFamily.Monospace)

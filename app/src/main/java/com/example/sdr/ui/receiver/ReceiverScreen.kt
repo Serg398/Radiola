@@ -140,7 +140,10 @@ internal fun ReceiverScreen(
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val remote = source == ReceiverSource.WEB_SDR || openWebRx
     val tunedHz = uiState.frequencyHz
-    var faxExpanded by remember(tunedHz, source, selected) { mutableStateOf(false) }
+    var decoderExpanded by remember(tunedHz, source, selected, presentation.activeDecoder, plugin) { mutableStateOf(false) }
+    val imageExpanded = decoderExpanded && (presentation.faxSelected || presentation.sstvSelected)
+    val loraExpanded = decoderExpanded && presentation.activeDecoder.lora != null
+    val plotsCovered = imageExpanded || loraExpanded
     val activeMode = uiState.mode
     val activeBandwidth = uiState.bandwidthHz
     var remoteInput by remember { mutableStateOf("") }
@@ -178,7 +181,7 @@ internal fun ReceiverScreen(
     LaunchedEffect(webSession, radio.receiverSquelch) { webSession.squelchSetting = radio.receiverSquelch }
     val receiving = uiState.receiving
     val pluginPlayable = com.example.sdr.plugins.canRunAudioPlugin(
-        plugin, source, receiving, openWebRx && webSession.serverDataMode,
+        plugin, source, receiving,
     )
     LaunchedEffect(source, selectedPlugin, pluginPlayable) {
         if (selectedPlugin != null && plugin == null) plugins.select(null)
@@ -217,9 +220,9 @@ internal fun ReceiverScreen(
     var automaticDisplay by rememberSaveable { mutableStateOf(false) }
     var automaticLevels by remember { mutableStateOf<DisplayLevels?>(null) }
     val autoViewport by rememberUpdatedState(visibleCenterHz to visibleSpanHz)
-    LaunchedEffect(automaticDisplay, activeSpectrum) {
+    LaunchedEffect(automaticDisplay, activeSpectrum, plotsCovered) {
         automaticLevels = null
-        if (automaticDisplay) {
+        if (automaticDisplay && !plotsCovered) {
             val controller = AutomaticDisplayLevels()
             androidx.compose.runtime.snapshotFlow { activeSpectrum.value to autoViewport }.collect { (frame, viewport) ->
                 if (frame != null) automaticLevels = controller.update(frame, viewport.first, viewport.second,
@@ -344,20 +347,18 @@ internal fun ReceiverScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ModeControl(activeMode, ftxMode, remote,
-                        !remote || webSession.active && (!openWebRx || webSession.serverModes?.any { it.id == "usb" } == true),
+                    ModeControl(activeMode, source, presentation.activeDecoder,
+                        audioModes = presentation.audioModes,
+                        ready = !remote || webSession.active,
                         serverModes = if (openWebRx) webSession.serverModes else null,
                         serverModeId = webSession.serverModeId,
                         serverModeLabel = webSession.modeLabel,
                         onServerMode = presentation::selectServerMode,
-                        onMode = changeMode, onFtx = presentation::selectFtx,
-                        dmrMode = presentation.dmrSelected, onDmr = presentation::selectDmr,
-                        faxMode = presentation.faxSelected, onFax = presentation::selectFax,
-                        sstvMode = presentation.sstvSelected, onSstv = presentation::selectSstv)
+                        onMode = changeMode, onDecoder = { presentation.selectDecoder(it) })
                     BandwidthControl(activeMode, activeBandwidth,
                         if (remote) webSession.bandwidthDefault else bandwidthDefault, changeBandwidth,
                         if (remote) webSession.bandwidthOptions else BandwidthOptions.forMode(activeMode),
-                        enabled = !presentation.dmrSelected && (!remote || webSession.bandwidthAdjustable))
+                        enabled = !presentation.iqSelected && (!remote || webSession.bandwidthAdjustable))
                     if (remote) WebSdrBandControl(webSession.bands, webSession.currentBand,
                         webSession.active, presentation::selectBand)
                     else LocalBandControl(tunedHz) {
@@ -373,7 +374,7 @@ internal fun ReceiverScreen(
                     )
                     Spacer(Modifier.weight(1f))
                     com.example.sdr.ui.components.NoiseReductionControl(
-                        available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0 && !(openWebRx && webSession.serverDataMode),
+                        available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0,
                         cw = activeMode == DemodulationMode.CW)
                     Row(Modifier.width(meterWidth).fillMaxHeight(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -428,79 +429,95 @@ internal fun ReceiverScreen(
                     }
                     }
                 } else {
-                Column(
-                    Modifier.fillMaxSize().padding(end = ReceiverPlotGeometry.encoderReserve),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-            if (showSpectrum || showWaterfall) ReceiverPlots(
-                state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
-                    passbandOffsetHz, remote, automaticDisplay, automaticLevels, showSpectrum, showWaterfall,
-                    if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
-                    waterfallPalette = display.waterfallTheme.resolved(RadiolaColors.dark,
-                        RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
-                        RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
-                spectrum = activeSpectrum, history = activeHistory, favorites = plotFavorites,
-                onAutomatic = { automaticDisplay = !automaticDisplay },
-                onFavorite = { station ->
-                    encoderBrakeRequest++
-                    encoderRotating = false
-                    presentation.activateFavorite(station) { selected = "Receiver" }
-                },
-                navigation = ReceiverPlotNavigation(effectiveZoom, maxWaterfallZoom,
-                    onStep = step, onZoom = { zoom = it }, onContact = {
-                        encoderBrakeRequest++
-                        encoderRotating = false
-                        frequencyMotion.snapTo(latestFrequencyHz.toDouble())
-                        displayFrequencyHz = latestFrequencyHz.toDouble()
-                    }),
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
-            ReceiverDecoderCard(
-                presentation, openWebRx, activeMode, ftxMode, plugin != null, radio.rdsInformation,
-                tunedHz, receiving, radio.wfmStereoEnabled, radio.wfmStereoLocked, plots.signalDbfs, source,
-                webSdrReceiverUrl, onFaxExpand = { faxExpanded = true },
-            )
-            if (plugin != null) {
-                PluginCard(plugins, pluginLayout, onLayout = { pluginLayout = it },
-                    playable = pluginPlayable, onReceiverCommand = presentation::pluginReceiverCommand,
-                    modifier = Modifier.pluginCardLayout(pluginLayout, this))
-            }
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = faxExpanded && presentation.faxSelected,
-                    modifier = Modifier.fillMaxSize().padding(end = ReceiverPlotGeometry.encoderReserve),
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
-                        androidx.compose.animation.scaleIn(
-                            initialScale = .96f,
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f),
-                            animationSpec = androidx.compose.animation.core.tween(220)),
-                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) +
-                        androidx.compose.animation.scaleOut(targetScale = .98f,
-                            animationSpec = androidx.compose.animation.core.tween(160)),
-                ) {
-                    com.example.sdr.ui.decoders.FaxImageViewer(decoderSnapshot(presentation.decoders.fax) { snapshot() },
-                        onClose = { faxExpanded = false })
-                }
-                VerticalEncoder(
-                    brakeRequest = encoderBrakeRequest,
-                    onStep = step,
-                    tuningStep = radio.tuningStep,
-                    onTuningStepChange = controls.onTuningStepChange,
-                    onTick = controls.onEncoderTick,
-                    onRotate = {
-                        if (!encoderRotating) {
+                    if (plotsCovered && !remote) {
+                        androidx.compose.runtime.DisposableEffect(Unit) {
+                            plots.setMeterOnly(true)
+                            onDispose { plots.setMeterOnly(false) }
+                        }
+                    }
+                    val viewer = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+                    viewer.targetState = imageExpanded
+                    // Keep the underlying card only during the viewer transition.
+                    if (!viewer.currentState || !viewer.targetState) {
+                        Column(
+                            Modifier.fillMaxSize().padding(end = ReceiverPlotGeometry.encoderReserve),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!loraExpanded && (showSpectrum || showWaterfall)) ReceiverPlots(
+                                state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
+                                    passbandOffsetHz, remote, automaticDisplay, automaticLevels, showSpectrum, showWaterfall,
+                                    if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
+                                    waterfallPalette = display.waterfallTheme.resolved(RadiolaColors.dark,
+                                        RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
+                                        RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
+                                spectrum = activeSpectrum, history = activeHistory, favorites = plotFavorites,
+                                onAutomatic = { automaticDisplay = !automaticDisplay },
+                                onFavorite = { station ->
+                                    encoderBrakeRequest++
+                                    encoderRotating = false
+                                    presentation.activateFavorite(station) { selected = "Receiver" }
+                                },
+                                navigation = ReceiverPlotNavigation(effectiveZoom, maxWaterfallZoom,
+                                    onStep = step, onZoom = { zoom = it }, onContact = {
+                                        encoderBrakeRequest++
+                                        encoderRotating = false
+                                        frequencyMotion.snapTo(latestFrequencyHz.toDouble())
+                                        displayFrequencyHz = latestFrequencyHz.toDouble()
+                                    }),
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                            )
+                            ReceiverDecoderCard(
+                                presentation, activeMode, ftxMode, plugin != null, radio.rdsInformation,
+                                tunedHz, receiving, radio.wfmStereoEnabled, radio.wfmStereoLocked, plots.signalDbfs, source,
+                                webSdrReceiverUrl, loraExpanded = loraExpanded, onExpandChange = { decoderExpanded = it },
+                            )
+                            if (plugin != null) {
+                                PluginCard(plugins, pluginLayout, onLayout = { pluginLayout = it },
+                                    playable = pluginPlayable, onReceiverCommand = presentation::pluginReceiverCommand,
+                                    modifier = Modifier.pluginCardLayout(pluginLayout, this))
+                            }
+                        }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visibleState = viewer,
+                        modifier = Modifier.fillMaxSize().padding(end = ReceiverPlotGeometry.encoderReserve),
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                            androidx.compose.animation.scaleIn(
+                                initialScale = .96f,
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f),
+                                animationSpec = androidx.compose.animation.core.tween(220)),
+                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) +
+                            androidx.compose.animation.scaleOut(targetScale = .98f,
+                                animationSpec = androidx.compose.animation.core.tween(160)),
+                    ) {
+                        if (presentation.sstvSelected) {
+                            com.example.sdr.ui.decoders.SstvImageViewer(decoderSnapshot(presentation.decoders.sstv) { snapshot() },
+                                onClose = { decoderExpanded = false })
+                        } else if (presentation.faxSelected) {
+                            com.example.sdr.ui.decoders.FaxImageViewer(decoderSnapshot(presentation.decoders.fax) { snapshot() },
+                                onClose = { decoderExpanded = false })
+                        }
+                    }
+                    VerticalEncoder(
+                        brakeRequest = encoderBrakeRequest,
+                        onStep = step,
+                        tuningStep = radio.tuningStep,
+                        onTuningStepChange = controls.onTuningStepChange,
+                        onTick = controls.onEncoderTick,
+                        onRotate = {
+                            if (!encoderRotating) {
+                                frequencyMotion.snapTo(tunedHz.toDouble())
+                                displayFrequencyHz = tunedHz.toDouble()
+                            }
+                            encoderRotating = true
+                        },
+                        onBrake = {
+                            encoderRotating = false
                             frequencyMotion.snapTo(tunedHz.toDouble())
                             displayFrequencyHz = tunedHz.toDouble()
-                        }
-                        encoderRotating = true
-                    },
-                    onBrake = {
-                        encoderRotating = false
-                        frequencyMotion.snapTo(tunedHz.toDouble())
-                        displayFrequencyHz = tunedHz.toDouble()
-                    },
-                    modifier = Modifier.align(Alignment.CenterEnd).width(ReceiverPlotGeometry.encoderWidth).fillMaxHeight()
-                )
+                        },
+                        modifier = Modifier.align(Alignment.CenterEnd).width(ReceiverPlotGeometry.encoderWidth).fillMaxHeight()
+                    )
                 }
                 if (!remote && !serverMode && selected == "Receiver") {
                     val message = if (rtlTcpReconnecting) device.snapshot.error?.let { "$it; reconnecting" } else device.snapshot.error

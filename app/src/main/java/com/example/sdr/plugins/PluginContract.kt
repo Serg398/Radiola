@@ -27,5 +27,5 @@ internal data class PluginManifest(
     val startMode: String? = null,
 )
 
-internal fun canRunAudioPlugin(plugin: PluginManifest?, source: ReceiverSource, receiving: Boolean, dataOnly: Boolean): Boolean =
-    plugin != null && source in plugin.sources && receiving && !dataOnly
+internal fun canRunAudioPlugin(plugin: PluginManifest?, source: ReceiverSource, receiving: Boolean): Boolean =
+    plugin != null && source in plugin.sources && receiving

@@ -84,7 +84,7 @@ class OpenWebRxSessionTest {
                         """{"type":"config","value":{"sdr_id":"test","profile_id":"hf","center_freq":7100000,"samp_rate":100000,"start_freq":7100000,"start_mod":"am"}}"""
                     else """{"type":"config","value":{"sdr_id":"test","profile_id":"vhf","center_freq":138000000,"samp_rate":100000,"start_freq":138000000,"start_mod":"am"}}""")
                     webSocket.send("""{"type":"profiles","value":[{"id":"test|hf","name":"40m"},{"id":"test|vhf","name":"2m"}]}""")
-                    webSocket.send("""{"type":"features","value":{"voice":false,"wsjt-x":true}}""")
+                    webSocket.send("""{"type":"features","value":{"voice":true,"wsjt-x":true}}""")
                     webSocket.send("""{"type":"modes","value":[
                         {"modulation":"am","name":"AM","type":"analog","bandpass":{"low_cut":-4000,"high_cut":4000}},
                         {"modulation":"wfm","name":"WFM","type":"analog","bandpass":{"low_cut":-75000,"high_cut":75000}},
@@ -98,16 +98,6 @@ class OpenWebRxSessionTest {
                 } else {
                     val message = JSONObject(text)
                     if (message.optString("action") == "start") sockets.addIfAbsent(webSocket)
-                    if (message.optJSONObject("params")?.optString("secondary_mod") == "ft8") {
-                        webSocket.send("""{"type":"secondary_demod","value":{"message":"CQ TEST AA00","db":-12}}""")
-                    }
-                    if (message.optJSONObject("params")?.optString("secondary_mod") == "sstv") {
-                        webSocket.send("""{"type":"secondary_demod","value":{"mode":"SSTV","width":2,"height":1,"sstvMode":"Martin 1"}}""")
-                        webSocket.send("""{"type":"secondary_demod","value":{"mode":"SSTV","width":2,"height":1,"line":0,"pixels":"AAD/AP8A"}}""")
-                    }
-                    if (message.optJSONObject("params")?.optString("secondary_mod") == "adsb") {
-                        webSocket.send("""{"type":"secondary_demod","value":{"mode":"ADSB-LIST","aircraft":[{"icao":"ABC123","flight":"TEST123","altitude":10000,"speed":200}]}}""")
-                    }
                     if (message.optJSONObject("params")?.optLong("offset_freq", Long.MIN_VALUE) == 42L) {
                         webSocket.send("""{"type":"config","value":{"profile_id":"vhf","start_freq":138000000,"start_mod":"nfm","samp_rate":100000}}""")
                         scheduler.schedule({ webSocket.send("""{"type":"config","value":{"center_freq":138000000}}""") }, 300, TimeUnit.MILLISECONDS)
@@ -151,36 +141,25 @@ class OpenWebRxSessionTest {
                 session!!.connect(serverUrl)
             }
             await("Audio and FFT did not start") { session!!.state == ReceiverConnectionState.Connected && session!!.frame != null }
-            await("Server modes were not received") { session!!.serverModes.any { it.id == "ft8" } }
+            await("Audio modes were not received") { session!!.serverModes.any { it.id == "usb" } }
             main {
                 assertEquals(2, session!!.bands.size)
-                assertFalse(session!!.serverModes.any { it.id == "dmr" })
-                session!!.requestServerMode("ft8")
-                assertEquals("FT8", session!!.modeLabel)
-                assertTrue(session!!.serverDataMode)
+                assertEquals(listOf("am", "wfm", "cw", "usb"), session!!.serverModes.map { it.id })
+                session!!.requestMode(DemodulationMode.USB)
+                for (id in listOf("ft8", "sstv", "adsb", "dmr")) {
+                    session!!.requestServerMode(id)
+                    assertEquals("usb", session!!.serverModeId)
+                }
             }
-            await("Server decoder command was not sent") {
-                commands.any { it.contains("\"secondary_mod\":\"ft8\"") && it.contains("\"mod\":\"usb\"") && it.contains("\"low_cut\":0") }
+            // After the first full command Radiola sends only changed DSP fields.
+            await("Plain USB was not requested") {
+                commands.any { it.contains("\"mod\":\"usb\"") }
             }
-            await("Server decoder result was not received") { session!!.decodedText.contains("CQ TEST AA00") }
-            main { session!!.requestServerMode("sstv") }
-            await("SSTV scanline did not become an image") { session!!.sstvImage?.lines == 1 }
-            main {
-                assertEquals(android.graphics.Color.RED, session!!.sstvImage!!.bitmap.getPixel(0, 0))
-                assertEquals(android.graphics.Color.GREEN, session!!.sstvImage!!.bitmap.getPixel(1, 0))
-                assertEquals("", session!!.decodedText)
-                session!!.clearDecodedText()
-                assertNull(session!!.sstvImage)
-            }
-            main { session!!.requestServerMode("adsb") }
-            await("Aircraft snapshot was not received") { session!!.aircraftReports.size == 1 }
-            main {
-                assertEquals("TEST123", session!!.aircraftReports.single().flight)
-                assertEquals("", session!!.decodedText)
-            }
+            val secondary = commands.filter { it.startsWith("{") }
+                .mapNotNull { JSONObject(it).optJSONObject("params")?.opt("secondary_mod") }
+            assertTrue(secondary.isNotEmpty() && secondary.all { it == false })
             main {
                 session!!.requestServerMode("wfm")
-                assertTrue(session!!.aircraftReports.isEmpty())
                 assertEquals(150000, session!!.bandwidthHz)
             }
             await("WFM command was not sent") { commands.any { it.contains("\"mod\":\"wfm\"") && it.contains("\"high_cut\":75000") } }
@@ -241,10 +220,10 @@ class OpenWebRxSessionTest {
                 session!!.setBandwidth(1000)
                 session!!.selectBand(0)
             }
-            await("Late server mode was not applied") { session!!.currentBand == 0 && session!!.serverModeId == "sstv" }
+            await("Late SSTV suggestion did not fall back to USB") { session!!.currentBand == 0 && session!!.serverModeId == "usb" }
             main {
                 assertEquals(DemodulationMode.USB, session!!.mode)
-                assertEquals(3000, session!!.bandwidthHz)
+                assertEquals(2700, session!!.bandwidthHz)
                 assertTrue(session!!.bandwidthDefault)
             }
             main { session!!.tune(7_100_042) }

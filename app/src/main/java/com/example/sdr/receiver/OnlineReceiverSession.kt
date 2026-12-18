@@ -12,14 +12,10 @@ internal interface OnlineReceiverSession {
     val serverModeId: String? get() = null
     val modeLabel: String get() = mode.label
     val passbandOffsetHz: Int get() = mode.offsetForBandwidth(bandwidthHz)
-    val decodedText: String get() = ""
-    val sstvImage: SstvImage? get() = null
-    val aircraftReports: List<AircraftReport> get() = emptyList()
-    val serverDataMode: Boolean get() = false
+    val audioModes: Set<DemodulationMode>? get() = null
     val bandwidthAdjustable: Boolean get() = true
     val bandwidthOptions: BandwidthOptions
     fun requestServerMode(id: String) = Unit
-    fun clearDecodedText() = Unit
     val state: ReceiverConnectionState
     val reconnecting: Boolean get() = false
     val error: String?

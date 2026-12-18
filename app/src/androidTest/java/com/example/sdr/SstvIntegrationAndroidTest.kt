@@ -1,5 +1,7 @@
 package com.example.sdr
 
+import com.example.sdr.decoders.DecoderSelection
+
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -84,7 +86,7 @@ class SstvIntegrationAndroidTest {
                 app.webSdr.selectPage("Radio"); app.webSdr.connect()
             }
             await { app.webSdr.session.state == ReceiverConnectionState.Connected }
-            main { model!!.presentation.selectSstv() }
+            main { model!!.presentation.selectDecoder(DecoderSelection.Sstv) }
             await { model!!.presentation.decoders.sstv.snapshot().status == SstvStatus.WAITING }
             signal.set(SstvTestSignal.martin(lines = 10, m2 = true))
             await { (model!!.presentation.decoders.sstv.snapshot().image?.lines ?: 0) >= 6 }
@@ -93,7 +95,6 @@ class SstvIntegrationAndroidTest {
                 assertEquals("Martin 2", image.mode)
                 assertTrue(android.graphics.Color.red(image.bitmap.getPixel(20, 3)) > 200)
                 assertTrue(model!!.presentation.sstvSelected)
-                assertNull(app.webSdr.session.sstvImage) // Server never sent a decoded image.
             }
             instrument.waitForIdleSync()
             instrument.uiAutomation.takeScreenshot()?.let { screenshot ->

@@ -1,8 +1,8 @@
 # Local WEFAX / Radiofax decoder
 
-Select **LOCAL → FAX**. The receiver uses USB with a 3 kHz passband; audio is
+Select **DECODERS → FAX**. The receiver uses USB with a 3 kHz passband; audio is
 decoded locally for USB, WebSDR and OpenWebRX. The top-level layout is unchanged.
-This is separate from server-side SSTV/FAX decoding.
+The app decodes the audio locally even when connected to a web receiver.
 
 ## Receiving
 
@@ -18,7 +18,9 @@ This is separate from server-side SSTV/FAX decoding.
   new image immediately. CLEAR resets the image and continues if DECODE is on.
 - Automatic start/phasing/stop detection remains active during reception. The
   300 Hz start and 450 Hz stop patterns must persist across two half-second
-  analysis windows. Manual alignment/slant correction controls are omitted.
+  analysis windows. Rows dominated by the stop tone stay out of the preview and
+  PNG while confirmation is pending. If the image resumes, the decoder publishes
+  those rows in order. Manual alignment/slant correction controls are omitted.
 - The image grows from the top at a fixed width-based scale, on the card's
   background with a thin border. Drag to review long images; it does not shrink
   or recenter as new rows arrive.
@@ -37,7 +39,9 @@ The PCM producers copy into a bounded 64-block queue. A dedicated FaxDecoder
 thread continuously resamples to 8 kHz, mixes the audio subcarrier to complex
 baseband, applies three low-pass stages and computes phase differences for FM
 discrimination. Gray levels are averaged into pixels on the selected line clock.
-Automatic phasing locates the short black pulse in otherwise white scan lines.
+Automatic phasing aligns the scan clock to the short black pulse in otherwise
+white lines. The first image row is held until the next row confirms the end
+of phasing, then both rows are published.
 
 The renderer publishes immutable 64-row bitmap tiles; completed tiles are
 reused, without retaining raw rows. Reception is bounded to 2500
