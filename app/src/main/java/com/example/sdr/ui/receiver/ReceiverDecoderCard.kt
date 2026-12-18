@@ -72,7 +72,7 @@ internal fun ReceiverDecoderCard(
         val selected = card.first
         if (selected?.lora != null) androidx.compose.runtime.key(selected, tunedHz, receiving) {
             com.example.sdr.ui.decoders.LoraInformationPanel(
-                selected, tunedHz, receiving, decoders, loraExpanded, onExpandChange)
+                selected, receiving, decoders, loraExpanded, onExpandChange)
         } else if (selected == DecoderSelection.Dmr) androidx.compose.runtime.key(tunedHz, receiving) {
             val dmr = presentation.dmr
             com.example.sdr.ui.decoders.DmrInformationPanel(tunedHz, receiving, dmr)

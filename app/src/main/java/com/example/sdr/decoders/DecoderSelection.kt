@@ -34,6 +34,15 @@ internal enum class DecoderSelection(
     }
 
     // DMR owns its fixed NFM filter. Preserve the user's normal NFM setting.
+    fun displayBandwidth(mode: DemodulationMode, normalHz: Int, profile: LoraProfile): Int {
+        if (mode !in transports) return normalHz
+        return when (this) {
+            LoRa -> profile.captureWidth
+            Dmr -> DemodulationMode.NFM.bandwidthHz
+            else -> lora?.captureWidth ?: normalHz
+        }
+    }
+
     fun bandwidth(mode: DemodulationMode): Int? = when {
         input == DecoderInput.IQ -> null
         mode == DemodulationMode.NFM -> 12000

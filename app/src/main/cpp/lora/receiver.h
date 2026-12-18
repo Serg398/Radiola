@@ -26,14 +26,26 @@ class Receiver {
     Complex ring_[Mask + 1];
     uint32_t pos_ = 0, nextCheck_ = 0;
     Complex sum_{};
+    // Symmetric half-band FIR at 960 kHz. Only the preamble detector needs
+    // this filter. Keep the original IQ for symbol timing and demodulation.
+    Complex previous_{}, older_{};
     int partial_ = 0;
     bool active_ = false;
     Decoder decoder_;
+
+    Complex filter(Complex sample) {
+        // 1:2:1 half-band response. Detection scores are scale invariant.
+        const auto result = (sample + older_) + (previous_ + previous_);
+        older_ = previous_;
+        previous_ = sample;
+        return result;
+    }
 
     void restart() {
         pos_ = partial_ = 0;
         sum_ = {};
         active_ = false;
+        previous_ = older_ = {};
         for (int i = 0; i < count_; ++i)
             periods_[i].due = 2 * periods_[i].samples;
         nextCheck_ = periods_[0].due;
@@ -125,7 +137,8 @@ public:
             sum_ += Complex(iq[i] - 127.5f, iq[i+1] - 127.5f);
             i += 2;
             if (++partial_ != 3) continue;
-            ring_[pos_++ & Mask] = sum_;
+            ring_[pos_ & Mask] = filter(sum_);
+            ++pos_;
             sum_ = {};
             partial_ = 0;
             if (pos_ != nextCheck_) continue;

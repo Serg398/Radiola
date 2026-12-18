@@ -129,7 +129,8 @@ private fun FaxPicture(info: FaxInformation, modifier: Modifier, interactive: Bo
         var y = if (followLatest) -overflow else pan.y.coerceIn(-overflow, 0f)
         for (image in images) {
             val bottom = y + image.height * scale
-            drawImage(image, dstOffset = IntOffset(x.roundToInt(), y.roundToInt()),
+            if (y >= size.height) break
+            if (bottom > 0f) drawImage(image, dstOffset = IntOffset(x.roundToInt(), y.roundToInt()),
                 dstSize = IntSize(width.roundToInt().coerceAtLeast(1), (bottom.roundToInt() - y.roundToInt()).coerceAtLeast(1)))
             y = bottom
         }

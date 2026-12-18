@@ -42,4 +42,16 @@ class DecoderSelectionTest {
         assertEquals(DecoderSelection.Fax, DecoderSelection.legacyAudio("wefax"))
         assertEquals(DecoderSelection.Ft4, DecoderSelection.legacyAudio("FT4"))
     }
+
+    @Test fun displayBandwidthFollowsActiveIqDecoderOnly() {
+        val auto = com.example.sdr.decoders.LoraProfile()
+        val nfm = DemodulationMode.NFM
+        assertEquals(500000, DecoderSelection.LoRa.displayBandwidth(nfm, 9000, auto))
+        assertEquals(125000, DecoderSelection.LoRa.displayBandwidth(nfm, 9000, auto.copy(bandwidth = 125000)))
+        assertEquals(62500, DecoderSelection.MeshCore.displayBandwidth(nfm, 9000, auto))
+        assertEquals(250000, DecoderSelection.Meshtastic.displayBandwidth(nfm, 9000, auto))
+        assertEquals(nfm.bandwidthHz, DecoderSelection.Dmr.displayBandwidth(nfm, 9000, auto))
+        assertEquals(9000, DecoderSelection.None.displayBandwidth(nfm, 9000, auto))
+        assertEquals(3000, DecoderSelection.LoRa.displayBandwidth(DemodulationMode.USB, 3000, auto))
+    }
 }

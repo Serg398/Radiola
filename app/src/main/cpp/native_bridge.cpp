@@ -30,6 +30,15 @@
 namespace {
 constexpr int spectrumSize = 8192;
 constexpr int fftStages = 13;
+
+constexpr int halfChannelBins(int bandwidth) {
+    // 500 kHz times 8192 bins exceeds INT32_MAX.
+    const int bins = int(int64_t(bandwidth) * spectrumSize / (2 * WfmDemodulator::inputSampleRate));
+    return std::max(1, bins);
+}
+static_assert(halfChannelBins(500000) == 711);
+static_assert(halfChannelBins(62500) == 88);
+static_assert(halfChannelBins(100) == 1);
 struct SpectrumJob {
     std::array<unsigned char, spectrumSize * 2> samples{};
     uint64_t tuning = 0, timestampNs = 0, session = 0;
@@ -51,7 +60,7 @@ struct StreamState {
     std::atomic<uint64_t> spectrum_generation{0};
     std::thread spectrum_worker;
     LatestFrameMailbox<SpectrumJob> spectrum_mailbox;
-    std::atomic<bool> spectrum_running{false};
+    std::atomic<bool> spectrum_running{false}, meter_only{false};
     std::atomic<uint64_t> spectrum_session{0}, spectrum_submitted{0};
     uint64_t spectrum_timestamp_ns = 0, spectrum_frame_session = 0;
     uint64_t next_spectrum_ns = 0; // IQ producer only; no IQ rate limit.
@@ -167,7 +176,11 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     const auto& profile = DspProfiles::modes[mode];
     const bool dmrActive = mode == 2 && stream.dmr.begin(stream.spectrum_session.load(), tuning);
     const int loraWidth = mode == 2 ? stream.lora.bandwidth() : 0;
-    if (stream.wasLora && !loraWidth) stream.nfm.reset();
+    if (stream.wasLora && !loraWidth) {
+        stream.nfm.reset();
+        stream.squelch.reset();
+        stream.audio_agc.reset();
+    }
     stream.wasLora = loraWidth != 0;
     const int bandwidth = loraWidth ? loraWidth : channelBandwidth(mode, dmrActive);
     const int passband_offset = mode == 3 || mode == 4
@@ -201,15 +214,24 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
         stream.rds_frequency_hz = static_cast<int64_t>(tuning >> 32) + offsetHz;
     }
     const size_t frames = mode == 0 ? audio_count / 2 : audio_count;
-    if (mode != 0) {
-        // Expand backwards so every mode uses the same stereo AudioTrack and ring.
-        for (size_t i = audio_count; i-- > 0;) pcm[2 * i] = pcm[2 * i + 1] = pcm[i];
-        audio_count *= 2;
-    }
-    stream.audio_agc.process(pcm.data(), audio_count, stream.audio_agc_enabled.load(std::memory_order_relaxed), 2);
     const int sql = stream.squelch_setting.load(std::memory_order_relaxed);
-    stream.squelch_open.store(stream.squelch.process(pcm.data(), audio_count,
-        SquelchSetting::enabled(sql), static_cast<float>(SquelchSetting::threshold(sql)), stream.channel_signal.load(std::memory_order_relaxed), 2), std::memory_order_relaxed);
+    const bool enabled = SquelchSetting::enabled(sql);
+    const float threshold = static_cast<float>(SquelchSetting::threshold(sql));
+    const float signal = stream.channel_signal.load(std::memory_order_relaxed);
+    bool open;
+    if (loraWidth) {
+        // PCM is already zero. Keep the audio clock and squelch indicator running.
+        audio_count = frames * 2;
+        open = stream.squelch.update(frames, enabled, threshold, signal);
+    } else {
+        if (mode != 0) {
+            for (size_t i = audio_count; i-- > 0;) pcm[2 * i] = pcm[2 * i + 1] = pcm[i];
+            audio_count *= 2;
+        }
+        stream.audio_agc.process(pcm.data(), audio_count, stream.audio_agc_enabled.load(std::memory_order_relaxed), 2);
+        open = stream.squelch.process(pcm.data(), audio_count, enabled, threshold, signal, 2);
+    }
+    stream.squelch_open.store(open, std::memory_order_relaxed);
     uint32_t head = stream.audio_head.load(std::memory_order_relaxed);
     const uint32_t tail = stream.audio_tail.load(std::memory_order_acquire);
     for (size_t sample = 0; sample < audio_count; ++sample) {
@@ -224,19 +246,20 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.audio_produced.fetch_add(frames, std::memory_order_relaxed);
     stream.demod_timing.record(visualNowNs() - demodStarted);
     if (length < spectrumSize * 2) return;
+    const bool meterOnly = stream.meter_only.load(std::memory_order_relaxed);
 
     if (stream.tcp) {
         // The server delivers many USB samples in one TCP burst. Wall-clock
         // gating always selects the beginning of that burst and can miss a
         // retune already present later in the same data. Use the IQ clock:
-        // 30 FFT jobs per second of samples, with no additional IQ queue.
-        constexpr uint64_t samplesPerFrame = WfmDemodulator::inputSampleRate / 30;
+        // Reduce FFT work when only the signal meter is visible.
+        const uint64_t samplesPerFrame = WfmDemodulator::inputSampleRate / (meterOnly ? 10 : 30);
         stream.tcp_spectrum_samples += length / 2;
         if (stream.tcp_spectrum_samples < samplesPerFrame) return;
         stream.tcp_spectrum_samples %= samplesPerFrame;
     } else {
         const uint64_t now = visualNowNs();
-        constexpr uint64_t interval = 1000000000ULL / 30;
+        const uint64_t interval = 1000000000ULL / (meterOnly ? 10 : 30);
         if (now < stream.next_spectrum_ns) return;
         stream.next_spectrum_ns = stream.next_spectrum_ns == 0 ? now + interval : stream.next_spectrum_ns + interval;
         if (stream.next_spectrum_ns <= now) stream.next_spectrum_ns = now + interval;
@@ -300,22 +323,30 @@ void calculate_spectrum(const SpectrumJob& job) {
             }
         }
     }
-    std::array<float, n> frame;
-    for (int i = 0; i < n; ++i) {
-        const float power = std::norm(values[(i + n / 2) % n]) / (n * n);
-        frame[i] = 10.0f * std::log10(power + 1.0e-18f);
-    }
     const int center_bin = static_cast<int>(std::lround(n / 2.0 + (offsetHz + passband_offset) * static_cast<double>(n) / WfmDemodulator::inputSampleRate));
-    const int half_bins = std::max(1, bandwidth * n / (2 * WfmDemodulator::inputSampleRate));
+    const int half_bins = halfChannelBins(bandwidth);
+    const int first = std::max(0, center_bin - half_bins);
+    const int last = std::min(n - 1, center_bin + half_bins);
+    const bool meterOnly = stream.meter_only.load(std::memory_order_relaxed);
+    const auto power = [&](int i) { return std::norm(values[(i + n / 2) % n]) / (n * n); };
+    const auto db = [](float value) { return 10.0f * std::log10(value + 1.0e-18f); };
+    std::array<float, n> frame;
     float signal = -180.f;
-    for (int i = std::max(0, center_bin - half_bins); i <= std::min(n - 1, center_bin + half_bins); ++i)
-        signal = std::max(signal, frame[i]);
+    if (meterOnly) {
+        float peak = 0.f;
+        for (int i = first; i <= last; ++i) peak = std::max(peak, power(i));
+        signal = db(peak);
+    } else {
+        for (int i = 0; i < n; ++i) frame[i] = db(power(i));
+        for (int i = first; i <= last; ++i) signal = std::max(signal, frame[i]);
+    }
     stream.fft_timing.record(visualNowNs() - fftStarted);
     if (!stream.spectrum_running.load(std::memory_order_acquire)) return;
     const int loraWidth = job.mode == 2 ? stream.lora.bandwidth() : 0;
     const int effectiveWidth = loraWidth ? loraWidth : channelBandwidth(job.mode, job.mode == 2 && stream.dmr.enabled());
     if (stream.tuning.load() == tuning && stream.demodulation.load() == job.mode && effectiveWidth == bandwidth)
         stream.channel_signal.store(signal, std::memory_order_relaxed);
+    if (meterOnly) return;
     std::lock_guard<std::mutex> lock(stream.spectrum_mutex);
     stream.spectrum = frame;
     stream.spectrum_center_hz = static_cast<int64_t>(tuning >> 32);
@@ -750,6 +781,16 @@ Java_com_example_sdr_NativeSdr_setWfmStereo(JNIEnv *, jobject, jboolean enabled)
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_example_sdr_NativeSdr_wfmStereoLocked(JNIEnv *, jobject) {
     return stream.wfm_stereo_locked.load(std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_example_sdr_NativeSdr_channelSignal(JNIEnv*, jobject) {
+    return stream.channel_signal.load(std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_setMeterOnly(JNIEnv*, jobject, jboolean value) {
+    stream.meter_only.store(value, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL

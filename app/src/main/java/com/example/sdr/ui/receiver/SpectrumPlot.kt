@@ -39,6 +39,8 @@ internal fun AmberSpectrum(
     relative: Boolean = false,
     displayRange: DisplayDbRange? = null,
 ) {
+    val trace = remember { Path() }
+    val fill = remember { Path() }
     val traceSmoother = remember { SpectrumTraceSmoother() }
     val axisPaint = remember {
         android.graphics.Paint().apply {
@@ -79,8 +81,8 @@ internal fun AmberSpectrum(
         val viewportStart = (0.5 + (visibleCenterHz - captureCenter - spectrumSpanHz * .5) / captureSpan).toFloat()
         val viewportEnd = viewportStart + spectrumSpanHz.toFloat() / captureSpan
         if (values.isNotEmpty()) {
-            val trace = Path()
-            val fill = Path()
+            trace.reset()
+            fill.reset()
             val startBin = (viewportStart * values.size).toInt().coerceIn(0, values.size)
             val endBin = (viewportEnd * values.size).toInt().coerceIn(startBin, values.size)
             val binCount = endBin - startBin

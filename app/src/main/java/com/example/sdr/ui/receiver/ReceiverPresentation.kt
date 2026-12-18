@@ -150,11 +150,7 @@ internal class ReceiverPresentation(
                 session.bandwidthHz, session.state == ReceiverConnectionState.Connected)
         }
         val local = local()
-        val bandwidth = when (val decoder = activeDecoder) {
-            DecoderSelection.LoRa -> decoders.loraProfile.captureWidth
-            DecoderSelection.Dmr -> DemodulationMode.NFM.bandwidthHz
-            else -> decoder.lora?.captureWidth ?: local.bandwidthHz
-        }
+        val bandwidth = activeDecoder.displayBandwidth(local.mode, local.bandwidthHz, decoders.loraProfile)
         return ReceiverUiState(source, local.frequencyHz, local.mode, bandwidth, local.receiving)
     }
     init {

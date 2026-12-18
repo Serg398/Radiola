@@ -13,6 +13,8 @@ import com.example.sdr.decoders.fax.FaxInformation
 import com.example.sdr.decoders.ftx.FtxDecodeWorker
 import com.example.sdr.decoders.ftx.FtxInformation
 import com.example.sdr.decoders.ftx.FtxMode
+import com.example.sdr.decoders.lora.History
+import com.example.sdr.decoders.lora.LoraDecodeWorker
 import com.example.sdr.decoders.sstv.SstvDecodeWorker
 import com.example.sdr.decoders.sstv.SstvInformation
 
@@ -41,6 +43,7 @@ internal interface SstvControls {
 
 /** UI commands. Only the transport may start a stream or submit audio. */
 internal interface DecoderControls {
+    val loraHistory: History?
     val loraProfile: LoraProfile
     fun configureLora(profile: LoraProfile)
     val selection: DecoderSelection
@@ -62,20 +65,34 @@ internal class SessionDecoders(
     context: Context? = null,
     private val onIqChanged: ((DecoderSelection, LoraProfile?) -> Unit)? = null,
 ) : DecoderControls, AutoCloseable {
+    private var loraWorker by mutableStateOf<LoraDecodeWorker?>(null)
+    override val loraHistory get() = loraWorker?.history
     override var loraProfile by mutableStateOf(LoraProfile())
         private set
     @Synchronized override fun configureLora(profile: LoraProfile) {
         if (loraProfile == profile) return
         loraProfile = profile
-        if (iq == DecoderSelection.LoRa) onIqChanged?.invoke(iq, profile)
+        if (iq == DecoderSelection.LoRa) {
+            onIqChanged?.invoke(iq, profile)
+            restartLora()
+        }
     }
 
     private var iq = DecoderSelection.None
     private fun selectIq(value: DecoderSelection) {
         val next = if (value.input == DecoderInput.IQ) value else DecoderSelection.None
-        if (iq == next) return
+        if (iq == next) {
+            if (next.lora != null && loraWorker?.hz != frequency) restartLora()
+            return
+        }
         iq = next
         onIqChanged?.invoke(next, if (next == DecoderSelection.LoRa) loraProfile else next.lora)
+        restartLora()
+    }
+
+    private fun restartLora() {
+        loraWorker?.close()
+        loraWorker = if (iq.lora != null) LoraDecodeWorker(iq, frequency) else null
     }
 
     private val cw = CwDecodeWorker(context)

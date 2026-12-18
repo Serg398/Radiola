@@ -24,7 +24,11 @@ internal class LoraHistory(private val mode: DecoderSelection) {
     private val seen = linkedSetOf<String>()
     var cursor = 0
         private set
-    private var count = 0
+    var count = 0
+        private set
+    private var last = History()
+    private var messagesChanged = false
+    private var stationsChanged = false
 
     fun accept(packet: LoraPacket) {
         cursor = packet.count
@@ -36,6 +40,7 @@ internal class LoraHistory(private val mode: DecoderSelection) {
         packets.addFirst(row)
         if (packets.size > 100) packets.removeLast()
         msg.sender?.let { id ->
+            stationsChanged = true
             val prior = stations.remove(id)
             stations[id] = Station(id, msg.nodeName ?: prior?.name, time)
             if (stations.size > 100) stations.remove(stations.keys.first())
@@ -48,9 +53,20 @@ internal class LoraHistory(private val mode: DecoderSelection) {
             if (!seen.add(msg.identity)) return
             if (seen.size > 256) seen.remove(seen.first())
         }
+        messagesChanged = true
         messages.addFirst(row)
         if (messages.size > 100) messages.removeLast()
     }
 
-    fun snapshot() = History(count, messages.toList(), packets.toList(), stations.toMap())
+    fun snapshot(): History {
+        if (last.count != count) {
+            last = History(count,
+                if (messagesChanged) messages.toList() else last.messages,
+                packets.toList(),
+                if (stationsChanged) stations.toMap() else last.stations)
+            messagesChanged = false
+            stationsChanged = false
+        }
+        return last
+    }
 }

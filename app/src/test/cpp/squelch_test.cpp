@@ -12,6 +12,11 @@ int main() {
             assert(SquelchSetting::threshold(setting) == threshold);
         }
     }
+    // IQ-only reception advances the same hold timer without processing PCM.
+    Squelch silent;
+    assert(silent.update(480, true, -65.f, -50.f));
+    for (int i = 0; i < 11; ++i) assert(silent.update(480, true, -65.f, -90.f));
+    assert(!silent.update(480, true, -65.f, -90.f));
     Squelch gate;
     std::array<int16_t, 480> pcm;
     auto block = [&](bool enabled, float signal) {

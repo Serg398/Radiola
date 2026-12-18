@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
@@ -65,7 +67,6 @@ import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -73,18 +74,111 @@ import androidx.lifecycle.repeatOnLifecycle
 
 private const val SIGNAL_METER_MAXIMUM = 124f // S9 (54 dB above S0) + 70 dB.
 
+private val ticks = listOf(0f to "0", 6f to "1", 18f to "3", 30f to "5", 42f to "7",
+    54f to "9", 64f to "+10", 84f to "+30", 104f to "+50", 124f to "+70")
+
+// The scale and reflections change only with theme, density or size.
+private fun Modifier.analogDial() = drawWithCache {
+    val left = 10.dp.toPx()
+    val right = maxOf(left + 1f, size.width - 66.dp.toPx())
+    val width = right - left
+    fun position(db: Float) = db / SIGNAL_METER_MAXIMUM
+    val scaleY = size.height - 10.dp.toPx()
+    val glassLeft = left - 8.dp.toPx()
+    val glassRight = right + 12.dp.toPx()
+    val glassTop = 1.dp.toPx()
+    val glassBottom = size.height - 1.dp.toPx()
+    val glassSize = Size(glassRight - glassLeft, glassBottom - glassTop)
+    val glassCorner = CornerRadius(3.dp.toPx())
+    val dial = obtainGraphicsLayer()
+    val cover = obtainGraphicsLayer()
+    dial.record {
+        val labelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        drawRoundRect(Brush.verticalGradient(listOf(
+            RadiolaColors.border.copy(alpha = .22f),
+            RadiolaColors.plot,
+            RadiolaColors.sidebar.copy(alpha = .6f)
+        )), Offset(glassLeft, glassTop), glassSize, glassCorner)
+        drawLine(RadiolaColors.secondaryText.copy(alpha = .65f), Offset(left, scaleY),
+            Offset(right, scaleY), .65.dp.toPx())
+        labelPaint.textAlign = android.graphics.Paint.Align.CENTER
+        labelPaint.textSize = 9.sp.toPx()
+        for (value in 0..124 step 2) {
+            val fraction = position(value.toFloat())
+            val x = left + width * fraction
+            val y = scaleY
+            val major = ticks.any { it.first == value.toFloat() }
+            drawLine(if (value > 54) RadiolaColors.warning.copy(alpha = .8f) else RadiolaColors.secondaryText.copy(alpha = .7f),
+                Offset(x, y), Offset(x, y - (if (major) 3f else 1.5f).dp.toPx()), .65.dp.toPx())
+        }
+        for ((value, label) in ticks) {
+            val fraction = position(value)
+            labelPaint.color = if (value > 54f) RadiolaColors.warning.toArgb()
+                else RadiolaColors.secondaryText.toArgb()
+            drawContext.canvas.nativeCanvas.drawText(label, left + width * fraction,
+                scaleY - 5.dp.toPx(), labelPaint)
+        }
+    }
+    cover.record {
+        // Curved reflections and edge shading give the cover a convex lens profile.
+        val glassOutline = Path().apply {
+            addRoundRect(RoundRect(Rect(Offset(glassLeft, glassTop), glassSize), glassCorner))
+        }
+        clipPath(glassOutline) {
+            drawRect(Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (RadiolaColors.dark) .12f else .30f),
+                .16f to Color.White.copy(alpha = .04f),
+                .5f to Color.Transparent,
+                .83f to Color.Black.copy(alpha = .04f),
+                1f to Color.Black.copy(alpha = if (RadiolaColors.dark) .25f else .12f),
+                startY = glassTop, endY = glassBottom),
+                Offset(glassLeft, glassTop), glassSize)
+            val reflection = Path().apply {
+                moveTo(glassLeft, glassTop)
+                lineTo(glassRight, glassTop)
+                lineTo(glassRight, glassTop + glassSize.height * .22f)
+                quadraticTo(glassLeft + glassSize.width * .5f, glassTop + glassSize.height * .68f,
+                    glassLeft, glassTop + glassSize.height * .28f)
+                close()
+            }
+            drawPath(reflection, Brush.verticalGradient(listOf(
+                Color.White.copy(alpha = if (RadiolaColors.dark) .09f else .18f),
+                Color.White.copy(alpha = .02f)), startY = glassTop, endY = glassTop + glassSize.height * .55f))
+            drawRect(Brush.horizontalGradient(
+                0f to Color.Black.copy(alpha = .10f),
+                .025f to Color.Transparent,
+                .975f to Color.Transparent,
+                1f to Color.Black.copy(alpha = .10f),
+                startX = glassLeft, endX = glassRight), Offset(glassLeft, glassTop), glassSize)
+            drawLine(Color.White.copy(alpha = if (RadiolaColors.dark) .2f else .65f),
+                Offset(glassLeft + 4.dp.toPx(), glassTop + 1.dp.toPx()),
+                Offset(glassRight - 4.dp.toPx(), glassTop + 1.dp.toPx()), .7.dp.toPx())
+            drawLine(Color.White.copy(alpha = if (RadiolaColors.dark) .1f else .35f),
+                Offset(glassLeft + 6.dp.toPx(), glassBottom - 1.dp.toPx()),
+                Offset(glassRight - 6.dp.toPx(), glassBottom - 1.dp.toPx()), .6.dp.toPx())
+        }
+        drawRoundRect(RadiolaColors.border.copy(alpha = .9f), Offset(glassLeft, glassTop),
+            glassSize, glassCorner, style = Stroke(.75.dp.toPx()))
+    }
+    onDrawWithContent {
+        drawLayer(dial)
+        drawContent()
+        drawLayer(cover)
+    }
+}
+
 @Composable
 internal fun WebSdrSignalMeter(session: OnlineReceiverSession, squelch: ReceiverSquelch, open: Boolean,
     onSquelchChange: (ReceiverSquelch) -> Unit, modifier: Modifier, analog: Boolean = true,
     inertia: SignalMeterInertia = SignalMeterInertia.MEDIUM) {
     val signal = session.signalDbm
-    SignalMeter((signal ?: -127f) + 37f, squelch, session.squelchOpen, onSquelchChange, modifier,
+    SignalMeter({ (signal ?: -127f) + 37f }, squelch, session.squelchOpen, onSquelchChange, modifier,
         remote = true, signalAvailable = signal != null, analog = analog, inertia = inertia)
 }
 
 @Composable
 internal fun SignalMeter(
-    dbfs: Float, squelch: ReceiverSquelch, open: Boolean,
+    dbfs: () -> Float, squelch: ReceiverSquelch, open: Boolean,
     onSquelchChange: (ReceiverSquelch) -> Unit, modifier: Modifier = Modifier,
     remote: Boolean = false, signalAvailable: Boolean = true, analog: Boolean = true,
     inertia: SignalMeterInertia = SignalMeterInertia.MEDIUM,
@@ -93,7 +187,7 @@ internal fun SignalMeter(
     val currentSignal by rememberUpdatedState(dbfs)
     val currentInertia by rememberUpdatedState(inertia)
     val currentSignalAvailable by rememberUpdatedState(signalAvailable)
-    var displayedSignal by remember { mutableFloatStateOf(dbfs.coerceIn(-90f, 34f)) }
+    var displayedSignal by remember { mutableFloatStateOf(dbfs().coerceIn(-90f, 34f)) }
     val inertiaEnabled = inertia != SignalMeterInertia.DISABLED
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Critically damped movement retains velocity when readings change, like a moving-coil meter.
@@ -103,14 +197,15 @@ internal fun SignalMeter(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val motion = SignalMeterMotion(displayedSignal)
             var previousTime = System.nanoTime()
-            snapshotFlow { (if (currentSignalAvailable) currentSignal else -90f) to currentInertia }.collectLatest { (target, inertia) ->
+            fun target() = if (currentSignalAvailable) currentSignal() else -90f
+            snapshotFlow { target() }.collect {
                 val now = System.nanoTime()
                 if (now - previousTime > 100_000_000L) previousTime = now
                 var moving = true
                 while (moving) {
                     val time = withFrameNanos { it }
                     if (time - previousTime < 33_000_000L) continue
-                    moving = motion.advance(target, (time - previousTime) / 1_000_000_000f, inertia)
+                    moving = motion.advance(target(), (time - previousTime) / 1_000_000_000f, currentInertia)
                     previousTime = time
                     displayedSignal = motion.readout(analog)
                 }
@@ -128,20 +223,17 @@ internal fun SignalMeter(
         changeSquelch(currentSquelch.copy(thresholdDbfs = db))
     }
     // Relative display only: raw dBFS is not calibrated antenna power.
-    val rawLevel = ((if (inertiaEnabled) displayedSignal else dbfs) + 90f).coerceAtLeast(0f)
-    val maximum = SIGNAL_METER_MAXIMUM
-    val level = rawLevel.coerceAtMost(maximum)
-    fun position(value: Float): Float = value / maximum
-    // The number and pointer share the same animated level.
-    val readingLevel = level
-    val overS9 = (readingLevel - 54f).roundToInt().coerceAtLeast(0)
-    val reading = if (!signalAvailable) "S0" else if (readingLevel <= 54f) "S${(readingLevel / 6f).roundToInt()}"
-        else if (overS9 == 0) "S9" else "S9 +$overS9"
+    fun position(value: Float) = value / SIGNAL_METER_MAXIMUM
+    fun level() = ((if (inertiaEnabled) displayedSignal else dbfs()) + 90f).coerceIn(0f, SIGNAL_METER_MAXIMUM)
+    fun reading(level: Float): String {
+        if (!signalAvailable) return "S0"
+        if (level <= 54f) return "S${(level / 6f).roundToInt()}"
+        val over = (level - 54f).roundToInt()
+        return if (over == 0) "S9" else "S9 +$over"
+    }
     val squelchDescription = stringResource(R.string.ui_squelch_access,
         stringResource(if (squelch.enabled) R.string.ui_on else R.string.ui_off_access))
-    val signalDescription = if (!signalAvailable) stringResource(R.string.ui_signal_unavailable)
-        else if (remote) stringResource(R.string.ui_signal_remote, reading, (dbfs - 37f).roundToInt())
-        else stringResource(R.string.ui_signal_relative, reading, dbfs.roundToInt())
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val labelPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = android.graphics.Paint.Align.CENTER
@@ -181,45 +273,24 @@ internal fun SignalMeter(
                     }
                 }
                 .background(RadiolaColors.surface, RoundedCornerShape(5.dp))
-                .semantics { contentDescription = signalDescription }
+                .then(if (analog) remember(RadiolaColors.selected) { Modifier.analogDial() } else Modifier)
+                .semantics {
+                    contentDescription = when {
+                        !signalAvailable -> resources.getString(R.string.ui_signal_unavailable)
+                        remote -> resources.getString(R.string.ui_signal_remote, reading(level()), (dbfs() - 37f).roundToInt())
+                        else -> resources.getString(R.string.ui_signal_relative, reading(level()), dbfs().roundToInt())
+                    }
+                }
         ) {
+            // Observe the needle in the draw phase without recomposing the toolbar.
+            val level = level()
+            val reading = reading(level)
             val left = 10.dp.toPx()
             val right = maxOf(left + 1f, size.width - 66.dp.toPx())
             val width = right - left
             if (analog) {
-            val scaleY = size.height - 10.dp.toPx()
-            val glassLeft = left - 8.dp.toPx()
-            val glassRight = right + 12.dp.toPx()
             val glassTop = 1.dp.toPx()
             val glassBottom = size.height - 1.dp.toPx()
-            val glassSize = Size(glassRight - glassLeft, glassBottom - glassTop)
-            val glassCorner = CornerRadius(3.dp.toPx())
-            drawRoundRect(Brush.verticalGradient(listOf(
-                RadiolaColors.border.copy(alpha = .22f),
-                RadiolaColors.plot,
-                RadiolaColors.sidebar.copy(alpha = .6f)
-            )), Offset(glassLeft, glassTop), glassSize, glassCorner)
-            val ticks = listOf(0f to "0", 6f to "1", 18f to "3", 30f to "5", 42f to "7",
-                54f to "9", 64f to "+10", 84f to "+30", 104f to "+50", 124f to "+70")
-            drawLine(RadiolaColors.secondaryText.copy(alpha = .65f), Offset(left, scaleY),
-                Offset(right, scaleY), .65.dp.toPx())
-            labelPaint.textAlign = android.graphics.Paint.Align.CENTER
-            labelPaint.textSize = 9.sp.toPx()
-            for (value in 0..124 step 2) {
-                val fraction = position(value.toFloat())
-                val x = left + width * fraction
-                val y = scaleY
-                val major = ticks.any { it.first == value.toFloat() }
-                drawLine(if (value > 54) RadiolaColors.warning.copy(alpha = .8f) else RadiolaColors.secondaryText.copy(alpha = .7f),
-                    Offset(x, y), Offset(x, y - (if (major) 3f else 1.5f).dp.toPx()), .65.dp.toPx())
-            }
-            for ((value, label) in ticks) {
-                val fraction = position(value)
-                labelPaint.color = if (value > 54f) RadiolaColors.warning.toArgb()
-                    else RadiolaColors.secondaryText.toArgb()
-                drawContext.canvas.nativeCanvas.drawText(label, left + width * fraction,
-                    scaleY - 5.dp.toPx(), labelPaint)
-            }
             val fraction = position(if (signalAvailable) level else 0f)
             val needleX = left + width * fraction
             val needleTop = glassTop
@@ -246,52 +317,11 @@ internal fun SignalMeter(
                 close()
             }
             drawPath(triangle, sqlColor)
-            // Curved reflections and edge shading give the cover a convex lens profile.
-            val glassOutline = Path().apply {
-                addRoundRect(RoundRect(Rect(Offset(glassLeft, glassTop), glassSize), glassCorner))
-            }
-            clipPath(glassOutline) {
-                drawRect(Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (RadiolaColors.dark) .12f else .30f),
-                    .16f to Color.White.copy(alpha = .04f),
-                    .5f to Color.Transparent,
-                    .83f to Color.Black.copy(alpha = .04f),
-                    1f to Color.Black.copy(alpha = if (RadiolaColors.dark) .25f else .12f),
-                    startY = glassTop, endY = glassBottom),
-                    Offset(glassLeft, glassTop), glassSize)
-                val reflection = Path().apply {
-                    moveTo(glassLeft, glassTop)
-                    lineTo(glassRight, glassTop)
-                    lineTo(glassRight, glassTop + glassSize.height * .22f)
-                    quadraticBezierTo(glassLeft + glassSize.width * .5f, glassTop + glassSize.height * .68f,
-                        glassLeft, glassTop + glassSize.height * .28f)
-                    close()
-                }
-                drawPath(reflection, Brush.verticalGradient(listOf(
-                    Color.White.copy(alpha = if (RadiolaColors.dark) .09f else .18f),
-                    Color.White.copy(alpha = .02f)), startY = glassTop, endY = glassTop + glassSize.height * .55f))
-                drawRect(Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = .10f),
-                    .025f to Color.Transparent,
-                    .975f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = .10f),
-                    startX = glassLeft, endX = glassRight), Offset(glassLeft, glassTop), glassSize)
-                drawLine(Color.White.copy(alpha = if (RadiolaColors.dark) .2f else .65f),
-                    Offset(glassLeft + 4.dp.toPx(), glassTop + 1.dp.toPx()),
-                    Offset(glassRight - 4.dp.toPx(), glassTop + 1.dp.toPx()), .7.dp.toPx())
-                drawLine(Color.White.copy(alpha = if (RadiolaColors.dark) .1f else .35f),
-                    Offset(glassLeft + 6.dp.toPx(), glassBottom - 1.dp.toPx()),
-                    Offset(glassRight - 6.dp.toPx(), glassBottom - 1.dp.toPx()), .6.dp.toPx())
-            }
-            drawRoundRect(RadiolaColors.border.copy(alpha = .9f), Offset(glassLeft, glassTop),
-                glassSize, glassCorner, style = Stroke(.75.dp.toPx()))
             } else {
             val barHeight = 5.dp.toPx()
             val barTop = (size.height - barHeight) / 2f + 2.dp.toPx()
             val labelY = barTop - 4.dp.toPx()
             val markerBottom = barTop + barHeight + 8.dp.toPx()
-            val ticks = listOf(0f to "0", 6f to "1", 18f to "3", 30f to "5", 42f to "7",
-                54f to "9", 64f to "+10", 84f to "+30", 104f to "+50", 124f to "+70")
             labelPaint.textAlign = android.graphics.Paint.Align.CENTER
             labelPaint.textSize = 9.sp.toPx()
             for ((value, label) in ticks) {
@@ -336,7 +366,7 @@ internal fun SignalMeter(
             labelPaint.isFakeBoldText = true
             val readoutY = if (squelch.enabled) 12.dp.toPx()
                 else (size.height - labelPaint.ascent() - labelPaint.descent()) / 2f
-            if (signalAvailable && overS9 > 10) {
+            if (signalAvailable && (level - 54f).roundToInt() > 10) {
                 val prefix = "S9 "
                 drawContext.canvas.nativeCanvas.drawText(prefix, readoutX, readoutY, labelPaint)
                 val valueX = readoutX + labelPaint.measureText(prefix)
@@ -363,5 +393,5 @@ internal fun UsbSignalMeter(
     open: Boolean, onSquelch: (com.example.sdr.receiver.ReceiverSquelch) -> Unit,
     modifier: Modifier = Modifier, analog: Boolean, inertia: com.example.sdr.platform.SignalMeterInertia,
 ) {
-    SignalMeter(signal.value, squelch, open, onSquelch, modifier, analog = analog, inertia = inertia)
+    SignalMeter({ signal.value }, squelch, open, onSquelch, modifier, analog = analog, inertia = inertia)
 }

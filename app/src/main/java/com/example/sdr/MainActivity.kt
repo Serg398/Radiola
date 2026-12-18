@@ -85,6 +85,15 @@ class MainActivity : ComponentActivity() {
         set(value) { model.frequencyHz = value }
     private val spectrumState get() = model.spectrumState
     private val visualFrames = VisualFramePacer()
+    private var meterOnly = false
+
+    private fun setMeterOnlyMode(enabled: Boolean) {
+        meterOnly = enabled
+        NativeSdr.setMeterOnly(enabled)
+        visualFrames.clear()
+        fpsWindowStartNanos = 0L
+        waterfallFramesInWindow = 0
+    }
     private val encoderHaptics by lazy { EncoderHaptics(this) }
     private var encoderFeedback
         get() = model.encoderFeedback
@@ -154,6 +163,12 @@ class MainActivity : ComponentActivity() {
     private val spectrumFrameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!streaming) return
+            if (meterOnly) {
+                signalDbfs = NativeSdr.channelSignal().coerceAtLeast(-90f)
+                squelchOpen = NativeSdr.squelchOpen()
+                choreographer.postFrameCallbackDelayed(this, 90)
+                return
+            }
             val generation = receiverSession.spectrumGeneration()
             if (generation != visualFrames.lastGeneration)
                 visualFrames.offer(receiverSession.spectrum())
@@ -174,8 +189,11 @@ class MainActivity : ComponentActivity() {
             RenderTimings.frameAge.record((System.nanoTime() - frame.timestampNanos).coerceAtLeast(0))
         val bins = frame.bins
         var peak = -90f
-        val centerBin = (bins.size / 2.0 + (frequencyHz + demodulationMode.offsetForBandwidth(runtime.bandwidth(demodulationMode)) - frame.centerFrequencyHz) * bins.size.toDouble() / frame.spanHz).roundToInt()
-        val halfBins = maxOf(1, (runtime.bandwidth(demodulationMode).toLong() * bins.size / (2L * frame.spanHz)).toInt())
+        val decoders = receiverSession.decoders
+        val bandwidth = decoders.selection.displayBandwidth(
+            demodulationMode, runtime.bandwidth(demodulationMode), decoders.loraProfile)
+        val centerBin = (bins.size / 2.0 + (frequencyHz + demodulationMode.offsetForBandwidth(bandwidth) - frame.centerFrequencyHz) * bins.size.toDouble() / frame.spanHz).roundToInt()
+        val halfBins = maxOf(1, (bandwidth.toLong() * bins.size / (2L * frame.spanHz)).toInt())
         for (index in maxOf(0, centerBin - halfBins)..minOf(bins.lastIndex, centerBin + halfBins)) {
             if (bins[index] > peak) peak = bins[index]
         }
@@ -250,6 +268,7 @@ class MainActivity : ComponentActivity() {
                         waterfallHistory = model.waterfallHistory,
                         actualWaterfallFps = actualWaterfallFps,
                         signalDbfs = model.signalDbfsState,
+                        setMeterOnly = ::setMeterOnlyMode,
                     ),
                     display = ReceiverDisplayOptions(
                         appLanguage = appLanguage,

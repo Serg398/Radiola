@@ -81,4 +81,23 @@ class LoraMessagesTest {
         assertEquals(100, log.packets.size)
         assertEquals("message 119", log.messages.first().message.text)
     }
+
+    @Test fun workerKeepsReadingWithoutUiAcrossMultipleNativeBatches() {
+        val consumed = java.util.concurrent.CountDownLatch(1)
+        LoraDecodeWorker(LoRa, 868100000L) { _, cursor ->
+            if (cursor >= 300) {
+                consumed.countDown()
+                null
+            } else {
+                ByteBuffer.allocate(17).order(LITTLE_ENDIAN).putInt(cursor + 1)
+                    .put(1).putLong(0).put(7).put(2).put(18).put(65).array()
+            }
+        }.use { worker ->
+            assertTrue(consumed.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            // The last completed batch is already visible before the next publish.
+            assertTrue(worker.history.count >= 256)
+            assertEquals(100, worker.history.packets.size)
+            assertEquals(1, worker.history.messages.size)
+        }
+    }
 }

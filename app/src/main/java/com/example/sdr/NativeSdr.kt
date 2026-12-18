@@ -20,6 +20,8 @@ object NativeSdr {
     external fun usbServerStats(): LongArray
     external fun stopStream()
     external fun streamStats(): LongArray
+    external fun channelSignal(): Float
+    external fun setMeterOnly(value: Boolean)
     external fun visualStats(): LongArray
     /** bytes, recv calls, blocks, start/last/max-gap ns, gaps >20/>50 ms, max/current socket backlog bytes.
      * Counters are sampled independently; this is diagnostic telemetry, not a transactional snapshot. */

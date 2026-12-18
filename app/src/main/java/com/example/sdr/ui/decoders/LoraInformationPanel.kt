@@ -23,19 +23,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import com.example.sdr.NativeSdr
 import com.example.sdr.R
 import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.decoders.DecoderControls
 import com.example.sdr.decoders.lora.*
 import com.example.sdr.receiver.bandwidthLabel
 import com.example.sdr.ui.theme.RadiolaColors as C
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 private enum class Tab { CHAT, NODES, PACKETS }
 
@@ -49,31 +42,8 @@ private fun Channel.label() = when (this) {
 }
 
 @Composable
-private fun history(mode: DecoderSelection, hz: Long, receiving: Boolean): History {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return produceState(History(), mode, hz, receiving, lifecycle) {
-        if (!receiving) return@produceState
-        val log = LoraHistory(mode)
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            withContext(Dispatchers.Default) {
-                while (true) {
-                    val before = log.cursor
-                    for (i in 0 until 64) {
-                        val bytes = NativeSdr.loraPacket(hz, log.cursor) ?: break
-                        log.accept(LoraPacket(bytes))
-                    }
-                    if (before != log.cursor) value = log.snapshot()
-                    delay(250)
-                }
-            }
-        }
-    }.value
-}
-
-@Composable
 internal fun LoraInformationPanel(
     mode: DecoderSelection,
-    hz: Long,
     receiving: Boolean,
     controls: DecoderControls,
     expanded: Boolean,
@@ -82,12 +52,16 @@ internal fun LoraInformationPanel(
     BackHandler(enabled = expanded) { onExpandChange(false) }
     val raw = mode == DecoderSelection.LoRa
     val profile = if (raw) controls.loraProfile else requireNotNull(mode.lora)
-    val log = key(profile) { history(mode, hz, receiving) }
+    val log = controls.loraHistory ?: remember { History() }
     var tab by remember { mutableStateOf(if (raw) Tab.PACKETS else Tab.CHAT) }
     var filter by remember { mutableStateOf<Channel?>(null) }
     var detail by remember { mutableStateOf<Reception?>(null) }
     val nodeLabel = stringResource(if (mode == DecoderSelection.MeshCore) R.string.lora_participants else R.string.lora_nodes)
-    val channels = remember(log) { (log.messages + log.packets).map { it.message.channel }.distinct().sorted() }
+    val channels = remember(log, raw) {
+        if (raw) emptyList() else Channel.entries.filter { candidate ->
+            log.packets.any { it.message.channel == candidate } || log.messages.any { it.message.channel == candidate }
+        }
+    }
     val channel = filter?.takeIf { it in channels }
     val size = if (expanded) Modifier.fillMaxSize() else Modifier.height(DecoderCardHeight)
     DecoderCardFrame(size, sidebar = {

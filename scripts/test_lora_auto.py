@@ -57,3 +57,19 @@ with tempfile.TemporaryDirectory() as tmp:
     expected.clear()
     rng.integers(112, 144, RATE, dtype=np.uint8).tofile(path)
     check()
+
+    # An out-of-channel carrier must not prevent AUTO from finding the preamble.
+    from packets import MESH
+    v = MESH["LoRa"]
+    rng = np.random.default_rng(173)
+    burst = chirps(v)
+    signal = np.concatenate([np.pad(burst, (rng.integers(30000, 70000), 5000)) for _ in range(12)])
+    noise = rng.standard_normal(2 * len(signal), dtype=np.float32).view(np.complex64)
+    expected = [f"{v['sf']} {v['bw']} {v['sync']} {v['cr']} {v['payload']}"] * 12
+    for hz, amplitude in [(0, 0), (350000, 24), (350000, 48), (-350000, 48)]:
+        tone = amplitude * np.exp(2j * np.pi * hz * (np.arange(len(signal)) / RATE))
+        iq = (24 * signal + tone + 2 * noise).astype(np.complex64)
+        (128 + iq.view(np.float32)).astype(np.uint8).tofile(path)
+        print("carrier", hz, amplitude)
+        check()
+        check(v["sf"], v["bw"], v["sync"])

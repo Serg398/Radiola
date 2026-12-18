@@ -3,8 +3,6 @@ package com.example.sdr
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.decoders.SessionDecoders
-import com.example.sdr.decoders.lora.LoraHistory
-import com.example.sdr.decoders.lora.LoraPacket
 import com.example.sdr.sources.rtltcp.RtlTcpConnection
 import com.example.sdr.sources.rtltcp.RtlTcpEndpoint
 import org.junit.Assert.*
@@ -35,17 +33,14 @@ class LoraAndroidTest {
                     assertEquals(0, NativeSdr.setFrequency(hz))
                     val startNs = NativeSdr.visualStats()[0]
                     val startBytes = NativeSdr.streamStats()[0]
-                    var count = 0
-                    val history = LoraHistory(mode)
                     val deadline = System.nanoTime() + 34000000000L
                     val target = if (expected != null) 2 else if (mode == DecoderSelection.LoRa) 6 else 13
-                    while (count < target && System.nanoTime() < deadline) {
+                    while ((controls.loraHistory?.count ?: 0) < target && System.nanoTime() < deadline) {
                         Thread.sleep(40)
-                        val packet = LoraPacket(NativeSdr.loraPacket(hz, count) ?: continue)
-                        count = packet.count
-                        history.accept(packet)
                     }
-                    val result = history.snapshot()
+                    val result = requireNotNull(controls.loraHistory)
+                    val count = result.count
+                    assertTrue("$mode received $count of $target packets", count >= target)
                     if (expected != null) assertEquals(expected, result.messages.single().message.text)
                     else if (mode == DecoderSelection.LoRa) {
                         assertEquals((7..12).toSet(), result.packets.map { it.packet.sf }.toSet())
@@ -64,8 +59,26 @@ class LoraAndroidTest {
                     val ns = NativeSdr.visualStats()[0] - startNs
                     val bytes = NativeSdr.streamStats()[0] - startBytes
                     android.util.Log.i("LoRaTest", "$mode: $count packets, ${ns * 5.76 / bytes} ms per second of IQ")
-                    assertTrue("$mode received $count packets", count >= 2)
+                    if (mode == DecoderSelection.LoRa) {
+                        NativeSdr.setMeterOnly(true)
+                        try {
+                            Thread.sleep(300)
+                            val generation = NativeSdr.spectrumGeneration()
+                            val prior = NativeSdr.streamStats()[0]
+                            Thread.sleep(500)
+                            assertTrue(NativeSdr.streamStats()[0] > prior)
+                            assertTrue(NativeSdr.channelSignal() > -180f)
+                            assertEquals(generation, NativeSdr.spectrumGeneration())
+                        } finally {
+                            NativeSdr.setMeterOnly(false)
+                        }
+                        val generation = NativeSdr.spectrumGeneration()
+                        Thread.sleep(500)
+                        assertTrue(NativeSdr.spectrumGeneration() > generation)
+                    }
                     assertEquals(0, NativeSdr.setFrequency(hz + 500000))
+                    controls.tune(DemodulationMode.NFM, hz + 500000)
+                    assertEquals(0, controls.loraHistory?.count)
                     assertNull(NativeSdr.loraPacket(hz + 500000, 0))
                 }
             }
