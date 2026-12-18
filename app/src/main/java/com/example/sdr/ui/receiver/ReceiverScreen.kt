@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -44,6 +44,7 @@ import com.example.sdr.plugins.PluginLayout
 import com.example.sdr.plugins.PluginPicker
 import com.example.sdr.plugins.PluginsPage
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.sdr.DemodulationMode
 import com.example.sdr.receiver.BandwidthOptions
 import com.example.sdr.receiver.ReceiverConnectionState
@@ -345,7 +346,7 @@ internal fun ReceiverScreen(
                         .background(surface, RoundedCornerShape(5.dp)),
                 ) {
                 // Leave the middle free for the server view switch in both source layouts.
-                val meterWidth = maxWidth / 2 - 96.dp
+                val meterWidth = (maxWidth / 2 - 148.dp).coerceAtLeast(0.dp)
                 Row(Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -375,7 +376,12 @@ internal fun ReceiverScreen(
                         activeMode == DemodulationMode.WFM, radio.wfmStereoEnabled, radio.wfmStereoLocked,
                         controls.onWfmStereoChange
                     )
-                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        if (radio.receiverSquelch.enabled) {
+                            Text("SQL ${radio.receiverSquelch.thresholdDbfs.roundToInt()} dB",
+                                color = muted, fontSize = 9.sp, maxLines = 1)
+                        }
+                    }
                     com.example.sdr.ui.components.NoiseReductionControl(
                         available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0,
                         cw = activeMode == DemodulationMode.CW)

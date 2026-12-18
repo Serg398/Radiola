@@ -64,7 +64,6 @@ import com.example.sdr.ui.components.ToolbarCaptionStyle
 import com.example.sdr.ui.components.ToolbarValueStyle
 import com.example.sdr.ui.components.toolbarButtonSurface
 import com.example.sdr.ui.theme.RadiolaColors
-import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
@@ -73,6 +72,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 
 private const val SIGNAL_METER_MAXIMUM = 124f // S9 (54 dB above S0) + 70 dB.
+private val ScaleRightInset = 14.dp // Space for the +70 label and the edge of the glass.
 
 private val ticks = listOf(0f to "0", 6f to "1", 18f to "3", 30f to "5", 42f to "7",
     54f to "9", 64f to "+10", 84f to "+30", 104f to "+50", 124f to "+70")
@@ -80,7 +80,7 @@ private val ticks = listOf(0f to "0", 6f to "1", 18f to "3", 30f to "5", 42f to 
 // The scale and reflections change only with theme, density or size.
 private fun Modifier.analogDial() = drawWithCache {
     val left = 10.dp.toPx()
-    val right = maxOf(left + 1f, size.width - 66.dp.toPx())
+    val right = maxOf(left + 1f, size.width - ScaleRightInset.toPx())
     val width = right - left
     fun position(db: Float) = db / SIGNAL_METER_MAXIMUM
     val scaleY = size.height - 10.dp.toPx()
@@ -217,7 +217,7 @@ internal fun SignalMeter(
     val density = LocalDensity.current
     fun setThreshold(x: Float) {
         val left = with(density) { 10.dp.toPx() }
-        val right = maxOf(left + 1f, meterWidth - with(density) { 66.dp.toPx() })
+        val right = maxOf(left + 1f, meterWidth - with(density) { ScaleRightInset.toPx() })
         val db = (-90f + SIGNAL_METER_MAXIMUM * ((x - left) / (right - left)).coerceIn(0f, 1f))
             .coerceIn(ReceiverSquelch.MIN_THRESHOLD, ReceiverSquelch.MAX_THRESHOLD).roundToInt().toFloat()
         changeSquelch(currentSquelch.copy(thresholdDbfs = db))
@@ -284,9 +284,8 @@ internal fun SignalMeter(
         ) {
             // Observe the needle in the draw phase without recomposing the toolbar.
             val level = level()
-            val reading = reading(level)
             val left = 10.dp.toPx()
-            val right = maxOf(left + 1f, size.width - 66.dp.toPx())
+            val right = maxOf(left + 1f, size.width - ScaleRightInset.toPx())
             val width = right - left
             if (analog) {
             val glassTop = 1.dp.toPx()
@@ -322,7 +321,6 @@ internal fun SignalMeter(
             val barTop = (size.height - barHeight) / 2f + 2.dp.toPx()
             val labelY = barTop - 4.dp.toPx()
             val markerBottom = barTop + barHeight + 8.dp.toPx()
-            labelPaint.textAlign = android.graphics.Paint.Align.CENTER
             labelPaint.textSize = 9.sp.toPx()
             for ((value, label) in ticks) {
                 val x = left + width * position(value)
@@ -359,31 +357,7 @@ internal fun SignalMeter(
             drawPath(triangle, sqlColor)
             }
             }
-            val readoutX = right + 21.dp.toPx()
-            labelPaint.textAlign = android.graphics.Paint.Align.LEFT
-            labelPaint.color = RadiolaColors.primary.toArgb()
-            labelPaint.textSize = 12.sp.toPx()
-            labelPaint.isFakeBoldText = true
-            val readoutY = if (squelch.enabled) 12.dp.toPx()
-                else (size.height - labelPaint.ascent() - labelPaint.descent()) / 2f
-            if (signalAvailable && (level - 54f).roundToInt() > 10) {
-                val prefix = "S9 "
-                drawContext.canvas.nativeCanvas.drawText(prefix, readoutX, readoutY, labelPaint)
-                val valueX = readoutX + labelPaint.measureText(prefix)
-                labelPaint.color = RadiolaColors.adaptive(Color(0xFFC62828), Color(0xFFFF7373)).toArgb()
-                drawContext.canvas.nativeCanvas.drawText(reading.removePrefix(prefix), valueX, readoutY, labelPaint)
-            } else {
-                drawContext.canvas.nativeCanvas.drawText(reading, readoutX, readoutY, labelPaint)
-            }
-            labelPaint.isFakeBoldText = false
-            labelPaint.color = RadiolaColors.secondaryText.toArgb()
-            labelPaint.textSize = 9.sp.toPx()
-            if (squelch.enabled) {
-                val detail = "SQL %.0f dB".format(Locale.US, squelch.thresholdDbfs)
-                drawContext.canvas.nativeCanvas.drawText(detail, readoutX, size.height - 5.dp.toPx(), labelPaint)
-            }
         }
-
     }
 }
 
