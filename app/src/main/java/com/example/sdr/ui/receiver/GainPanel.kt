@@ -54,7 +54,7 @@ internal fun GainPanel(gain: ReceiverGain, gainSteps: List<Int>, onChange: (Rece
         Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             GainSlider(gain, gainSteps, onChange, Modifier.weight(1f).fillMaxHeight())
-            Box(Modifier.width(readoutWidth), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(readoutWidth), contentAlignment = Alignment.CenterEnd) {
                 Text(value, color = if (gain.rfAgc) RadiolaColors.secondaryText else RadiolaColors.primary,
                     fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
@@ -109,10 +109,10 @@ private fun GainSlider(
         val y = size.height / 2
         val x = inset + (size.width - 2 * inset) * index / maxOf(1, gainSteps.lastIndex)
         val thumb = Offset(x, y)
-        val start = Offset(inset, y)
         val color = if (gain.rfAgc) RadiolaColors.secondaryText.copy(alpha = .4f) else RadiolaColors.primary
         val thickness = 2.dp.toPx()
-        drawLine(RadiolaColors.border, start, Offset(size.width - inset, y), thickness, StrokeCap.Round)
+        val start = Offset(thickness / 2, y)
+        drawLine(RadiolaColors.border, start, Offset(size.width - thickness / 2, y), thickness, StrokeCap.Round)
         drawLine(color, start, thumb, thickness, StrokeCap.Round)
         drawCircle(RadiolaColors.surface, 6.dp.toPx(), thumb)
         drawCircle(color, 5.dp.toPx(), thumb)
