@@ -1,5 +1,7 @@
 package com.example.sdr
 
+import com.example.sdr.decoders.DecoderSelection
+
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -85,7 +87,7 @@ class RtlTcpServiceTest {
             scenario.onActivity { activity ->
                 model = ViewModelProvider(activity)[ReceiverViewModel::class.java]
                 online.selectSource(ReceiverSource.RTL_TCP)
-                model.presentation.selectFtx(FtxMode.FT8)
+                model.presentation.selectDecoder(DecoderSelection.Ft8)
             }
             ServerSocket(0).use { server ->
                 server.soTimeout = 8000

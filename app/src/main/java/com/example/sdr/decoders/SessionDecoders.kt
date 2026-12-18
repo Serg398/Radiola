@@ -16,14 +16,6 @@ import com.example.sdr.decoders.ftx.FtxMode
 import com.example.sdr.decoders.sstv.SstvDecodeWorker
 import com.example.sdr.decoders.sstv.SstvInformation
 
-internal sealed interface DecoderSelection {
-    data object None : DecoderSelection
-    data object Fax : DecoderSelection
-    data object Sstv : DecoderSelection
-    data object Dmr : DecoderSelection
-    data class Ftx(val mode: FtxMode) : DecoderSelection
-}
-
 internal interface FaxControls {
     val decoding: Boolean
     fun enable(value: Boolean)
@@ -88,7 +80,7 @@ internal class SessionDecoders(
     private var frequency = 0L
 
     @Synchronized override fun select(value: DecoderSelection) {
-        if (selection == value || value == DecoderSelection.Dmr && onDmrEnabled == null) return
+        if (selection == value || value.input == DecoderInput.IQ && onDmrEnabled == null) return
         selection = value
         applySelection()
     }
@@ -107,28 +99,23 @@ internal class SessionDecoders(
     }
 
     private fun applySelection() {
-        val usb = mode == DemodulationMode.USB
-        val selected = selection
-        val sstv = usb || mode == DemodulationMode.LSB || mode == DemodulationMode.NFM
+        val selected = selection.takeIf { mode in it.transports } ?: DecoderSelection.None
+        val previous = input
         input = DecoderSelection.None
-        enableDmr(mode == DemodulationMode.NFM && selected == DecoderSelection.Dmr)
+        enableDmr(selected == DecoderSelection.Dmr)
         cw.configure(mode == DemodulationMode.CW, frequency)
-        ftx.configure(if (usb) (selected as? DecoderSelection.Ftx)?.mode else null, frequency)
-        if (selected == DecoderSelection.Fax || faxWorker.isInitialized())
-            faxWorker.value.configure(usb && selected == DecoderSelection.Fax, frequency)
-        if (selected == DecoderSelection.Sstv || sstvWorker.isInitialized()) {
-            sstvWorker.value.configure(sstv && selected == DecoderSelection.Sstv, frequency)
-        }
-        input = when {
-            usb || sstv && selected == DecoderSelection.Sstv -> selected
-            else -> DecoderSelection.None
-        }
+        if (selected.ftx != null || previous.ftx != null) ftx.configure(selected.ftx, frequency)
+        if (selected == DecoderSelection.Fax || previous == DecoderSelection.Fax)
+            faxWorker.value.configure(selected == DecoderSelection.Fax, frequency)
+        if (selected == DecoderSelection.Sstv || previous == DecoderSelection.Sstv)
+            sstvWorker.value.configure(selected == DecoderSelection.Sstv, frequency)
+        if (selected.input == DecoderInput.AUDIO) input = selected
     }
 
     /** Timing-sensitive decoders must see PCM before any playback trimming or filtering. */
     fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int) {
         when (input) {
-            is DecoderSelection.Ftx -> ftx.offer(samples, count, rate, channels)
+            DecoderSelection.Ft8, DecoderSelection.Ft4 -> ftx.offer(samples, count, rate, channels)
             DecoderSelection.Fax -> faxWorker.value.offer(samples, count, rate, channels)
             DecoderSelection.Sstv -> sstvWorker.value.offer(samples, count, rate, channels)
             DecoderSelection.None, DecoderSelection.Dmr -> Unit

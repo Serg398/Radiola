@@ -16,7 +16,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.ui.decoders.ModulationInformationPanel
-import com.example.sdr.ui.decoders.ServerDecodedInformationPanel
 
 
 // The session keeps decoding when the screen is off. Only visible cards need UI refreshes.
@@ -38,7 +37,6 @@ internal fun <T, R> decoderSnapshot(owner: T, interval: Long = 200, read: T.() -
 @Composable
 internal fun ReceiverDecoderCard(
     presentation: ReceiverPresentation,
-    openWebRx: Boolean,
     activeMode: DemodulationMode,
     ftxMode: com.example.sdr.decoders.ftx.FtxMode?,
     pluginSelected: Boolean,
@@ -50,15 +48,13 @@ internal fun ReceiverDecoderCard(
     signalDbfs: State<Float>,
     source: ReceiverSource,
     webSdrReceiverUrl: String?,
-    onFaxExpand: () -> Unit,
+    onImageExpand: () -> Unit,
 ) {
-    val webSession = presentation.online.session
     val decoders = presentation.decoders
     val cardKind = when {
         presentation.dmrSelected -> "dmr"
         presentation.sstvSelected -> "sstv"
         presentation.faxSelected -> "fax"
-        openWebRx && webSession.serverDataMode -> "server"
         activeMode == DemodulationMode.CW || ftxMode != null -> "local"
         else -> null
     }
@@ -79,13 +75,9 @@ internal fun ReceiverDecoderCard(
             val dmr = presentation.dmr
             com.example.sdr.ui.decoders.DmrInformationPanel(tunedHz, receiving, dmr)
         } else if (card.first == "sstv") com.example.sdr.ui.decoders.SstvInformationPanel(
-            decoderSnapshot(decoders.sstv) { snapshot() }, decoders.sstv, activeMode, presentation::sstvTransport)
+            decoderSnapshot(decoders.sstv) { snapshot() }, decoders.sstv, activeMode, presentation::sstvTransport, onImageExpand)
         else if (card.first == "fax") com.example.sdr.ui.decoders.FaxInformationPanel(
-            decoderSnapshot(decoders.fax) { snapshot() }, decoders.fax, onExpand = onFaxExpand)
-        else if (card.first == "server") ServerDecodedInformationPanel(
-            webSession.modeLabel, webSession.decodedText, webSession::clearDecodedText,
-            sstv = webSession.serverModeId == "sstv", image = webSession.sstvImage,
-            adsb = webSession.serverModeId == "adsb", aircraft = webSession.aircraftReports)
+            decoderSnapshot(decoders.fax) { snapshot() }, decoders.fax, onExpand = onImageExpand)
         else ModulationInformationPanel(
             card.second, rdsInformation, tunedHz, receiving,
             wfmStereoEnabled && wfmStereoLocked, signalDbfs.value,

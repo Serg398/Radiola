@@ -140,7 +140,7 @@ internal fun ReceiverScreen(
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val remote = source == ReceiverSource.WEB_SDR || openWebRx
     val tunedHz = uiState.frequencyHz
-    var faxExpanded by remember(tunedHz, source, selected) { mutableStateOf(false) }
+    var imageExpanded by remember(tunedHz, source, selected, presentation.activeDecoder, plugin) { mutableStateOf(false) }
     val activeMode = uiState.mode
     val activeBandwidth = uiState.bandwidthHz
     var remoteInput by remember { mutableStateOf("") }
@@ -178,7 +178,7 @@ internal fun ReceiverScreen(
     LaunchedEffect(webSession, radio.receiverSquelch) { webSession.squelchSetting = radio.receiverSquelch }
     val receiving = uiState.receiving
     val pluginPlayable = com.example.sdr.plugins.canRunAudioPlugin(
-        plugin, source, receiving, openWebRx && webSession.serverDataMode,
+        plugin, source, receiving,
     )
     LaunchedEffect(source, selectedPlugin, pluginPlayable) {
         if (selectedPlugin != null && plugin == null) plugins.select(null)
@@ -344,16 +344,14 @@ internal fun ReceiverScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ModeControl(activeMode, ftxMode, remote,
-                        !remote || webSession.active && (!openWebRx || webSession.serverModes?.any { it.id == "usb" } == true),
+                    ModeControl(activeMode, source, presentation.activeDecoder,
+                        audioModes = presentation.audioModes,
+                        ready = !remote || webSession.active,
                         serverModes = if (openWebRx) webSession.serverModes else null,
                         serverModeId = webSession.serverModeId,
                         serverModeLabel = webSession.modeLabel,
                         onServerMode = presentation::selectServerMode,
-                        onMode = changeMode, onFtx = presentation::selectFtx,
-                        dmrMode = presentation.dmrSelected, onDmr = presentation::selectDmr,
-                        faxMode = presentation.faxSelected, onFax = presentation::selectFax,
-                        sstvMode = presentation.sstvSelected, onSstv = presentation::selectSstv)
+                        onMode = changeMode, onDecoder = { presentation.selectDecoder(it) })
                     BandwidthControl(activeMode, activeBandwidth,
                         if (remote) webSession.bandwidthDefault else bandwidthDefault, changeBandwidth,
                         if (remote) webSession.bandwidthOptions else BandwidthOptions.forMode(activeMode),
@@ -373,7 +371,7 @@ internal fun ReceiverScreen(
                     )
                     Spacer(Modifier.weight(1f))
                     com.example.sdr.ui.components.NoiseReductionControl(
-                        available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0 && !(openWebRx && webSession.serverDataMode),
+                        available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0,
                         cw = activeMode == DemodulationMode.CW)
                     Row(Modifier.width(meterWidth).fillMaxHeight(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -456,9 +454,9 @@ internal fun ReceiverScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
             ReceiverDecoderCard(
-                presentation, openWebRx, activeMode, ftxMode, plugin != null, radio.rdsInformation,
+                presentation, activeMode, ftxMode, plugin != null, radio.rdsInformation,
                 tunedHz, receiving, radio.wfmStereoEnabled, radio.wfmStereoLocked, plots.signalDbfs, source,
-                webSdrReceiverUrl, onFaxExpand = { faxExpanded = true },
+                webSdrReceiverUrl, onImageExpand = { imageExpanded = true },
             )
             if (plugin != null) {
                 PluginCard(plugins, pluginLayout, onLayout = { pluginLayout = it },
@@ -467,7 +465,7 @@ internal fun ReceiverScreen(
             }
                 }
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = faxExpanded && presentation.faxSelected,
+                    visible = imageExpanded && (presentation.faxSelected || presentation.sstvSelected),
                     modifier = Modifier.fillMaxSize().padding(end = ReceiverPlotGeometry.encoderReserve),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
                         androidx.compose.animation.scaleIn(
@@ -478,8 +476,13 @@ internal fun ReceiverScreen(
                         androidx.compose.animation.scaleOut(targetScale = .98f,
                             animationSpec = androidx.compose.animation.core.tween(160)),
                 ) {
-                    com.example.sdr.ui.decoders.FaxImageViewer(decoderSnapshot(presentation.decoders.fax) { snapshot() },
-                        onClose = { faxExpanded = false })
+                    if (presentation.sstvSelected) {
+                        com.example.sdr.ui.decoders.SstvImageViewer(decoderSnapshot(presentation.decoders.sstv) { snapshot() },
+                            onClose = { imageExpanded = false })
+                    } else if (presentation.faxSelected) {
+                        com.example.sdr.ui.decoders.FaxImageViewer(decoderSnapshot(presentation.decoders.fax) { snapshot() },
+                            onClose = { imageExpanded = false })
+                    }
                 }
                 VerticalEncoder(
                     brakeRequest = encoderBrakeRequest,

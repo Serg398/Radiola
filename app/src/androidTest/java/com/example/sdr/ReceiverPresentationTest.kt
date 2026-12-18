@@ -3,6 +3,7 @@ package com.example.sdr
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.sdr.decoders.DecoderSelection
 import com.example.sdr.decoders.ftx.FtxMode
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.ui.receiver.ReceiverViewModel
@@ -28,7 +29,7 @@ class ReceiverPresentationTest {
                 oldUsbBandwidth = (activity.application as RadiolaApplication).receiver.bandwidths[DemodulationMode.USB]
                 oldFrequency = model.frequencyHz; oldMode = model.demodulationMode
                 model.online.selectSource(ReceiverSource.USB)
-                model.presentation.selectFtx(FtxMode.FT8)
+                assertTrue(model.presentation.selectDecoder(DecoderSelection.Ft8))
                 model.requestFrequency(7_074_125)
                 model.presentation.step(1_000)
                 assertEquals(7_075_125L, model.presentation.state.frequencyHz)
