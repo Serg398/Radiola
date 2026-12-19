@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -109,9 +108,8 @@ internal fun FrequencyControl(
             minOf(1f, available.toPx() * .99f / reference.width, maxHeight.toPx() / reference.height).coerceAtLeast(.1f)
         }
         val frequencyFontSize = FrequencyStyle.fontSize * scale
-        val extraGap = (available - with(density) { (reference.width * scale).toDp() }).coerceIn(0.dp, 4.dp)
         Row(
-            Modifier.align(Alignment.CenterEnd).padding(end = extraGap),
+            Modifier.align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FrequencyGap)
         ) {
