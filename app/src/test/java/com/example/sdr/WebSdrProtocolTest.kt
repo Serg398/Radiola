@@ -66,6 +66,17 @@ class WebSdrProtocolTest {
         assertThrows(IllegalArgumentException::class.java) { WebSdrWaterfallDecoder().decode(byteArrayOf(0)) }
     }
 
+    @Test fun bandNamesRespectEscapedDelimitersAndBackslashes() {
+        val names = WebSdrBandParser.parse("""
+            var bandinfo = [
+                {centerfreq:7100, samplerate:192, name:'Bob\'s 40 m'},
+                {centerfreq:7100, samplerate:192, name:"A \"B\" \\ C"},
+                {centerfreq:7100, samplerate:192, name:'unterminated}
+            ];
+        """).map { it.name }
+        assertEquals(listOf("Bob's 40 m", "A \"B\" \\ C", "Band 3"), names)
+    }
+
     @Test fun tunerBandsAreReadAsDataWithoutExecutingJavascript() {
         val source = """
             var nbands=2;

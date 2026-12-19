@@ -95,13 +95,14 @@ class WaterfallView(
     private var bitmap = createBitmap(renderWidth, history.capacity, Bitmap.Config.ARGB_8888)
     private val paint = Paint().apply { isFilterBitmap = false }
     private var cachedRevision = -1L
+    private val defaultRange = DisplayLevels.defaultWaterfall
     private var displayRange: DisplayDbRange? = null
-    private val rowLow = FloatArray(history.capacity) { -94f }
-    private val rowHigh = FloatArray(history.capacity) { -25f }
+    private val rowLow = FloatArray(history.capacity) { defaultRange.low }
+    private val rowHigh = FloatArray(history.capacity) { defaultRange.high }
     private var assignedRevision = 0L
     internal fun setDisplayRange(range: DisplayDbRange?) {
         if ((displayRange == null) != (range == null)) {
-            rowLow.fill(range?.low ?: -94f); rowHigh.fill(range?.high ?: -25f)
+            rowLow.fill(range?.low ?: defaultRange.low); rowHigh.fill(range?.high ?: defaultRange.high)
             cachedRevision = -1
         }
         displayRange = range
@@ -175,8 +176,8 @@ class WaterfallView(
         val newRows = minOf(history.size.toLong(), history.revision - assignedRevision).toInt()
         for (age in 0 until newRows) {
             val row = history.rowAtAge(age)
-            rowLow[row] = displayRange?.low ?: -94f
-            rowHigh[row] = displayRange?.high ?: -25f
+            rowLow[row] = displayRange?.low ?: defaultRange.low
+            rowHigh[row] = displayRange?.high ?: defaultRange.high
         }
         assignedRevision = history.revision
         // Cache sufficient resolution for the zoom while retaining the complete captured band.
@@ -222,8 +223,8 @@ class WaterfallView(
     }
 
     private fun renderRow(row: Int) {
-        val low = if (displayRange == null) -94f else rowLow[row]
-        val high = if (displayRange == null) -25f else rowHigh[row]
+        val low = if (displayRange == null) defaultRange.low else rowLow[row]
+        val high = if (displayRange == null) defaultRange.high else rowHigh[row]
         val scale = 255f / (high - low)
         val offset = firstBin[row]
         val count = cachedBins[row]

@@ -19,6 +19,53 @@ class SpectrumTraceSmootherTest {
         }
     }
 
+    @Test fun zoomOutOnSameFrameRevealsRawEdgesAndDoesNotSmoothTwice() {
+        val smoother = SpectrumTraceSmoother()
+        smoother.update(frame(10000, 1, FloatArray(32) { -100f }), 12, 20)
+        val next = frame(10000, 2, FloatArray(32) { -50f })
+        val center = smoother.update(next, 12, 20)[16]
+        assertTrue(center in -99f..-51f)
+        val expanded = smoother.update(next, 0, 32)
+        assertEquals(center, expanded[16], 0f)
+        assertEquals(-50f, expanded.first(), 0f)
+        assertEquals(-50f, expanded.last(), 0f)
+        assertTrue(next.bins.all { it == -50f })
+    }
+
+    @Test fun panningToDisjointWindowsNeverShowsStaleBins() {
+        val smoother = SpectrumTraceSmoother()
+        val first = frame(10000, 1, FloatArray(64) { -100f })
+        val next = frame(10000, 2, FloatArray(64) { -70f + it })
+        smoother.update(first, 0, 8)
+        assertEquals(-7f, smoother.update(next, 56, 64)[63], 0f)
+        assertEquals(-70f, smoother.update(next, 0, 8)[0], 0f)
+        assertEquals(-25f, smoother.update(next, 40, 48)[45], 0f)
+    }
+
+    @Test fun zoomedRetuningMatchesFullTraceForSharedBins() {
+        val zoomed = SpectrumTraceSmoother()
+        val full = SpectrumTraceSmoother()
+        repeat(12) { i ->
+            val next = frame(10000L + i * 25, i + 1L, FloatArray(32) { if (it == 16 - i) -20f else -100f + i })
+            val expected = full.update(next)
+            // The capture moves by one bin. Follow the same absolute RF window.
+            val start = 12 - i
+            val actual = zoomed.update(next, start, start + 8)
+            for (bin in start until start + 8) assertEquals(expected[bin], actual[bin], .001f)
+        }
+    }
+
+    @Test fun fastRetuningUsesFreshValuesBeyondTheProcessedWindow() {
+        val smoother = SpectrumTraceSmoother()
+        smoother.update(frame(10000, 1, FloatArray(32) { -20f }), 12, 20)
+        val next = frame(10100, 2, FloatArray(32) { -100f })
+        val visible = smoother.update(next, 12, 20)
+        // The capture shifted four bins. The last two bins were outside the old margin.
+        assertTrue(visible[17] > -100f)
+        assertEquals(-100f, visible[18], 0f)
+        assertEquals(-100f, visible[19], 0f)
+    }
+
     @Test fun disabledReturnsTheRawBinsWithoutCopying() {
         val smoother = SpectrumTraceSmoother(SpectrumSmoothing.DISABLED)
         smoother.update(frame(10000, 1, floatArrayOf(-90f, -10f)))

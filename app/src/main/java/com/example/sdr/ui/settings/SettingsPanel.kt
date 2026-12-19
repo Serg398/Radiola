@@ -43,6 +43,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.platform.interfaceScalePercentages
 import com.example.sdr.receiver.TuningStep
+import com.example.sdr.ui.receiver.ReceiverDisplayOptions
+import com.example.sdr.ui.receiver.ReceiverSettingsActions
 import com.example.sdr.ui.theme.RadiolaColors
 import com.example.sdr.ui.theme.interfaceScale
 import com.example.sdr.ui.theme.maxScalePercent
@@ -65,23 +67,17 @@ private enum class SettingsPage(val title: String) {
 
 @Composable
 internal fun SettingsPanel(
-    tuningStep: TuningStep, onStepChange: (TuningStep) -> Unit,
-    feedback: EncoderFeedback, onFeedbackChange: (EncoderFeedback) -> Unit,
-    signalMeterInertia: SignalMeterInertia, onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
-    spectrumSmoothing: SpectrumSmoothing, onSpectrumSmoothingChange: (SpectrumSmoothing) -> Unit,
-    analogSignalMeter: Boolean, onAnalogSignalMeterChange: (Boolean) -> Unit,
-    screenAlwaysOn: Boolean, onScreenAlwaysOnChange: (Boolean) -> Unit,
-    ignoreHeadsetPause: Boolean, onIgnoreHeadsetPauseChange: (Boolean) -> Unit,
-    interfaceScalePercent: Int?, onInterfaceScaleChange: (Int?) -> Unit,
+    display: ReceiverDisplayOptions,
+    actions: ReceiverSettingsActions,
+    tuningStep: TuningStep,
+    onStepChange: (TuningStep) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    waterfallTheme: WaterfallTheme = WaterfallTheme.CLASSIC, onWaterfallThemeChange: (WaterfallTheme) -> Unit = {},
-    appLanguage: AppLanguage = AppLanguage.SYSTEM, onAppLanguageChange: (AppLanguage) -> Unit = {},
 ) {
     var path by rememberSaveable { mutableStateOf(listOf(SettingsPage.ROOT)) }
     val page = path.last()
     val scaleLimit = maxScalePercent(systemWindowWidthDp())
-    val selectedScale = interfaceScalePercent?.coerceAtMost(scaleLimit)
+    val selectedScale = display.interfaceScalePercent?.coerceAtMost(scaleLimit)
     fun back() { if (path.size > 1) path = path.dropLast(1) else onClose() }
     @Composable
     fun Section(next: SettingsPage, value: String) {
@@ -111,14 +107,14 @@ internal fun SettingsPanel(
                 verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 when (page) {
                     SettingsPage.ROOT -> {
-                        val language = if (appLanguage == AppLanguage.SYSTEM) {
+                        val language = if (display.appLanguage == AppLanguage.SYSTEM) {
                             if (LocalConfiguration.current.locales[0].language == "ru") AppLanguage.RUSSIAN else AppLanguage.ENGLISH
-                        } else appLanguage
+                        } else display.appLanguage
                         Section(SettingsPage.DISPLAY, "${optionLabel(RadiolaColors.selected.label)} · ${scaleLabel(selectedScale)}")
-                        Section(SettingsPage.SPECTRUM, "${smoothingLabel(spectrumSmoothing)} · ${optionLabel(waterfallTheme.label)}")
-                        Section(SettingsPage.SIGNAL_METER, "${meterTypeLabel(analogSignalMeter)} · ${optionLabel(signalMeterInertia.label)}")
-                        Section(SettingsPage.ENCODER, "${stepLabel(tuningStep)} · ${feedbackLabel(feedback)}")
-                        Section(SettingsPage.SOUND, stringResource(if (ignoreHeadsetPause)
+                        Section(SettingsPage.SPECTRUM, "${smoothingLabel(display.spectrumSmoothing)} · ${optionLabel(display.waterfallTheme.label)}")
+                        Section(SettingsPage.SIGNAL_METER, "${meterTypeLabel(display.analogSignalMeter)} · ${optionLabel(display.signalMeterInertia.label)}")
+                        Section(SettingsPage.ENCODER, "${stepLabel(tuningStep)} · ${feedbackLabel(display.encoderFeedback)}")
+                        Section(SettingsPage.SOUND, stringResource(if (display.ignoreHeadsetPause)
                             R.string.ui_headset_continue_summary else R.string.ui_headset_stop_summary))
                         Section(SettingsPage.LANGUAGE, language.label)
                         Section(SettingsPage.ABOUT, BuildConfig.VERSION_NAME)
@@ -126,7 +122,7 @@ internal fun SettingsPanel(
                     SettingsPage.SOUND -> {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 42.dp)
-                                .toggleable(ignoreHeadsetPause, role = Role.Checkbox, onValueChange = onIgnoreHeadsetPauseChange)
+                                .toggleable(display.ignoreHeadsetPause, role = Role.Checkbox, onValueChange = actions.onIgnoreHeadsetPauseChange)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -134,7 +130,7 @@ internal fun SettingsPanel(
                             Text(stringResource(R.string.ui_headset_continue), color = settingsIvory,
                                 fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Checkbox(
-                                checked = ignoreHeadsetPause,
+                                checked = display.ignoreHeadsetPause,
                                 onCheckedChange = null,
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = settingsWarm,
@@ -147,7 +143,7 @@ internal fun SettingsPanel(
                     }
                     SettingsPage.LANGUAGE -> {
                         AppLanguage.entries.forEach { language ->
-                            SettingsChoice(optionLabel(language.label), appLanguage == language) { onAppLanguageChange(language) }
+                            SettingsChoice(language.label, display.appLanguage == language) { actions.onAppLanguageChange(language) }
                         }
                     }
                     SettingsPage.THEME -> {
@@ -159,17 +155,17 @@ internal fun SettingsPanel(
                     SettingsPage.DISPLAY -> {
                         Section(SettingsPage.THEME, optionLabel(RadiolaColors.selected.label))
                         Section(SettingsPage.SCALE, scaleLabel(selectedScale))
-                        Section(SettingsPage.BACKLIGHT, optionLabel(if (screenAlwaysOn) "Lock" else "Auto"))
+                        Section(SettingsPage.BACKLIGHT, optionLabel(if (display.screenAlwaysOn) "Lock" else "Auto"))
                     }
                     SettingsPage.SCALE -> {
-                        SettingsChoice(autoScaleLabel(), selectedScale == null) { onInterfaceScaleChange(null) }
+                        SettingsChoice(autoScaleLabel(), selectedScale == null) { actions.onInterfaceScaleChange(null) }
                         val selectedRow = remember { BringIntoViewRequester() }
                         interfaceScalePercentages.forEach { percent ->
                             if (percent <= scaleLimit) {
                                 val active = selectedScale == percent
                                 SettingsChoice("$percent%", active,
                                     if (active) Modifier.bringIntoViewRequester(selectedRow) else Modifier
-                                ) { onInterfaceScaleChange(percent) }
+                                ) { actions.onInterfaceScaleChange(percent) }
                             }
                         }
                         LaunchedEffect(selectedScale) {
@@ -177,12 +173,12 @@ internal fun SettingsPanel(
                         }
                     }
                     SettingsPage.SPECTRUM -> {
-                        Section(SettingsPage.SPECTRUM_SMOOTHING, smoothingLabel(spectrumSmoothing))
-                        Section(SettingsPage.WATERFALL, optionLabel(waterfallTheme.label))
+                        Section(SettingsPage.SPECTRUM_SMOOTHING, smoothingLabel(display.spectrumSmoothing))
+                        Section(SettingsPage.WATERFALL, optionLabel(display.waterfallTheme.label))
                     }
                     SettingsPage.WATERFALL -> {
                         WaterfallTheme.entries.forEach { option ->
-                            SettingsChoice(option.label, waterfallTheme == option) { onWaterfallThemeChange(option) }
+                            SettingsChoice(option.label, display.waterfallTheme == option) { actions.onWaterfallThemeChange(option) }
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.ui_waterfall_help),
@@ -190,31 +186,31 @@ internal fun SettingsPanel(
                     }
                     SettingsPage.SPECTRUM_SMOOTHING -> {
                         SpectrumSmoothing.entries.forEach { option ->
-                            SettingsChoice(smoothingLabel(option), spectrumSmoothing == option) {
-                                onSpectrumSmoothingChange(option)
+                            SettingsChoice(smoothingLabel(option), display.spectrumSmoothing == option) {
+                                actions.onSpectrumSmoothingChange(option)
                             }
                         }
                     }
                     SettingsPage.SIGNAL_METER -> {
-                        Section(SettingsPage.METER_TYPE, meterTypeLabel(analogSignalMeter))
-                        Section(SettingsPage.METER_INERTIA, optionLabel(signalMeterInertia.label))
+                        Section(SettingsPage.METER_TYPE, meterTypeLabel(display.analogSignalMeter))
+                        Section(SettingsPage.METER_INERTIA, optionLabel(display.signalMeterInertia.label))
                     }
                     SettingsPage.METER_TYPE -> {
-                        SettingsChoice("Digital", !analogSignalMeter) { onAnalogSignalMeterChange(false) }
-                        SettingsChoice("Analog", analogSignalMeter) { onAnalogSignalMeterChange(true) }
+                        SettingsChoice("Digital", !display.analogSignalMeter) { actions.onAnalogSignalMeterChange(false) }
+                        SettingsChoice("Analog", display.analogSignalMeter) { actions.onAnalogSignalMeterChange(true) }
                     }
                     SettingsPage.METER_INERTIA -> {
                         SignalMeterInertia.entries.forEach { option ->
-                            SettingsChoice(option.label, option == signalMeterInertia) { onSignalMeterInertiaChange(option) }
+                            SettingsChoice(option.label, option == display.signalMeterInertia) { actions.onSignalMeterInertiaChange(option) }
                         }
                     }
                     SettingsPage.BACKLIGHT -> {
-                        SettingsChoice("Auto", !screenAlwaysOn) { onScreenAlwaysOnChange(false) }
-                        SettingsChoice("Lock", screenAlwaysOn) { onScreenAlwaysOnChange(true) }
+                        SettingsChoice("Auto", !display.screenAlwaysOn) { actions.onScreenAlwaysOnChange(false) }
+                        SettingsChoice("Lock", display.screenAlwaysOn) { actions.onScreenAlwaysOnChange(true) }
                     }
                     SettingsPage.ENCODER -> {
                         Section(SettingsPage.STEP, stepLabel(tuningStep))
-                        Section(SettingsPage.FEEDBACK, feedbackLabel(feedback))
+                        Section(SettingsPage.FEEDBACK, feedbackLabel(display.encoderFeedback))
                     }
                     SettingsPage.STEP -> {
                         TuningStep.entries.forEach { option ->
@@ -225,7 +221,7 @@ internal fun SettingsPanel(
                     }
                     SettingsPage.FEEDBACK -> {
                         EncoderFeedback.entries.forEach { option ->
-                            SettingsChoice(feedbackLabel(option), option == feedback) { onFeedbackChange(option) }
+                            SettingsChoice(feedbackLabel(option), option == display.encoderFeedback) { actions.onEncoderFeedbackChange(option) }
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.ui_feedback_help), color = settingsMuted, fontSize = 13.sp)

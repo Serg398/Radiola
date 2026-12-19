@@ -1,7 +1,6 @@
 package com.example.sdr.ui.receiver
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,10 +68,7 @@ internal val ReceiverHeaderHeight = 52.dp
 
 private val backdrop get() = RadiolaColors.background
 private val surface get() = RadiolaColors.surface
-private val edge get() = RadiolaColors.border
-private val warm get() = RadiolaColors.primary
 private val muted get() = RadiolaColors.secondaryText
-private val ivory get() = RadiolaColors.text
 
 @Composable
 internal fun ReceiverScreen(
@@ -221,18 +217,9 @@ internal fun ReceiverScreen(
     }
     // Both sources move the RF image under the same fixed tuning cursor.
     val visibleCenterHz = if (encoderRotating) displayFrequencyHz else tunedHz.toDouble()
-    val automaticDisplay = display.automaticDisplay
-    var automaticLevels by remember { mutableStateOf<DisplayLevels?>(null) }
-    val autoViewport by rememberUpdatedState(visibleCenterHz to visibleSpanHz)
-    LaunchedEffect(automaticDisplay, activeSpectrum, plotsCovered) {
-        automaticLevels = null
-        if (automaticDisplay && !plotsCovered) {
-            val controller = AutomaticDisplayLevels()
-            androidx.compose.runtime.snapshotFlow { activeSpectrum.value to autoViewport }.collect { (frame, viewport) ->
-                if (frame != null) automaticLevels = controller.update(frame, viewport.first, viewport.second,
-                    android.os.SystemClock.elapsedRealtime())
-            }
-        }
+    // The history survives navigation, but is replaced on a new WebSDR band or OpenWebRX profile.
+    val automaticLevels = remember(activeHistory, display.automaticDisplay) {
+        if (display.automaticDisplay) AutomaticDisplayLevels() else null
     }
     val remoteBand = webSession.bands.getOrNull(webSession.currentBand)
     val latestViewport by rememberUpdatedState(visibleCenterHz.toLong() to visibleSpanHz)
@@ -373,7 +360,7 @@ internal fun ReceiverScreen(
                     }
                     if (com.example.sdr.BuildConfig.PLUGINS_ENABLED) PluginPicker(plugins, source)
                     if (!remote && activeMode == DemodulationMode.WFM) StereoToggle(
-                        activeMode == DemodulationMode.WFM, radio.wfmStereoEnabled, radio.wfmStereoLocked,
+                        radio.wfmStereoEnabled, radio.wfmStereoLocked,
                         controls.onWfmStereoChange
                     )
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
@@ -408,16 +395,8 @@ internal fun ReceiverScreen(
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (selected == "Settings") {
                     SettingsPanel(
+                        display = display, actions = settings,
                         tuningStep = radio.tuningStep, onStepChange = controls.onTuningStepChange,
-                        feedback = display.encoderFeedback, onFeedbackChange = settings.onEncoderFeedbackChange,
-                        signalMeterInertia = display.signalMeterInertia, onSignalMeterInertiaChange = settings.onSignalMeterInertiaChange,
-                        spectrumSmoothing = display.spectrumSmoothing, onSpectrumSmoothingChange = settings.onSpectrumSmoothingChange,
-                        analogSignalMeter = display.analogSignalMeter, onAnalogSignalMeterChange = settings.onAnalogSignalMeterChange,
-                        screenAlwaysOn = display.screenAlwaysOn, onScreenAlwaysOnChange = settings.onScreenAlwaysOnChange,
-                        ignoreHeadsetPause = display.ignoreHeadsetPause, onIgnoreHeadsetPauseChange = settings.onIgnoreHeadsetPauseChange,
-                        interfaceScalePercent = display.interfaceScalePercent, onInterfaceScaleChange = settings.onInterfaceScaleChange,
-                        waterfallTheme = display.waterfallTheme, onWaterfallThemeChange = settings.onWaterfallThemeChange,
-                        appLanguage = display.appLanguage, onAppLanguageChange = settings.onAppLanguageChange,
                         onClose = { selected = "Receiver" }
                     )
                 } else if (selected == "Favorites") {
@@ -457,14 +436,15 @@ internal fun ReceiverScreen(
                         ) {
                             if (!loraExpanded && (showSpectrum || showWaterfall)) ReceiverPlots(
                                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
-                                    passbandOffsetHz, remote, automaticDisplay, automaticLevels, showSpectrum, showWaterfall,
+                                    passbandOffsetHz, remote, showSpectrum, showWaterfall,
                                     if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
                                     spectrumSmoothing = display.spectrumSmoothing,
                                     waterfallPalette = display.waterfallTheme.resolved(RadiolaColors.dark,
                                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
                                         RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
                                 spectrum = activeSpectrum, history = activeHistory, favorites = plotFavorites,
-                                onAutomatic = { settings.onAutomaticDisplayChange(!automaticDisplay) },
+                                automaticLevels = automaticLevels,
+                                onAutomatic = { settings.onAutomaticDisplayChange(!display.automaticDisplay) },
                                 onFavorite = { station ->
                                     encoderBrakeRequest++
                                     encoderRotating = false

@@ -1,13 +1,9 @@
 package com.example.sdr.ui.receiver
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -26,8 +22,6 @@ import com.example.sdr.telemetry.RenderTimings
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlin.math.roundToInt
 
-private val emptySpectrum = FloatArray(0)
-
 @Composable
 internal fun AmberSpectrum(
     valuesState: State<SpectrumFrame?>,
@@ -39,7 +33,7 @@ internal fun AmberSpectrum(
     smoothing: SpectrumSmoothing,
     modifier: Modifier = Modifier,
     relative: Boolean = false,
-    displayRange: DisplayDbRange? = null,
+    levels: State<DisplayLevels?>,
 ) {
     val trace = remember { Path() }
     val fill = remember { Path() }
@@ -58,8 +52,10 @@ internal fun AmberSpectrum(
         val bottom = size.height
         val width = size.width - left
         val height = bottom - top
-        val low = displayRange?.low ?: if (relative) -94f else -120f
-        val high = displayRange?.high ?: if (relative) -25f else 0f
+        val displayRange = levels.value?.spectrum
+        val range = displayRange ?: DisplayLevels.defaults(relative).spectrum
+        val low = range.low
+        val high = range.high
         for (step in 0..3) {
             val y = top + height * step / 3f
             drawLine(RadiolaColors.plotGrid, Offset(left, y), Offset(size.width, y), 1f)
@@ -77,16 +73,16 @@ internal fun AmberSpectrum(
             )
         }
         val frame = valuesState.value
-        val values = frame?.let { traceSmoother.update(it) } ?: emptySpectrum
         val captureSpan = frame?.spanHz ?: spectrumSpanHz
         val captureCenter = frame?.centerFrequencyHz?.toDouble() ?: visibleCenterHz
         val viewportStart = (0.5 + (visibleCenterHz - captureCenter - spectrumSpanHz * .5) / captureSpan).toFloat()
         val viewportEnd = viewportStart + spectrumSpanHz.toFloat() / captureSpan
-        if (values.isNotEmpty()) {
+        if (frame != null && frame.bins.isNotEmpty()) {
             trace.reset()
             fill.reset()
-            val startBin = (viewportStart * values.size).toInt().coerceIn(0, values.size)
-            val endBin = (viewportEnd * values.size).toInt().coerceIn(startBin, values.size)
+            val startBin = (viewportStart * frame.bins.size).toInt().coerceIn(0, frame.bins.size)
+            val endBin = (viewportEnd * frame.bins.size).toInt().coerceIn(startBin, frame.bins.size)
+            val values = traceSmoother.update(frame, startBin, endBin)
             val binCount = endBin - startBin
             val columns = minOf(512, binCount)
             for (index in 0 until columns) {
@@ -94,7 +90,7 @@ internal fun AmberSpectrum(
                 val last = startBin + (index + 1) * binCount / columns
                 var db = values[first]
                 for (bin in first + 1 until last) db = maxOf(db, values[bin])
-                val fraction = (first.toFloat() / values.size - viewportStart) / (viewportEnd - viewportStart)
+                val fraction = (first.toFloat() / frame.bins.size - viewportStart) / (viewportEnd - viewportStart)
                 val x = left + width * fraction
                 val y = bottom - ((db - low) / (high - low)).coerceIn(0f, 1f) * height
                 if (index == 0) {
@@ -107,7 +103,7 @@ internal fun AmberSpectrum(
                 }
             }
             if (columns > 0) {
-                val endX = left + width * (endBin.toFloat() / values.size - viewportStart) / (viewportEnd - viewportStart)
+                val endX = left + width * (endBin.toFloat() / frame.bins.size - viewportStart) / (viewportEnd - viewportStart)
                 fill.lineTo(endX, bottom)
             }
             fill.close()

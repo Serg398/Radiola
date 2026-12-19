@@ -14,10 +14,11 @@ class WebSdrBandParserTest {
                 {centerfreq: 221, samplerate: 192, name: '<b>2200M</b>'},
                 {centerfreq: 414, samplerate: 192, name: "<span class='band'>LF &amp; MF</span>"},
                 {centerfreq: 7100, samplerate: 192, name: '<b>&nbsp;</b>'},
-                {centerfreq: 14200, samplerate: 384, name: '20m'}
+                {centerfreq: 14200, samplerate: 384, name: '20m'},
+                {centerfreq: 7100, samplerate: 192, name: '<b>Bob\'s</b> &amp; Co'}
             ];
         """)
-        assertEquals(listOf("2200M", "LF & MF", "Band 3", "20m"), bands.map { it.name })
+        assertEquals(listOf("2200M", "LF & MF", "Band 3", "20m", "Bob's & Co"), bands.map { it.name })
         assertEquals(125_000L, bands.first().lowHz)
         assertEquals(317_000L, bands.first().highHz)
     }

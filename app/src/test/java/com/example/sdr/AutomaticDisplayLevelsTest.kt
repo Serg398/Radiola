@@ -9,6 +9,28 @@ import org.junit.Test
 class AutomaticDisplayLevelsTest {
     private fun frame(bins: FloatArray, session: Long = 1) = SpectrumFrame(bins, 1_000_000, 1, sessionId = session, spanHz = 100_000)
 
+    @Test fun aNewBandStartsAtItsOwnLevelsEvenWithinOneDisplayInterval() {
+        val controller = AutomaticDisplayLevels()
+        val weak = frame(FloatArray(1024) { -120f })
+        val strong = frame(FloatArray(1024) { -70f })
+        controller.update(weak, 1_000_000.0, 100_000, 1000)
+        val distant = strong.copy(centerFrequencyHz = 7_100_000)
+        assertEquals(-73f, controller.update(distant, 7_100_000.0, 100_000, 1001)!!.waterfall.low, .001f)
+        controller.reset()
+        assertNull(controller.levels)
+        val sameCenter = weak.copy(centerFrequencyHz = 7_100_000)
+        assertEquals(-123f, controller.update(sameCenter, 7_100_000.0, 100_000, 1002)!!.waterfall.low, .001f)
+    }
+
+    @Test fun smallChangesAccumulateWithoutPublishingEveryFrame() {
+        val controller = AutomaticDisplayLevels()
+        val first = controller.update(frame(FloatArray(1024) { -100f }), 1_000_000.0, 100_000, 1000)!!
+        val shifted = frame(FloatArray(1024) { -99f })
+        assertSame(first, controller.update(shifted, 1_000_000.0, 100_000, 1034))
+        repeat(30) { controller.update(shifted, 1_000_000.0, 100_000, 1068L + it * 34) }
+        assertTrue(controller.levels!!.spectrum.low > first.spectrum.low + .25f)
+    }
+
     @Test fun weakFloorIsVisibleAndOneStrongPeakDoesNotChangeTheRange() {
         val bins = FloatArray(1024) { -130f }
         val normal = AutomaticDisplayLevels().update(frame(bins), 1_000_000.0, 100_000, 1000)!!

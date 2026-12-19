@@ -19,11 +19,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,6 +43,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.receiver.LocalBand
@@ -65,7 +72,7 @@ private val muted get() = RadiolaColors.secondaryText
 internal data class ReceiverPlotState(
     val centerHz: Double, val spanHz: Int, val bandwidthHz: Int,
     val channelOffsetHz: Long, val passbandOffsetHz: Long,
-    val remote: Boolean, val automatic: Boolean, val levels: DisplayLevels?,
+    val remote: Boolean,
     val showSpectrum: Boolean, val showWaterfall: Boolean, val fps: Int,
     val spectrumSmoothing: SpectrumSmoothing,
     val waterfallPalette: com.example.sdr.platform.WaterfallTheme = com.example.sdr.platform.WaterfallTheme.CLASSIC,
@@ -81,12 +88,28 @@ internal fun ReceiverPlots(
     state: ReceiverPlotState,
     spectrum: State<SpectrumFrame?>,
     history: WaterfallHistory,
+    automaticLevels: AutomaticDisplayLevels?,
     favorites: List<com.example.sdr.favorites.FavoriteStation>,
     onAutomatic: () -> Unit,
     onFavorite: (com.example.sdr.favorites.FavoriteStation) -> Unit,
     navigation: ReceiverPlotNavigation,
     modifier: Modifier = Modifier,
 ) {
+    // Observe frames only while plots are on screen. Read levels in draw / AndroidView.update.
+    val levels = remember(automaticLevels) { mutableStateOf(automaticLevels?.levels) }
+    if (automaticLevels != null) {
+        val viewport by rememberUpdatedState(state)
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(automaticLevels, spectrum, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                snapshotFlow { spectrum.value to viewport }.collect { (frame, plot) ->
+                    if (frame == null) automaticLevels.reset()
+                    else automaticLevels.update(frame, plot.centerHz, plot.spanHz, android.os.SystemClock.elapsedRealtime())
+                    levels.value = automaticLevels.levels
+                }
+            }
+        }
+    }
     Box(
         modifier
             .clipToBounds()
@@ -99,9 +122,9 @@ internal fun ReceiverPlots(
                 centerHz = state.centerHz,
                 spanHz = state.spanHz,
                 axisLabel = if (!state.showSpectrum) null else if (state.remote) {
-                    if (state.automatic) "dB" else stringResource(R.string.ui_relative)
+                    if (automaticLevels != null) "dB" else stringResource(R.string.ui_relative)
                 } else "dBFS",
-                automatic = state.automatic,
+                automatic = automaticLevels != null,
                 onAutomatic = onAutomatic,
                 onFavorite = onFavorite,
             )
@@ -116,7 +139,7 @@ internal fun ReceiverPlots(
                         AmberSpectrum(spectrum, state.spanHz, state.bandwidthHz, state.channelOffsetHz,
                             state.passbandOffsetHz.toInt(), state.centerHz, state.spectrumSmoothing,
                             Modifier.fillMaxSize(), relative = state.remote,
-                            displayRange = if (state.automatic) state.levels?.spectrum else null)
+                            levels = levels)
                         FavoriteFrequencyGuides(favorites, state.centerHz, state.spanHz,
                             Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset))
                     }
@@ -128,7 +151,7 @@ internal fun ReceiverPlots(
                             factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024, separateSurface = true) },
                             update = { view ->
                                 view.setPalette(state.waterfallPalette)
-                                view.setDisplayRange(if (state.automatic) state.levels?.waterfall else null)
+                                view.setDisplayRange(levels.value?.waterfall)
                                 view.setTuning(state.centerHz.toLong(), state.spanHz)
                                 view.refresh()
                             },

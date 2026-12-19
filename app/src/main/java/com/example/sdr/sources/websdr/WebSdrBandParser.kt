@@ -4,10 +4,25 @@ import android.text.Html
 import com.example.sdr.receiver.ReceiverBand
 
 internal object WebSdrBandParser {
-    private val nameField = Regex("""\bname\s*:\s*(['"])(.*?)\1""")
+    private val nameField = Regex("""\bname\s*:\s*['"]""")
+
+    private fun readName(chunk: String): String {
+        val start = nameField.find(chunk)?.range?.last ?: return ""
+        val quote = chunk[start]
+        val text = StringBuilder()
+        var i = start + 1
+        while (i < chunk.length) {
+            val ch = chunk[i++]
+            if (ch == quote) return text.toString()
+            if (ch == '\\' && i < chunk.length && (chunk[i] == quote || chunk[i] == '\\')) {
+                text.append(chunk[i++])
+            } else text.append(ch)
+        }
+        return ""
+    }
 
     private fun bandName(chunk: String, index: Int): String {
-        val raw = nameField.find(chunk)?.groupValues?.get(2).orEmpty()
+        val raw = readName(chunk)
         val text = if ('<' in raw || '&' in raw) {
             Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
         } else raw

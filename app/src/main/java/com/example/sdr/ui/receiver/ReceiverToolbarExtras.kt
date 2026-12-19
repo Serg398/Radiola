@@ -26,19 +26,18 @@ import com.example.sdr.ui.components.ToolbarValueStyle
 import com.example.sdr.ui.components.toolbarButtonSurface
 
 @Composable
-internal fun StereoToggle(available: Boolean, enabled: Boolean, locked: Boolean, onChange: (Boolean) -> Unit) {
-    val active = available && enabled
-    val receivingStereo = active && locked
-    val color = if (active) RadiolaColors.primary else RadiolaColors.secondaryText
+internal fun StereoToggle(enabled: Boolean, locked: Boolean, onChange: (Boolean) -> Unit) {
+    val receivingStereo = enabled && locked
+    val color = if (enabled) RadiolaColors.primary else RadiolaColors.secondaryText
     val status = when {
-        !active -> R.string.ui_off
+        !enabled -> R.string.ui_off
         receivingStereo -> R.string.ui_pilot_lock
         else -> R.string.ui_auto_short
     }
     Column(
         Modifier.width(60.dp).height(28.dp)
-            .toolbarButtonSurface(active)
-            .toggleable(value = active, enabled = available, role = Role.Switch, onValueChange = onChange),
+            .toolbarButtonSurface(enabled)
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = onChange),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
         Text(stringResource(R.string.ui_stereo), Modifier.height(10.dp), color = color,
