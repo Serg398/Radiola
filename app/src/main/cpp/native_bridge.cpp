@@ -196,6 +196,9 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.wfm.setStereo(stream.wfm_stereo_enabled.load(std::memory_order_relaxed));
     auto* iqTap = !loraWidth && stream.channel_iq.begin(stream.spectrum_session.load(std::memory_order_relaxed),
         tuning, mode, demodStarted, bandwidth, passband_offset) ? &stream.channel_iq : nullptr;
+    const bool audioAgc = stream.audio_agc_enabled.load(std::memory_order_relaxed);
+    if (mode == 1) stream.am.setAudioAgc(audioAgc);
+    else if (mode >= 3) stream.ssb.setAudioAgc(audioAgc);
     std::array<int16_t, 4096> pcm{};
     std::array<float,2048> discriminator;
     size_t audio_count = loraWidth
@@ -228,7 +231,7 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
             for (size_t i = audio_count; i-- > 0;) pcm[2 * i] = pcm[2 * i + 1] = pcm[i];
             audio_count *= 2;
         }
-        stream.audio_agc.process(pcm.data(), audio_count, stream.audio_agc_enabled.load(std::memory_order_relaxed), 2);
+        if (mode == 0 || mode == 2) stream.audio_agc.process(pcm.data(), audio_count, audioAgc, 2);
         open = stream.squelch.process(pcm.data(), audio_count, enabled, threshold, signal, 2);
     }
     stream.squelch_open.store(open, std::memory_order_relaxed);

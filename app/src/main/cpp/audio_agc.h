@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// Audio level control shared by every demodulation mode; owned by the IQ thread.
+// Linked PCM gain for FM and decoded DMR audio; owned by the IQ thread.
 class AudioAgc {
 public:
     void reset() { level_ = 4000.0f; gain_ = 1.0f; }

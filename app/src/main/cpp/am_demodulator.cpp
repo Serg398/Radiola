@@ -6,6 +6,7 @@
 
 void AmDemodulator::reset() {
     mixer_.reset();
+    level_.reset();
     setBandwidth(channelBandwidthHz);
     channel_.reset();
     decimator_.reset();
@@ -42,9 +43,7 @@ size_t AmDemodulator::process(
         carrier_ += 0.001f * (envelope - carrier_);
         const float audio = envelope - carrier_;
         if (produced < capacity) {
-            output[produced++] = static_cast<int16_t>(
-                std::clamp(audio * 256.0f, -30000.0f, 30000.0f)
-            );
+            output[produced++] = level_.render(audio);
         }
     }
     return produced;

@@ -77,7 +77,7 @@ try {
                 }
                 $flags += @("$source/dmr/decoder.cpp", "$source/dmr/protocol.cpp", "$source/dmr/voice.cpp")
             }
-            if ($test -match '^(am_demodulator|wfm_stereo|tuning_continuity|demod_interference|channel_bandwidth|channel_iq_tap|dsp_benchmark)_test$' -or $test -eq 'dsp_benchmark') {
+            if ($test -match '^(am_demodulator|audio_agc|wfm_stereo|tuning_continuity|demod_interference|channel_bandwidth|channel_iq_tap|dsp_benchmark)_test$' -or $test -eq 'dsp_benchmark') {
                 $flags += @("$source\am_demodulator.cpp", "$source\wfm_demodulator.cpp")
             }
         }

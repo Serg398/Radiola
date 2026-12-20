@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include "frequency_mixer.h"
+#include "mono_audio_level.h"
 #include "iq_decimator.h"
 #include "channel_iq_tap.h"
 #include "dsp_filters.h"
@@ -16,6 +17,7 @@ class SsbDemodulator {
 public:
     void reset() {
         mixer_.reset();
+        level_.reset();
         bandwidth_ = 0; filterMode_ = -1;
         inputI_.fill(0); inputQ_.fill(0);
         channel_.reset();
@@ -28,6 +30,7 @@ public:
         bandwidth_ = hz;
         channel_.configure(hz, voiceRate, mode == 5 && hz < 500 ? 513 : 129);
     }
+    void setAudioAgc(bool enabled) { level_.setAutomatic(enabled); }
     void setFrequencyOffset(int hz) { mixer_.setOffset(hz); }
     // Native mode IDs: USB=3, LSB=4, CW=5.
     size_t process(const uint8_t* iq, size_t bytes, int mode, int16_t* output, size_t capacity, ChannelIqTap* tap = nullptr) {
@@ -77,11 +80,11 @@ public:
             if (phase_ >= 2*pi) phase_ -= 2*pi;
             if (phase_ < 0) phase_ += 2*pi;
             dc_ += 0.001f * (audio - dc_);
-            audio = (audio - dc_) * 256.0f;
+            audio -= dc_;
             // Linear interpolation to the common 48 kHz playback rate.
             for (int sample = 1; sample <= 4; ++sample) {
                 const float value = previousAudio_ + (audio - previousAudio_) * (sample / 4.0f);
-                if (produced < capacity) output[produced++] = static_cast<int16_t>(std::clamp(value, -30000.0f, 30000.0f));
+                if (produced < capacity) output[produced++] = level_.render(value);
             }
             previousAudio_ = audio;
         }
@@ -89,6 +92,7 @@ public:
     }
 private:
     static constexpr int voiceRate = DspProfiles::audioRate / 4;
+    MonoAudioLevel level_;
     FrequencyMixer mixer_;
     IqDecimator decimator_;
     std::array<float, 161> inputI_{}, inputQ_{};
