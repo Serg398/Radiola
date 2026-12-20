@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EncoderDynamicsTest {
+    @Test fun manualStepsKeepTheirValueAtAnySpeed() {
+        for ((step, hz) in listOf(TuningStep.KHZ_5 to 5000L, TuningStep.KHZ_9 to 9000L)) {
+            assertEquals(step, TuningStep.fromStored(step.name))
+            assertEquals(hz, step.hzForSpeed(0f))
+            assertEquals(hz, step.hzForSpeed(5000f))
+        }
+    }
+
     @Test fun inertiaIsIndependentOfFrameRate() {
         fun integrate(fps: Int): Pair<Double, Float> {
             var v = 2500f

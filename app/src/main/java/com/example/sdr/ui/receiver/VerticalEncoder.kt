@@ -4,6 +4,8 @@ import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -261,7 +263,9 @@ internal fun VerticalEncoder(
                             layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                             return IntOffset(
                                 (anchorBounds.left - encoderInset.x - popupContentSize.width).coerceAtLeast(0),
-                                (anchorBounds.top - encoderInset.y).coerceAtLeast(0),
+                                (anchorBounds.top - encoderInset.y).coerceIn(
+                                    0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+                                ),
                             )
                         }
                     }
@@ -270,9 +274,9 @@ internal fun VerticalEncoder(
                     properties = PopupProperties(focusable = true)) {
                     Surface(shape = RoundedCornerShape(8.dp), color = RadiolaColors.surface,
                         border = BorderStroke(1.dp, RadiolaColors.border), shadowElevation = 6.dp) {
-                        Column(Modifier.width(96.dp).padding(vertical = 6.dp)) {
+                        Column(Modifier.width(90.dp).padding(vertical = 4.dp).verticalScroll(rememberScrollState())) {
                             TuningStep.entries.forEach { option ->
-                                CompactMenuEntry(option.label, selected = option == tuningStep) {
+                                CompactMenuEntry(option.label, selected = option == tuningStep, rowHeight = 22.dp) {
                                     flingJob?.cancel()
                                     idleJob?.cancel()
                                     motionIdleJob?.cancel()

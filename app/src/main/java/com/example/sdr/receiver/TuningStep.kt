@@ -5,6 +5,8 @@ enum class TuningStep(val label: String, val fixedHz: Long?) {
     KHZ_0_1("0,1 kHz", 100L),
     KHZ_0_5("0,5 kHz", 500L),
     KHZ_1("1 kHz", 1_000L),
+    KHZ_5("5 kHz", 5_000L),
+    KHZ_9("9 kHz", 9_000L),
     KHZ_10("10 kHz", 10_000L),
     KHZ_12_5("12,5 kHz", 12_500L),
     KHZ_25("25 kHz", 25_000L),
