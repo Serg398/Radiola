@@ -8,12 +8,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -21,6 +23,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.ui.theme.RadiolaColors
+
+private val buttonTextSize = TextAutoSize.StepBased(
+    minFontSize = 8.sp, maxFontSize = 10.sp, stepSize = 0.5.sp,
+)
+
+@Composable
+internal fun AdaptiveButtonLabel(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 12.sp,
+        autoSize = buttonTextSize,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
 
 @Composable
 internal fun SourcePlaybackControl(
@@ -63,12 +87,14 @@ internal fun SourcePlaybackControl(
                 if (connected) RadiolaColors.success else muted, RoundedCornerShape(3.dp),
             ))
             if (serverSelected || source == ReceiverSource.RTL_TCP) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("RTL-TCP", color = RadiolaColors.text, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium)
+                Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                    AdaptiveButtonLabel("RTL-TCP", RadiolaColors.text)
                     Text(stringResource(if (serverSelected) R.string.ui_tcp_server_role else R.string.ui_tcp_client_role).uppercase(java.util.Locale.ROOT),
-                        color = muted, fontSize = 7.sp, lineHeight = 8.sp)
+                        color = muted, fontSize = 7.sp, lineHeight = 8.sp, maxLines = 1)
                 }
-            } else Text(selectedLabel, color = RadiolaColors.text, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            } else {
+                AdaptiveButtonLabel(selectedLabel, RadiolaColors.text, Modifier.weight(1f, fill = false))
+            }
             Text(if (expanded) "▴" else "▾", color = warm, fontSize = 11.sp)
         }
         DropdownMenu(
@@ -107,8 +133,7 @@ internal fun SourcePlaybackControl(
                 .clickable(enabled = enabled, onClick = onAction),
             contentAlignment = Alignment.Center,
         ) {
-            Text(actionLabel, color = if (enabled) RadiolaColors.onPrimary else muted, fontSize = 10.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1)
+            AdaptiveButtonLabel(actionLabel, if (enabled) RadiolaColors.onPrimary else muted)
         }
     }
 }

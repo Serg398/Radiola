@@ -21,7 +21,7 @@ import com.example.sdr.ui.components.CompactMenuEntry
 import com.example.sdr.ui.components.ToolbarMenuOffset
 import com.example.sdr.ui.theme.RadiolaColors as C
 
-private val SidebarWidth = 124.dp
+private val SidebarWidth = 100.dp
 internal val SidebarControlHeight = 25.dp
 internal val SidebarControlShape = RoundedCornerShape(4.dp)
 

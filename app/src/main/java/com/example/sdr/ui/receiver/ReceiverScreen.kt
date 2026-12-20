@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -43,7 +43,6 @@ import com.example.sdr.plugins.PluginLayout
 import com.example.sdr.plugins.PluginPicker
 import com.example.sdr.plugins.PluginsPage
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.sdr.DemodulationMode
 import com.example.sdr.receiver.BandwidthOptions
 import com.example.sdr.receiver.ReceiverConnectionState
@@ -68,7 +67,6 @@ internal val ReceiverHeaderHeight = 52.dp
 
 private val backdrop get() = RadiolaColors.background
 private val surface get() = RadiolaColors.surface
-private val muted get() = RadiolaColors.secondaryText
 
 @Composable
 internal fun ReceiverScreen(
@@ -363,12 +361,7 @@ internal fun ReceiverScreen(
                         radio.wfmStereoEnabled, radio.wfmStereoLocked,
                         controls.onWfmStereoChange
                     )
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        if (radio.receiverSquelch.enabled) {
-                            Text("SQL ${radio.receiverSquelch.thresholdDbfs.roundToInt()} dB",
-                                color = muted, fontSize = 9.sp, maxLines = 1)
-                        }
-                    }
+                    Spacer(Modifier.weight(1f))
                     com.example.sdr.ui.components.NoiseReductionControl(
                         available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0,
                         cw = activeMode == DemodulationMode.CW)
