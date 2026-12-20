@@ -157,8 +157,6 @@ internal fun SettingsPanel(
                     SettingsPage.SPECTRUM -> {
                         Section(SettingsPage.SPECTRUM_SMOOTHING, smoothingLabel(display.spectrumSmoothing))
                         Section(SettingsPage.WATERFALL, optionLabel(display.waterfallTheme.label))
-                        SettingsCheckbox(stringResource(R.string.ui_spectrum_dc_correction),
-                            display.spectrumDcCorrection, actions.onSpectrumDcCorrectionChange)
                     }
                     SettingsPage.WATERFALL -> {
                         WaterfallTheme.entries.forEach { option ->

@@ -21,7 +21,6 @@
     <string name="ui_plugins">Плагины</string>
     <string name="ui_backlight">Подсветка</string>
     <string name="ui_s_meter">S-метр</string>
-    <string name="ui_spectrum_dc_correction">Коррекция DC на спектре и водопаде (RTL-SDR, RTL-TCP)</string>
     <string name="ui_spectrum_smoothing">Сглаживание спектра</string>
     <string name="ui_smoothing_disabled">Отключено</string>
     <string name="ui_smoothing_low">Слабое</string>

@@ -28,7 +28,7 @@ int main() {
         assert(std::abs(actual - std::complex<double>(SpectrumDc::contribution(bias, k, 8192))) < 0.012);
     }
     // Continuous IQ across a sweep keeps the estimate. Only a new stream
-    // or disabling correction should start with a cold filter.
+    // or returning from meter-only mode should start with a cold filter.
     for (int step = 0; step < 60; ++step)
         assert(std::abs(dc.update(iq.data(), iq.size(), rate) - expected) < 0.001f);
     dc.reset();

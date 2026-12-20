@@ -21,7 +21,6 @@
     <string name="ui_plugins">Plugins</string>
     <string name="ui_backlight">Backlight</string>
     <string name="ui_s_meter">S-meter</string>
-    <string name="ui_spectrum_dc_correction">DC correction on spectrum and waterfall (RTL-SDR, RTL-TCP)</string>
     <string name="ui_spectrum_smoothing">Spectrum smoothing</string>
     <string name="ui_smoothing_disabled">Disabled</string>
     <string name="ui_smoothing_low">Low</string>

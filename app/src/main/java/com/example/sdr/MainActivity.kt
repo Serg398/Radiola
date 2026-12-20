@@ -150,7 +150,6 @@ class MainActivity : ComponentActivity() {
     private val displaySettings by lazy { DisplaySettings(this) }
     private var signalMeterInertia by mutableStateOf(SignalMeterInertia.MEDIUM)
     private var automaticDisplay by mutableStateOf(true)
-    private var spectrumDcCorrection by mutableStateOf(true)
     private var spectrumSmoothing by mutableStateOf(SpectrumSmoothing.MEDIUM)
     private var analogSignalMeter by mutableStateOf(true)
     private var waterfallTheme by mutableStateOf(WaterfallTheme.CLASSIC)
@@ -231,8 +230,6 @@ class MainActivity : ComponentActivity() {
         NativeSdr.setSquelch(receiverSquelch.enabled, receiverSquelch.thresholdDbfs)
         signalMeterInertia = displaySettings.signalMeterInertia()
         automaticDisplay = displaySettings.automaticDisplay()
-        spectrumDcCorrection = displaySettings.spectrumDcCorrection()
-        NativeSdr.setSpectrumDcCorrection(spectrumDcCorrection)
         spectrumSmoothing = displaySettings.spectrumSmoothing()
         analogSignalMeter = displaySettings.analogSignalMeter()
         waterfallTheme = displaySettings.waterfallTheme()
@@ -282,7 +279,6 @@ class MainActivity : ComponentActivity() {
                         analogSignalMeter = analogSignalMeter,
                         signalMeterInertia = signalMeterInertia,
                         automaticDisplay = automaticDisplay,
-                        spectrumDcCorrection = spectrumDcCorrection,
                         spectrumSmoothing = spectrumSmoothing,
                         encoderFeedback = encoderFeedback,
                     ),
@@ -344,11 +340,6 @@ class MainActivity : ComponentActivity() {
                         onAutomaticDisplayChange = {
                             automaticDisplay = it
                             displaySettings.saveAutomaticDisplay(it)
-                        },
-                        onSpectrumDcCorrectionChange = {
-                            spectrumDcCorrection = it
-                            NativeSdr.setSpectrumDcCorrection(it)
-                            displaySettings.saveSpectrumDcCorrection(it)
                         },
                         onSpectrumSmoothingChange = {
                             spectrumSmoothing = it

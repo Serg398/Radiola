@@ -63,7 +63,6 @@ struct StreamState {
     std::thread spectrum_worker;
     LatestFrameMailbox<SpectrumJob> spectrum_mailbox;
     SpectrumDc displayDc;
-    std::atomic<bool> correctDisplayDc{false};
     std::atomic<bool> spectrum_running{false}, meter_only{false};
     std::atomic<uint64_t> spectrum_session{0}, spectrum_submitted{0};
     uint64_t spectrum_timestamp_ns = 0, spectrum_frame_session = 0;
@@ -264,7 +263,7 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.demod_timing.record(visualNowNs() - demodStarted);
     const bool meterOnly = stream.meter_only.load(std::memory_order_relaxed);
     std::complex<float> displayBias{};
-    if (!meterOnly && stream.correctDisplayDc.load(std::memory_order_relaxed)) {
+    if (!meterOnly) {
         displayBias = stream.displayDc.update(samples, length, WfmDemodulator::inputSampleRate);
     } else {
         stream.displayDc.reset();
@@ -842,11 +841,6 @@ Java_com_example_sdr_NativeSdr_wfmStereoLocked(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jfloat JNICALL
 Java_com_example_sdr_NativeSdr_channelSignal(JNIEnv*, jobject) {
     return stream.channel_signal.load(std::memory_order_relaxed);
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_example_sdr_NativeSdr_setSpectrumDcCorrection(JNIEnv*, jobject, jboolean enabled) {
-    stream.correctDisplayDc.store(enabled, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL

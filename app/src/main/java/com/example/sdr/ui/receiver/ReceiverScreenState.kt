@@ -54,7 +54,6 @@ internal data class ReceiverDisplayOptions(
     val analogSignalMeter: Boolean,
     val signalMeterInertia: SignalMeterInertia,
     val automaticDisplay: Boolean,
-    val spectrumDcCorrection: Boolean,
     val spectrumSmoothing: SpectrumSmoothing,
     val encoderFeedback: EncoderFeedback,
 )
@@ -82,7 +81,6 @@ internal data class ReceiverSettingsActions(
     val onAnalogSignalMeterChange: (Boolean) -> Unit,
     val onSignalMeterInertiaChange: (SignalMeterInertia) -> Unit,
     val onAutomaticDisplayChange: (Boolean) -> Unit,
-    val onSpectrumDcCorrectionChange: (Boolean) -> Unit,
     val onSpectrumSmoothingChange: (SpectrumSmoothing) -> Unit,
     val onEncoderFeedbackChange: (EncoderFeedback) -> Unit,
 )

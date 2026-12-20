@@ -50,12 +50,6 @@ class DisplaySettings(context: Context) {
         preferences.edit { putBoolean("automatic_display", enabled) }
     }
 
-    internal fun spectrumDcCorrection(): Boolean = preferences.getBoolean("spectrum_dc_correction", true)
-
-    internal fun saveSpectrumDcCorrection(enabled: Boolean) {
-        preferences.edit { putBoolean("spectrum_dc_correction", enabled) }
-    }
-
     internal fun spectrumSmoothing(): SpectrumSmoothing =
         SpectrumSmoothing.fromStored(preferences.getString("spectrum_smoothing", null))
 
