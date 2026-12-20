@@ -23,6 +23,7 @@
 #include "audio_agc.h"
 #include "tuning_plan.h"
 #include "squelch.h"
+#include "spectrum_dc.h"
 #include "rf_gain_controller.h"
 #include "rtl_tcp_transport.h"
 #include "rtl_tcp_usb_capture.h"
@@ -41,6 +42,7 @@ static_assert(halfChannelBins(62500) == 88);
 static_assert(halfChannelBins(100) == 1);
 struct SpectrumJob {
     std::array<unsigned char, spectrumSize * 2> samples{};
+    std::complex<float> displayBias{};
     uint64_t tuning = 0, timestampNs = 0, session = 0;
     int bandwidth = 0, passbandOffset = 0, mode = 0;
 };
@@ -60,13 +62,15 @@ struct StreamState {
     std::atomic<uint64_t> spectrum_generation{0};
     std::thread spectrum_worker;
     LatestFrameMailbox<SpectrumJob> spectrum_mailbox;
+    SpectrumDc displayDc;
+    std::atomic<bool> correctDisplayDc{false};
     std::atomic<bool> spectrum_running{false}, meter_only{false};
     std::atomic<uint64_t> spectrum_session{0}, spectrum_submitted{0};
     uint64_t spectrum_timestamp_ns = 0, spectrum_frame_session = 0;
     uint64_t next_spectrum_ns = 0; // IQ producer only; no IQ rate limit.
     uint64_t tcp_spectrum_samples = 0; // Sample clock survives bursty TCP delivery.
     int64_t spectrum_center_hz = 0; // Protected by spectrum_mutex.
-    std::atomic<uint64_t> tuning{0}; // Upper 32 bits: RF center; lower 32: signed channel offset.
+    std::atomic<TuningPlan> tuning{TuningPlan{}};
     std::atomic<uint64_t> hardware_tunes{0};
     std::atomic<uint64_t> digital_tunes{0};
     std::atomic<bool> wfm_stereo_enabled{false};
@@ -94,7 +98,6 @@ struct StreamState {
     int gain_tenths_db = 197;
     RfGainController rf_gain_controller; // Protected by stream_mutex.
     std::array<std::atomic<int>, 6> bandwidths{}; // zero selects the profile default
-    std::atomic<int> demodulation{0}; // 0=WFM, 1=AM, 2=NFM, 3=USB, 4=LSB, 5=CW
     bool wasLora = false;
     int active_demodulation = 0; // IQ callback thread only
     std::atomic<bool> retune_audio{false};
@@ -111,10 +114,6 @@ struct StreamState {
 StreamState stream;
 std::mutex stream_mutex;
 RtlTcpUsbCapture usb_server;
-
-uint64_t pack_tuning(const TuningPlan& plan) {
-    return (static_cast<uint64_t>(plan.centerHz) << 32) | static_cast<uint32_t>(plan.offsetHz);
-}
 
 int apply_rf_gain() {
     if (stream.tcp) {
@@ -153,9 +152,10 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     const uint64_t demodStarted = visualNowNs();
     stream.bytes.fetch_add(length, std::memory_order_relaxed);
     stream.blocks.fetch_add(1, std::memory_order_relaxed);
-    const int mode = stream.demodulation.load(std::memory_order_acquire);
-    const uint64_t tuning = stream.tuning.load(std::memory_order_acquire);
-    const int offsetHz = static_cast<int32_t>(tuning & 0xffffffffu);
+    const auto plan = stream.tuning.load(std::memory_order_acquire);
+    const int mode = plan.mode;
+    const uint64_t tuning = plan.packed();
+    const int offsetHz = plan.offsetHz;
     if (tuning != stream.rds_tuning || mode != stream.active_demodulation) {
         stream.wfm.resetRds();
         stream.rds_tuning = tuning;
@@ -245,8 +245,14 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.audio_head.store(head, std::memory_order_release);
     stream.audio_produced.fetch_add(frames, std::memory_order_relaxed);
     stream.demod_timing.record(visualNowNs() - demodStarted);
-    if (length < spectrumSize * 2) return;
     const bool meterOnly = stream.meter_only.load(std::memory_order_relaxed);
+    std::complex<float> displayBias{};
+    if (!meterOnly && stream.correctDisplayDc.load(std::memory_order_relaxed)) {
+        displayBias = stream.displayDc.update(samples, length, WfmDemodulator::inputSampleRate);
+    } else {
+        stream.displayDc.reset();
+    }
+    if (length < spectrumSize * 2) return;
 
     if (stream.tcp) {
         // The server delivers many USB samples in one TCP burst. Wall-clock
@@ -267,6 +273,7 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.spectrum_mailbox.submit([&](SpectrumJob& job) {
         const auto* latest = stream.tcp ? samples + length - job.samples.size() : samples;
         std::memcpy(job.samples.data(), latest, job.samples.size());
+        job.displayBias = displayBias;
         job.tuning = tuning; job.timestampNs = demodStarted;
         job.session = stream.spectrum_session.load(std::memory_order_relaxed);
         job.bandwidth = bandwidth; job.passbandOffset = passband_offset; job.mode = mode;
@@ -340,11 +347,19 @@ void calculate_spectrum(const SpectrumJob& job) {
         for (int i = 0; i < n; ++i) frame[i] = db(power(i));
         for (int i = first; i <= last; ++i) signal = std::max(signal, frame[i]);
     }
+    // The meter and squelch above use the original spectrum, even at zero beat.
+    if (!meterOnly && job.displayBias != std::complex<float>{}) {
+        for (int k = -1; k <= 1; ++k) {
+            const auto corrected = values[(k + n) % n] - SpectrumDc::contribution(job.displayBias, k, n);
+            frame[n / 2 + k] = db(std::norm(corrected) / (n * n));
+        }
+    }
     stream.fft_timing.record(visualNowNs() - fftStarted);
     if (!stream.spectrum_running.load(std::memory_order_acquire)) return;
     const int loraWidth = job.mode == 2 ? stream.lora.bandwidth() : 0;
     const int effectiveWidth = loraWidth ? loraWidth : channelBandwidth(job.mode, job.mode == 2 && stream.dmr.enabled());
-    if (stream.tuning.load() == tuning && stream.demodulation.load() == job.mode && effectiveWidth == bandwidth)
+    const auto current = stream.tuning.load();
+    if (current.packed() == tuning && current.mode == job.mode && effectiveWidth == bandwidth)
         stream.channel_signal.store(signal, std::memory_order_relaxed);
     if (meterOnly) return;
     std::lock_guard<std::mutex> lock(stream.spectrum_mutex);
@@ -365,9 +380,10 @@ void initialize_processing(const TuningPlan& plan) {
     }
     stream.spectrum_session.fetch_add(1);
     stream.spectrum_submitted = 0; stream.next_spectrum_ns = 0; stream.tcp_spectrum_samples = 0;
+    stream.displayDc.reset();
     stream.spectrum_mailbox.reset();
     stream.demod_timing.reset(); stream.fft_timing.reset(); stream.jni_timing.reset();
-    stream.tuning.store(pack_tuning(plan), std::memory_order_release);
+    stream.tuning.store(plan, std::memory_order_release);
     stream.hardware_tunes = 1;
     stream.digital_tunes = 0;
     stream.wfm.reset();
@@ -384,7 +400,7 @@ void initialize_processing(const TuningPlan& plan) {
     stream.squelch.reset();
     stream.channel_signal = -180.f;
     stream.squelch_open = false;
-    stream.active_demodulation = stream.demodulation.load();
+    stream.active_demodulation = plan.mode;
     stream.retune_audio = false;
     stream.audio_head = 0;
     stream.audio_tail = 0;
@@ -408,7 +424,7 @@ Java_com_example_sdr_NativeSdr_startStream(JNIEnv *, jobject, jint fd, jlong fre
     stream.fd = dup(fd);
     if (stream.fd < 0) return -101;
     int result = rtlsdr_open_fd(&stream.device, stream.fd);
-    const auto plan = TuningPlan::forFrequency(frequency_hz, 0);
+    const auto plan = TuningPlan::forFrequency(frequency_hz, 0, stream.tuning.load().mode);
     if (result == 0) result = rtlsdr_set_sample_rate(stream.device, WfmDemodulator::inputSampleRate);
     if (result == 0) result = rtlsdr_set_center_freq(stream.device, static_cast<uint32_t>(plan.centerHz));
     if (result == 0) result = rtlsdr_set_agc_mode(stream.device, 0);
@@ -441,7 +457,7 @@ Java_com_example_sdr_NativeSdr_startTcpStream(JNIEnv *, jobject, jint fd, jlong 
     stream.fd = dup(fd);
     if (stream.fd < 0) return -101;
     stream.tcp = true; stream.tcp_tuner = tuner; stream.tcp_gain_count = gains;
-    const auto plan = TuningPlan::forFrequency(frequency_hz, 0);
+    const auto plan = TuningPlan::forFrequency(frequency_hz, 0, stream.tuning.load().mode);
     int result = rtl_tcp_command(stream.fd, 0x02, WfmDemodulator::inputSampleRate);
     if (!result) result = rtl_tcp_command(stream.fd, 0x01, static_cast<uint32_t>(plan.centerHz));
     if (!result) result = rtl_tcp_command(stream.fd, 0x08, 0);
@@ -469,11 +485,9 @@ Java_com_example_sdr_NativeSdr_cancelTcpStream(JNIEnv *, jobject) {
     shutdown(stream.fd, SHUT_RDWR);
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_example_sdr_NativeSdr_setFrequency(JNIEnv *, jobject, jlong frequency_hz) {
-    std::lock_guard<std::mutex> lock(stream_mutex);
-    if (!stream.device && !stream.tcp) return -1;
-    const auto plan = TuningPlan::forFrequency(frequency_hz, static_cast<int64_t>(stream.tuning.load() >> 32));
+// Called under stream_mutex on the hardware worker. Never use the RTL driver
+// offset-tuning command here: the Blog driver maps it to Bias-T on R82xx.
+static int applyTuning(const TuningPlan& plan) {
     if (plan.hardwareRetune) {
         const int result = stream.tcp ? rtl_tcp_command(stream.fd, 0x01, static_cast<uint32_t>(plan.centerHz))
             : rtlsdr_set_center_freq(stream.device, static_cast<uint32_t>(plan.centerHz));
@@ -483,14 +497,33 @@ Java_com_example_sdr_NativeSdr_setFrequency(JNIEnv *, jobject, jlong frequency_h
     } else {
         stream.digital_tunes.fetch_add(1, std::memory_order_relaxed);
     }
-    stream.tuning.store(pack_tuning(plan), std::memory_order_release);
+    stream.tuning.store(plan, std::memory_order_release);
     return 0;
 }
 
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_setFrequency(JNIEnv *, jobject, jlong frequency_hz) {
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    if (!stream.device && !stream.tcp) return -1;
+    const auto old = stream.tuning.load();
+    return applyTuning(TuningPlan::forFrequency(frequency_hz, old.centerHz, old.mode));
+}
+
+extern "C" JNIEXPORT jint JNICALL
 Java_com_example_sdr_NativeSdr_setDemodulation(JNIEnv *, jobject, jint mode) {
-    if (mode < 0 || mode > 5) return;
-    stream.demodulation.store(mode, std::memory_order_release);
+    if (mode < 0 || mode > 5) return -1;
+    std::lock_guard<std::mutex> lock(stream_mutex);
+    const auto old = stream.tuning.load();
+    if (!stream.device && !stream.tcp) {
+        stream.tuning.store({0, 0, static_cast<uint8_t>(mode), false});
+        return 0;
+    }
+    return applyTuning(TuningPlan::forFrequency(old.frequencyHz(), old.centerHz, mode));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_sdr_NativeSdr_visibleSpanHz(JNIEnv *, jobject, jint mode) {
+    return WfmDemodulator::inputSampleRate - 2 * TuningPlan::shiftHz(mode);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -664,6 +697,7 @@ Java_com_example_sdr_NativeSdr_stopStream(JNIEnv *, jobject) {
 
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_example_sdr_NativeSdr_streamStats(JNIEnv *env, jobject) {
+    const auto plan = stream.tuning.load();
     jlong values[] = {
         static_cast<jlong>(stream.bytes.load()),
         static_cast<jlong>(stream.blocks.load()),
@@ -671,8 +705,8 @@ Java_com_example_sdr_NativeSdr_streamStats(JNIEnv *env, jobject) {
         static_cast<jlong>(stream.last_error.load()),
         static_cast<jlong>(stream.audio_produced.load()),
         static_cast<jlong>(stream.audio_dropped.load()),
-        static_cast<jlong>(stream.tuning.load() >> 32),
-        static_cast<jlong>(static_cast<int32_t>(stream.tuning.load() & 0xffffffffu)),
+        plan.centerHz,
+        plan.offsetHz,
         static_cast<jlong>(stream.hardware_tunes.load()),
         static_cast<jlong>(stream.digital_tunes.load()),
         static_cast<jlong>(stream.audio_trimmed.load()),
@@ -789,6 +823,11 @@ Java_com_example_sdr_NativeSdr_channelSignal(JNIEnv*, jobject) {
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_setSpectrumDcCorrection(JNIEnv*, jobject, jboolean enabled) {
+    stream.correctDisplayDc.store(enabled, std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_example_sdr_NativeSdr_setMeterOnly(JNIEnv*, jobject, jboolean value) {
     stream.meter_only.store(value, std::memory_order_relaxed);
 }
@@ -800,7 +839,7 @@ Java_com_example_sdr_NativeSdr_selectLora(JNIEnv*, jobject, jint sf, jint bandwi
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_example_sdr_NativeSdr_loraPacket(JNIEnv* env, jobject, jlong hz, jint known) {
-    const auto tuning = stream.tuning.load();
+    const auto tuning = stream.tuning.load().packed();
     if (static_cast<int64_t>(tuning >> 32) != hz) return nullptr;
     lora::Packet packet;
     int64_t timeMs;

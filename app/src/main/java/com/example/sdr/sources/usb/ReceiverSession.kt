@@ -62,7 +62,8 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
         }
         override fun start(device: String, hz: Long, mode: DemodulationMode, gain: ReceiverGain): Int {
             if (!available(device)) return -101
-            NativeSdr.setDemodulation(mode.nativeId)
+            val resultMode = NativeSdr.setDemodulation(mode.nativeId)
+            if (resultMode != 0) return resultMode
             val controls = NativeSdr.setGainControls(gain.rfAgc, gain.gainTenthsDb, gain.audioAgc, gain.biasT)
             if (controls != 0) return controls
             val endpoint = requestedTcp
@@ -106,7 +107,8 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
             return result
         }
         override fun mode(mode: DemodulationMode) {
-            NativeSdr.setDemodulation(mode.nativeId)
+            val result = NativeSdr.setDemodulation(mode.nativeId)
+            check(result == 0) { "Mode tuning failed: $result" }
             audio.flushForModeChange()
             currentMode = mode
             decoders.tune(mode, currentFrequency)

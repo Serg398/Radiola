@@ -120,26 +120,8 @@ internal fun SettingsPanel(
                         Section(SettingsPage.ABOUT, BuildConfig.VERSION_NAME)
                     }
                     SettingsPage.SOUND -> {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 42.dp)
-                                .toggleable(display.ignoreHeadsetPause, role = Role.Checkbox, onValueChange = actions.onIgnoreHeadsetPauseChange)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(stringResource(R.string.ui_headset_continue), color = settingsIvory,
-                                fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            Checkbox(
-                                checked = display.ignoreHeadsetPause,
-                                onCheckedChange = null,
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = settingsWarm,
-                                    uncheckedColor = settingsMuted,
-                                    checkmarkColor = RadiolaColors.surface
-                                )
-                            )
-                        }
-                        HorizontalDivider(color = settingsEdge.copy(alpha = .5f), thickness = .5.dp)
+                        SettingsCheckbox(stringResource(R.string.ui_headset_continue),
+                            display.ignoreHeadsetPause, actions.onIgnoreHeadsetPauseChange)
                     }
                     SettingsPage.LANGUAGE -> {
                         AppLanguage.entries.forEach { language ->
@@ -175,6 +157,8 @@ internal fun SettingsPanel(
                     SettingsPage.SPECTRUM -> {
                         Section(SettingsPage.SPECTRUM_SMOOTHING, smoothingLabel(display.spectrumSmoothing))
                         Section(SettingsPage.WATERFALL, optionLabel(display.waterfallTheme.label))
+                        SettingsCheckbox(stringResource(R.string.ui_spectrum_dc_correction),
+                            display.spectrumDcCorrection, actions.onSpectrumDcCorrectionChange)
                     }
                     SettingsPage.WATERFALL -> {
                         WaterfallTheme.entries.forEach { option ->
@@ -271,6 +255,30 @@ private fun smoothingLabel(option: SpectrumSmoothing): String = stringResource(
 private fun autoScaleLabel(): String {
     val percent = (interfaceScale(systemWindowWidthDp()) * 100).roundToInt()
     return "${stringResource(R.string.ui_auto)} ($percent%)"
+}
+
+@Composable
+private fun SettingsCheckbox(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 42.dp)
+            .toggleable(checked, role = Role.Checkbox, onValueChange = onChange)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(label, color = settingsIvory,
+            fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors = CheckboxDefaults.colors(
+                checkedColor = settingsWarm,
+                uncheckedColor = settingsMuted,
+                checkmarkColor = RadiolaColors.surface
+            )
+        )
+    }
+    HorizontalDivider(color = settingsEdge.copy(alpha = .5f), thickness = .5.dp)
 }
 
 @Composable

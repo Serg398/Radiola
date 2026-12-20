@@ -1,21 +1,24 @@
 #include "ssb_demodulator.h"
+#include "tuning_plan.h"
+#include <cassert>
 #include <vector>
 #include <cstdio>
 
 constexpr double pi = 3.14159265358979323846;
 struct Result { double rms, purity; size_t count; };
-Result tone(int mode, int carrierOffset, int audioHz) {
+Result tone(int mode, int carrierOffset, int audioHz, int mixerHz = 250000, int dc = 0) {
     SsbDemodulator demod;
-    demod.reset(); demod.setFrequencyOffset(250000);
+    demod.reset(); demod.setFrequencyOffset(mixerHz);
+    if (dc && mode != 5) demod.setBandwidth(mode, 3000);
     std::vector<uint8_t> iq(32768);
     std::vector<int16_t> pcm;
     int16_t output[2048];
     for (size_t start = 0; start < DspProfiles::iqRate; start += iq.size()/2) {
         const size_t samples = std::min<size_t>(iq.size()/2, DspProfiles::iqRate-start);
         for (size_t i = 0; i < samples; ++i) {
-            const double phase = 2*pi*(250000+carrierOffset)*(start+i)/double(DspProfiles::iqRate);
-            iq[2*i] = static_cast<uint8_t>(std::round(127.5+40*std::cos(phase)));
-            iq[2*i+1] = static_cast<uint8_t>(std::round(127.5+40*std::sin(phase)));
+            const double phase = 2*pi*(mixerHz+carrierOffset)*(start+i)/double(DspProfiles::iqRate);
+            iq[2*i] = static_cast<uint8_t>(std::round(127.5+dc+40*std::cos(phase)));
+            iq[2*i+1] = static_cast<uint8_t>(std::round(127.5+dc+40*std::sin(phase)));
         }
         const auto count = demod.process(iq.data(), samples*2, mode, output, 2048);
         pcm.insert(pcm.end(), output, output+count);
@@ -39,6 +42,32 @@ int main() {
         const bool pass = wanted.count == 48000 && wanted.rms > 2000 && wanted.purity > 0.98 && rejection > 35;
         std::printf("%s mode=%d samples=%zu rms=%.1f tone_purity=%.4f rejection_db=%.1f\n", pass ? "PASS" : "FAIL", mode, wanted.count, wanted.rms, wanted.purity, rejection);
         passed = passed && pass;
+    }
+    for (const auto hz : {14115383, 23999999, 28799999, 249999999, 1766000000}) {
+        for (int mode = 0; mode <= 5; ++mode) {
+            const auto plan = TuningPlan::forFrequency(hz, 0, mode);
+            assert(plan.frequencyHz() == hz);
+            assert(int64_t(plan.packed() >> 32) + int32_t(plan.packed()) == hz);
+            assert(plan.centerHz <= 1766000000);
+            for (int edge : {24000000, 28800000, 250000000})
+                assert((hz < edge) == (plan.centerHz < unsigned(edge)));
+            const int shift = mode == 1 ? 20000 : mode >= 3 ? 10000 : 0;
+            assert(std::abs(plan.offsetHz) == shift);
+            const auto back = TuningPlan::forFrequency(plan.frequencyHz(), plan.centerHz, 2);
+            assert(back.centerHz == unsigned(hz) && back.hardwareRetune == (shift != 0));
+        }
+    }
+    for (int mode = 3; mode <= 5; ++mode) {
+        const int offset = mode == 3 ? 1000 : mode == 4 ? -1000 : 0;
+        const int audioHz = mode == 5 ? 700 : 1000;
+        for (int hz : {14115383, 23999999}) {
+            const auto plan = TuningPlan::forFrequency(hz, 0, mode);
+            const auto signal = tone(mode, offset, audioHz, plan.offsetHz, 20);
+            const auto spur = tone(mode, -plan.offsetHz, audioHz, plan.offsetHz);
+            std::printf("mode=%d mixer=%d wanted=%.1f purity=%.4f dc_rms=%.2f\n",
+                mode, plan.offsetHz, signal.rms, signal.purity, spur.rms);
+            assert(signal.rms > 6000 && signal.purity > 0.98 && spur.rms < 10);
+        }
     }
     return passed ? 0 : 1;
 }

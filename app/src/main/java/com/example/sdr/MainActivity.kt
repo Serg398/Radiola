@@ -34,7 +34,6 @@ import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.platform.EncoderHaptics
 import com.example.sdr.receiver.VisualFramePacer
-import com.example.sdr.receiver.offsetForBandwidth
 import com.example.sdr.sources.usb.ReceiverSnapshot
 import com.example.sdr.sources.usb.ReceiverState
 import com.example.sdr.telemetry.RenderTimings
@@ -148,10 +147,10 @@ class MainActivity : ComponentActivity() {
     private var fpsWindowStartNanos = 0L
     private var waterfallFramesInWindow = 0
     private val receiverSession get() = runtime.session
-    private val receiverRates by lazy { NativeSdr.receiverRates() }
     private val displaySettings by lazy { DisplaySettings(this) }
     private var signalMeterInertia by mutableStateOf(SignalMeterInertia.MEDIUM)
     private var automaticDisplay by mutableStateOf(true)
+    private var spectrumDcCorrection by mutableStateOf(true)
     private var spectrumSmoothing by mutableStateOf(SpectrumSmoothing.MEDIUM)
     private var analogSignalMeter by mutableStateOf(true)
     private var waterfallTheme by mutableStateOf(WaterfallTheme.CLASSIC)
@@ -192,17 +191,8 @@ class MainActivity : ComponentActivity() {
     private fun publishVisualFrame(frame: SpectrumFrame) {
         if (frame.timestampNanos > 0)
             RenderTimings.frameAge.record((System.nanoTime() - frame.timestampNanos).coerceAtLeast(0))
-        val bins = frame.bins
-        var peak = -90f
-        val decoders = receiverSession.decoders
-        val bandwidth = decoders.selection.displayBandwidth(
-            demodulationMode, runtime.bandwidth(demodulationMode), decoders.loraProfile)
-        val centerBin = (bins.size / 2.0 + (frequencyHz + demodulationMode.offsetForBandwidth(bandwidth) - frame.centerFrequencyHz) * bins.size.toDouble() / frame.spanHz).roundToInt()
-        val halfBins = maxOf(1, (bandwidth.toLong() * bins.size / (2L * frame.spanHz)).toInt())
-        for (index in maxOf(0, centerBin - halfBins)..minOf(bins.lastIndex, centerBin + halfBins)) {
-            if (bins[index] > peak) peak = bins[index]
-        }
-        signalDbfs = peak
+        // The visual FFT may have DC correction. Use the same raw peak as squelch.
+        signalDbfs = NativeSdr.channelSignal().coerceAtLeast(-90f)
         squelchOpen = NativeSdr.squelchOpen()
         wfmStereoLocked = NativeSdr.wfmStereoLocked()
         spectrumState.value = frame
@@ -241,6 +231,8 @@ class MainActivity : ComponentActivity() {
         NativeSdr.setSquelch(receiverSquelch.enabled, receiverSquelch.thresholdDbfs)
         signalMeterInertia = displaySettings.signalMeterInertia()
         automaticDisplay = displaySettings.automaticDisplay()
+        spectrumDcCorrection = displaySettings.spectrumDcCorrection()
+        NativeSdr.setSpectrumDcCorrection(spectrumDcCorrection)
         spectrumSmoothing = displaySettings.spectrumSmoothing()
         analogSignalMeter = displaySettings.analogSignalMeter()
         waterfallTheme = displaySettings.waterfallTheme()
@@ -272,7 +264,9 @@ class MainActivity : ComponentActivity() {
                         rdsInformation = runtime.rds,
                     ),
                     plots = ReceiverVisualState(
-                        spectrumSpanHz = receiverRates[0],
+                        spectrumSpanHz = androidx.compose.runtime.remember(demodulationMode) {
+                            NativeSdr.visibleSpanHz(demodulationMode.nativeId)
+                        },
                         spectrumState = spectrumState,
                         waterfallHistory = model.waterfallHistory,
                         actualWaterfallFps = actualWaterfallFps,
@@ -288,6 +282,7 @@ class MainActivity : ComponentActivity() {
                         analogSignalMeter = analogSignalMeter,
                         signalMeterInertia = signalMeterInertia,
                         automaticDisplay = automaticDisplay,
+                        spectrumDcCorrection = spectrumDcCorrection,
                         spectrumSmoothing = spectrumSmoothing,
                         encoderFeedback = encoderFeedback,
                     ),
@@ -349,6 +344,11 @@ class MainActivity : ComponentActivity() {
                         onAutomaticDisplayChange = {
                             automaticDisplay = it
                             displaySettings.saveAutomaticDisplay(it)
+                        },
+                        onSpectrumDcCorrectionChange = {
+                            spectrumDcCorrection = it
+                            NativeSdr.setSpectrumDcCorrection(it)
+                            displaySettings.saveSpectrumDcCorrection(it)
                         },
                         onSpectrumSmoothingChange = {
                             spectrumSmoothing = it
