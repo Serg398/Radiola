@@ -6,6 +6,7 @@
 #include <cstdint>
 #include "frequency_mixer.h"
 #include "mono_audio_level.h"
+#include "radio_mode.h"
 #include "iq_decimator.h"
 #include "channel_iq_tap.h"
 #include "dsp_filters.h"
@@ -28,19 +29,19 @@ public:
     }
     void setBandwidth(int mode, int hz) {
         bandwidth_ = hz;
-        channel_.configure(hz, voiceRate, mode == 5 && hz < 500 ? 513 : 129);
+        channel_.configure(hz, voiceRate, mode == RadioMode::CW && hz < 500 ? 513 : 129);
     }
-    void setAudioAgc(bool enabled) { level_.setAutomatic(enabled); }
+    void setAudioAgc(bool enabled, bool retuned = false) { level_.setAutomatic(enabled, retuned); }
     void setFrequencyOffset(int hz) { mixer_.setOffset(hz); }
-    // Native mode IDs: USB=3, LSB=4, CW=5.
-    size_t process(const uint8_t* iq, size_t bytes, int mode, int16_t* output, size_t capacity, ChannelIqTap* tap = nullptr) {
+    size_t process(const uint8_t* iq, size_t bytes, int mode, int16_t* output, size_t capacity, ChannelIqTap* tap = nullptr,
+                   int16_t* decoderPcm = nullptr) {
         const auto& inputFilter = DspFilters::ssbInput();
         if (bandwidth_ == 0 || mode != filterMode_) {
             setBandwidth(mode, bandwidth_ == 0 ? DspProfiles::modes[mode].bandwidthHz : bandwidth_);
             filterMode_ = mode;
         }
         constexpr float pi = 3.14159265358979323846f;
-        const float shift = mode == 5 ? 0.f : (mode == 3 ? 1.f : -1.f) * (std::abs(DspProfiles::modes[mode].offsetHz) - DspProfiles::modes[mode].bandwidthHz * .5f + bandwidth_ * .5f);
+        const float shift = RadioMode::passbandOffset(mode, bandwidth_);
         size_t produced = 0;
         for (size_t byte = 0; byte + 1 < bytes; byte += 2) {
             float mixedI, mixedQ;
@@ -69,7 +70,7 @@ public:
             channel_.push(i*c + q*s, q*c - i*s);
             channel_.output(i, q);
             float audio;
-            if (mode == 5) {
+            if (mode == RadioMode::CW) {
                 audio = i * std::cos(tonePhase_) - q * std::sin(tonePhase_);
                 tonePhase_ += 2*pi*700/voiceRate;
                 if (tonePhase_ >= 2*pi) tonePhase_ -= 2*pi;
@@ -84,7 +85,10 @@ public:
             // Linear interpolation to the common 48 kHz playback rate.
             for (int sample = 1; sample <= 4; ++sample) {
                 const float value = previousAudio_ + (audio - previousAudio_) * (sample / 4.0f);
-                if (produced < capacity) output[produced++] = level_.render(value);
+                if (produced < capacity) {
+                    if (decoderPcm) decoderPcm[produced] = MonoAudioLevel::fixedPcm(value);
+                    output[produced++] = level_.render(value);
+                }
             }
             previousAudio_ = audio;
         }

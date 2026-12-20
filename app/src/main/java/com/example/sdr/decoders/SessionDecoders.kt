@@ -150,6 +150,7 @@ internal class SessionDecoders(
         }
     }
 
+    fun needsInputPcm() = input != DecoderSelection.None
     fun needsPlayback() = cw.acceptsAudio()
     fun played(rate: Int, samples: ShortArray, offset: Int, count: Int, channels: Int) =
         cw.offer(samples, count, rate, channels, offset)

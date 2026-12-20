@@ -12,6 +12,8 @@ import java.util.concurrent.TimeUnit
 
 /** The worker alone owns AudioTrack, including recreation and release. */
 class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> },
+    private val needsDecoderPcm: () -> Boolean = { false },
+    private val onDecoderPcm: (ShortArray, Int) -> Unit = { _, _ -> },
     private val muted: () -> Boolean = { false },
     private val needsPlayedPcm: () -> Boolean = { false },
     private val onPlayedPcm: (ShortArray, Int, Int) -> Unit = { _, _, _ -> },
@@ -61,6 +63,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
         var trackMuted = false
         val recovery = AudioRecovery()
         val samples = ShortArray(1920)
+        val decoderSamples = ShortArray(samples.size / 2)
         var writtenFrames = 0L
         var recovered = 0
         var lastReport = 0L
@@ -69,7 +72,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
         var previousHead = 0L
         var lastReceivingSince = 0L
         val started = SystemClock.elapsedRealtime()
-        val playedPcm = PlaybackPcmTimeline(2)
+        val playedPcm = PlaybackPcmTimeline(1)
         val noiseReduction = HamNoiseProcessor()
         fun playbackHead(): Long {
             val head = output?.playbackHeadPosition?.toLong()?.and(0xffffffffL) ?: return 0L
@@ -115,13 +118,18 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     track = output ?: break
                 }
                 if (playing) playbackHead()
-                val count = if (run.receiving) NativeSdr.readAudio(samples) else {
+                val receiving = run.receiving
+                val decode = receiving && needsDecoderPcm()
+                val syncToPlayback = receiving && needsPlayedPcm()
+                val count = if (receiving) NativeSdr.readAudio(samples,
+                    if (decode || syncToPlayback) decoderSamples else null) else {
                     samples.fill(0); samples.size
                 }
                 if (count == 0) { Thread.sleep(4); continue }
                 val mute = muted()
                 if (mute != trackMuted) { track.setVolume(if (mute) 0f else 1f); trackMuted = mute }
-                if (run.receiving) onSamples(samples, count)
+                if (decode) onDecoderPcm(decoderSamples, count / 2)
+                if (receiving) onSamples(samples, count)
                 if (run.receiving && run.receivingSince != lastReceivingSince) {
                     lastReceivingSince = run.receivingSince
                     Log.d("SdrAudio", "first_received_pcm_ms=${SystemClock.elapsedRealtime()-lastReceivingSince} route=${track.routedDevice?.type}")
@@ -142,7 +150,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                         reopen("write stalled"); break
                     }
                     if (written == 0) { if (playing) playbackHead(); Thread.sleep(2); continue }
-                    if (run.receiving && needsPlayedPcm()) playedPcm.record(writtenFrames, samples, offset, written)
+                    if (syncToPlayback) playedPcm.record(writtenFrames, decoderSamples, offset / 2, written / 2)
                     offset += written; writtenFrames += written / 2
                     if (!playing && writtenFrames >= 960) {
                         try { output!!.play(); playing = true }

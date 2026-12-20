@@ -71,11 +71,18 @@ static double detectorRms(int mode, double amplitude, bool automatic) {
     am.reset(); ssb.reset();
     am.setFrequencyOffset(offset); ssb.setFrequencyOffset(offset);
     am.setAudioAgc(automatic); ssb.setAudioAgc(automatic);
-    std::array<int16_t, 48> pcm{};
+    std::array<int16_t, 48> pcm{}, decoder{}, referencePcm{};
+    SsbDemodulator reference;
+    reference.reset();
+    reference.setFrequencyOffset(offset);
     double energy = 0;
     for (int ms = 0; ms < 1000; ++ms) {
         const size_t n = mode == 1 ? am.process(iq.data(), iq.size(), pcm.data(), pcm.size())
-            : ssb.process(iq.data(), iq.size(), mode, pcm.data(), pcm.size());
+            : ssb.process(iq.data(), iq.size(), mode, pcm.data(), pcm.size(), nullptr, decoder.data());
+        if (mode != RadioMode::AM && automatic) {
+            assert(reference.process(iq.data(), iq.size(), mode, referencePcm.data(), referencePcm.size()) == n);
+            assert(referencePcm == decoder);
+        }
         assert(n == pcm.size());
         if (ms >= 800) for (int x : pcm) energy += double(x) * x;
     }
@@ -93,7 +100,34 @@ static void checkIqLevels() {
     }
 }
 
+static void checkRetune() {
+    for (float strong : {10.f, 40.f, 100.f}) {
+        MonoAudioLevel level;
+        level.setAutomatic(true);
+        auto playMs = [&](float amplitude) {
+            int peak = 0;
+            for (int i = 0; i < 48; ++i) {
+                const int pcm = level.render(amplitude * std::sin(2 * M_PI * i / 48));
+                peak = std::max(peak, std::abs(pcm));
+            }
+            return peak;
+        };
+        for (int i = 0; i < 1000; ++i) playMs(strong);
+        level.setAutomatic(true, true);
+        for (int i = 0; i < 80; ++i) playMs(strong); // queued old IQ
+        int ms = 0;
+        while (ms < 300 && playMs(.5f) < 5800) ++ms;
+        std::printf("Retune %.1f dB, within 1 dB after %d ms\n", 20 * std::log10(strong / .5), ms);
+        assert(ms < 300);
+        assert(playMs(strong) <= 18000);
+        for (int i = 0; i < 500; ++i) playMs(strong);
+        for (int i = 0; i < 120; ++i) playMs(0);
+        assert(std::abs(playMs(strong) - 6500) < 100);
+    }
+}
+
 int main() {
+    checkRetune();
     checkIqLevels();
     checkDetectorLevels();
     const double weak = meanLevel(500, true);

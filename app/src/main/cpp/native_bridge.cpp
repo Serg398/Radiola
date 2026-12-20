@@ -79,7 +79,7 @@ struct StreamState {
     std::mutex rds_mutex;
     RdsSnapshot rds_snapshot;
     int64_t rds_frequency_hz = 0;
-    uint64_t rds_tuning = 0; // IQ callback only.
+    uint64_t active_tuning = 0; // IQ callback only.
     NfmDemodulator nfm;
     dmr::Stream dmr;
     lora::Stream lora;
@@ -97,12 +97,15 @@ struct StreamState {
     bool bias_t = false; // Protected by stream_mutex.
     int gain_tenths_db = 197;
     RfGainController rf_gain_controller; // Protected by stream_mutex.
-    std::array<std::atomic<int>, 6> bandwidths{}; // zero selects the profile default
+    std::array<std::atomic<int>, DspProfiles::modes.size()> bandwidths{}; // zero selects the profile default
     bool wasLora = false;
-    int active_demodulation = 0; // IQ callback thread only
-    std::atomic<bool> retune_audio{false};
+    int active_demodulation = RadioMode::WFM; // IQ callback thread only
     ChannelIqTap channel_iq;
-    std::array<int16_t, 32768> audio{};
+    // One producer/consumer cursor pair for both outputs. A frame is published
+    // only after its stereo playback and mono decoder samples are complete.
+    static constexpr size_t audioCapacity = 32768;
+    std::array<int16_t, audioCapacity> audio{};
+    std::array<int16_t, audioCapacity / 2> decoder_audio{};
     std::atomic<uint32_t> audio_head{0};
     std::atomic<uint32_t> audio_tail{0};
     std::atomic<uint64_t> audio_produced{0};
@@ -156,11 +159,11 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     const int mode = plan.mode;
     const uint64_t tuning = plan.packed();
     const int offsetHz = plan.offsetHz;
-    if (tuning != stream.rds_tuning || mode != stream.active_demodulation) {
+    const bool retuned = tuning != stream.active_tuning;
+    if (retuned || mode != stream.active_demodulation) {
         stream.wfm.resetRds();
-        stream.rds_tuning = tuning;
+        stream.active_tuning = tuning;
     }
-    const bool retuned = stream.retune_audio.exchange(false);
     if (mode != stream.active_demodulation) {
         stream.wfm.reset();
         stream.am.reset();
@@ -168,14 +171,13 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
         stream.ssb.reset();
         stream.audio_agc.reset();
         stream.active_demodulation = mode;
-    } else if (retuned && mode == 0) {
+    } else if (retuned && mode == RadioMode::WFM) {
         stream.wfm.retune();
-    } else if (retuned && mode == 2) {
+    } else if (retuned && mode == RadioMode::NFM) {
         stream.nfm.retune();
     }
-    const auto& profile = DspProfiles::modes[mode];
-    const bool dmrActive = mode == 2 && stream.dmr.begin(stream.spectrum_session.load(), tuning);
-    const int loraWidth = mode == 2 ? stream.lora.bandwidth() : 0;
+    const bool dmrActive = mode == RadioMode::NFM && stream.dmr.begin(stream.spectrum_session.load(), tuning);
+    const int loraWidth = mode == RadioMode::NFM ? stream.lora.bandwidth() : 0;
     if (stream.wasLora && !loraWidth) {
         stream.nfm.reset();
         stream.squelch.reset();
@@ -183,40 +185,46 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     }
     stream.wasLora = loraWidth != 0;
     const int bandwidth = loraWidth ? loraWidth : channelBandwidth(mode, dmrActive);
-    const int passband_offset = mode == 3 || mode == 4
-        ? (mode == 3 ? 1 : -1) * (std::abs(profile.offsetHz) - profile.bandwidthHz / 2 + bandwidth / 2) : 0;
-    if (mode == 0) stream.wfm.setBandwidth(bandwidth);
-    else if (mode == 1) stream.am.setBandwidth(bandwidth);
-    else if (mode == 2 && !loraWidth) stream.nfm.setBandwidth(bandwidth);
-    else if (mode >= 3) stream.ssb.setBandwidth(mode, bandwidth);
-    stream.wfm.setFrequencyOffset(offsetHz);
-    stream.am.setFrequencyOffset(offsetHz);
-    stream.nfm.setFrequencyOffset(offsetHz);
-    stream.ssb.setFrequencyOffset(offsetHz);
-    stream.wfm.setStereo(stream.wfm_stereo_enabled.load(std::memory_order_relaxed));
+    const int passband_offset = RadioMode::passbandOffset(mode, bandwidth);
+    const bool audioAgc = stream.audio_agc_enabled.load(std::memory_order_relaxed);
     auto* iqTap = !loraWidth && stream.channel_iq.begin(stream.spectrum_session.load(std::memory_order_relaxed),
         tuning, mode, demodStarted, bandwidth, passband_offset) ? &stream.channel_iq : nullptr;
-    const bool audioAgc = stream.audio_agc_enabled.load(std::memory_order_relaxed);
-    if (mode == 1) stream.am.setAudioAgc(audioAgc);
-    else if (mode >= 3) stream.ssb.setAudioAgc(audioAgc);
     std::array<int16_t, 4096> pcm{};
+    std::array<int16_t, 2048> decoderPcm;
     std::array<float,2048> discriminator;
-    size_t audio_count = loraWidth
-        ? std::min(pcm.size() / 2, stream.lora.process(samples, length, stream.spectrum_session.load(), tuning))
-        : mode == 1
-        ? stream.am.process(samples, length, pcm.data(), pcm.size() / 2, iqTap)
-        : mode == 2 ? stream.nfm.process(samples, length, pcm.data(), pcm.size() / 2, iqTap,
-            dmrActive ? discriminator.data() : nullptr)
-        : mode >= 3 ? stream.ssb.process(samples, length, mode, pcm.data(), pcm.size() / 2, iqTap)
-        : stream.wfm.process(samples, length, pcm.data(), pcm.size(), iqTap);
-    if (dmrActive && !loraWidth) stream.dmr.process(discriminator.data(), pcm.data(), audio_count);
-    stream.wfm_stereo_locked.store(mode == 0 && stream.wfm.stereoLocked(), std::memory_order_relaxed);
+    size_t audio_count;
+    if (loraWidth) {
+        audio_count = std::min(pcm.size() / 2, stream.lora.process(samples, length, stream.spectrum_session.load(), tuning));
+    } else if (mode == RadioMode::WFM) {
+        stream.wfm.setBandwidth(bandwidth);
+        stream.wfm.setFrequencyOffset(offsetHz);
+        stream.wfm.setStereo(stream.wfm_stereo_enabled.load(std::memory_order_relaxed));
+        audio_count = stream.wfm.process(samples, length, pcm.data(), pcm.size(), iqTap);
+    } else if (mode == RadioMode::NFM) {
+        stream.nfm.setBandwidth(bandwidth);
+        stream.nfm.setFrequencyOffset(offsetHz);
+        audio_count = stream.nfm.process(samples, length, pcm.data(), pcm.size() / 2, iqTap,
+                                         dmrActive ? discriminator.data() : nullptr);
+        std::copy_n(pcm.data(), audio_count, decoderPcm.data()); // SSTV before playback AGC
+        if (dmrActive) stream.dmr.process(discriminator.data(), pcm.data(), audio_count);
+    } else if (mode == RadioMode::AM) {
+        stream.am.setBandwidth(bandwidth);
+        stream.am.setFrequencyOffset(offsetHz);
+        stream.am.setAudioAgc(audioAgc, retuned);
+        audio_count = stream.am.process(samples, length, pcm.data(), pcm.size() / 2, iqTap);
+    } else {
+        stream.ssb.setBandwidth(mode, bandwidth);
+        stream.ssb.setFrequencyOffset(offsetHz);
+        stream.ssb.setAudioAgc(audioAgc, retuned);
+        audio_count = stream.ssb.process(samples, length, mode, pcm.data(), pcm.size() / 2, iqTap, decoderPcm.data());
+    }
+    stream.wfm_stereo_locked.store(mode == RadioMode::WFM && stream.wfm.stereoLocked(), std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(stream.rds_mutex);
-        stream.rds_snapshot = mode == 0 ? stream.wfm.rdsSnapshot() : RdsSnapshot{};
+        stream.rds_snapshot = mode == RadioMode::WFM ? stream.wfm.rdsSnapshot() : RdsSnapshot{};
         stream.rds_frequency_hz = static_cast<int64_t>(tuning >> 32) + offsetHz;
     }
-    const size_t frames = mode == 0 ? audio_count / 2 : audio_count;
+    const size_t frames = mode == RadioMode::WFM ? audio_count / 2 : audio_count;
     const int sql = stream.squelch_setting.load(std::memory_order_relaxed);
     const bool enabled = SquelchSetting::enabled(sql);
     const float threshold = static_cast<float>(SquelchSetting::threshold(sql));
@@ -227,24 +235,26 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
         audio_count = frames * 2;
         open = stream.squelch.update(frames, enabled, threshold, signal);
     } else {
-        if (mode != 0) {
+        if (mode != RadioMode::WFM) {
             for (size_t i = audio_count; i-- > 0;) pcm[2 * i] = pcm[2 * i + 1] = pcm[i];
             audio_count *= 2;
         }
-        if (mode == 0 || mode == 2) stream.audio_agc.process(pcm.data(), audio_count, audioAgc, 2);
+        if (RadioMode::fm(mode)) stream.audio_agc.process(pcm.data(), audio_count, audioAgc, 2);
         open = stream.squelch.process(pcm.data(), audio_count, enabled, threshold, signal, 2);
     }
     stream.squelch_open.store(open, std::memory_order_relaxed);
     uint32_t head = stream.audio_head.load(std::memory_order_relaxed);
     const uint32_t tail = stream.audio_tail.load(std::memory_order_acquire);
-    for (size_t sample = 0; sample < audio_count; ++sample) {
-        if (head - tail >= stream.audio.size()) {
-            stream.audio_dropped.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            stream.audio[head & (stream.audio.size() - 1)] = pcm[sample];
-            ++head;
-        }
+    const bool hasDecoder = !loraWidth && (RadioMode::productDetector(mode) || mode == RadioMode::NFM);
+    const size_t accepted = std::min(audio_count, stream.audio.size() - (head - tail));
+    for (size_t sample = 0; sample < accepted; sample += 2) {
+        const size_t index = (head + sample) & (stream.audio.size() - 1);
+        stream.audio[index] = pcm[sample];
+        stream.audio[index + 1] = pcm[sample + 1];
+        stream.decoder_audio[index / 2] = hasDecoder ? decoderPcm[sample / 2] : 0;
     }
+    if (accepted < audio_count) stream.audio_dropped.fetch_add(audio_count - accepted, std::memory_order_relaxed);
+    head += accepted;
     stream.audio_head.store(head, std::memory_order_release);
     stream.audio_produced.fetch_add(frames, std::memory_order_relaxed);
     stream.demod_timing.record(visualNowNs() - demodStarted);
@@ -359,8 +369,8 @@ void calculate_spectrum(const SpectrumJob& job) {
     }
     stream.fft_timing.record(visualNowNs() - fftStarted);
     if (!stream.spectrum_running.load(std::memory_order_acquire)) return;
-    const int loraWidth = job.mode == 2 ? stream.lora.bandwidth() : 0;
-    const int effectiveWidth = loraWidth ? loraWidth : channelBandwidth(job.mode, job.mode == 2 && stream.dmr.enabled());
+    const int loraWidth = job.mode == RadioMode::NFM ? stream.lora.bandwidth() : 0;
+    const int effectiveWidth = loraWidth ? loraWidth : channelBandwidth(job.mode, job.mode == RadioMode::NFM && stream.dmr.enabled());
     const auto current = stream.tuning.load();
     if (current.packed() == tuning && current.mode == job.mode && effectiveWidth == bandwidth)
         stream.channel_signal.store(signal, std::memory_order_relaxed);
@@ -390,7 +400,7 @@ void initialize_processing(const TuningPlan& plan) {
     stream.hardware_tunes = 1;
     stream.digital_tunes = 0;
     stream.wfm.reset();
-    stream.rds_tuning = 0;
+    stream.active_tuning = plan.packed();
     {
         std::lock_guard<std::mutex> lock(stream.rds_mutex);
         stream.rds_snapshot = {};
@@ -404,7 +414,6 @@ void initialize_processing(const TuningPlan& plan) {
     stream.channel_signal = -180.f;
     stream.squelch_open = false;
     stream.active_demodulation = plan.mode;
-    stream.retune_audio = false;
     stream.audio_head = 0;
     stream.audio_tail = 0;
     stream.audio_produced = 0;
@@ -496,8 +505,7 @@ static int applyTuning(const TuningPlan& plan) {
             : rtlsdr_set_center_freq(stream.device, static_cast<uint32_t>(plan.centerHz));
         if (result != 0) return result;
         stream.hardware_tunes.fetch_add(1, std::memory_order_relaxed);
-        stream.retune_audio = true;
-    } else {
+    } else if (plan.offsetHz != stream.tuning.load().offsetHz) {
         stream.digital_tunes.fetch_add(1, std::memory_order_relaxed);
     }
     stream.tuning.store(plan, std::memory_order_release);
@@ -514,7 +522,7 @@ Java_com_example_sdr_NativeSdr_setFrequency(JNIEnv *, jobject, jlong frequency_h
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_example_sdr_NativeSdr_setDemodulation(JNIEnv *, jobject, jint mode) {
-    if (mode < 0 || mode > 5) return -1;
+    if (!RadioMode::valid(mode)) return -1;
     std::lock_guard<std::mutex> lock(stream_mutex);
     const auto old = stream.tuning.load();
     if (!stream.device && !stream.tcp) {
@@ -531,7 +539,7 @@ Java_com_example_sdr_NativeSdr_visibleSpanHz(JNIEnv *, jobject, jint mode) {
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_sdr_NativeSdr_setBandwidth(JNIEnv *, jobject, jint mode, jint hz) {
-    if (mode < 0 || mode > 5) return;
+    if (!RadioMode::valid(mode)) return;
     const auto& profile = DspProfiles::modes[mode];
     stream.bandwidths[mode].store(hz == 0 ? 0 : std::clamp(static_cast<int>(hz), profile.minBandwidthHz, profile.maxBandwidthHz), std::memory_order_release);
 }
@@ -572,9 +580,8 @@ Java_com_example_sdr_NativeSdr_tunerGains(JNIEnv *env, jobject) {
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_example_sdr_NativeSdr_readAudio(JNIEnv *env, jobject, jshortArray output) {
+Java_com_example_sdr_NativeSdr_readAudio(JNIEnv *env, jobject, jshortArray output, jshortArray decoder) {
     if (!output) return 0;
-    std::array<jshort, 2048> samples{};
     const uint32_t tail = stream.audio_tail.load(std::memory_order_relaxed);
     const uint32_t head = stream.audio_head.load(std::memory_order_acquire);
     if (audioQueueOverdue(head, tail)) {
@@ -584,12 +591,19 @@ Java_com_example_sdr_NativeSdr_readAudio(JNIEnv *env, jobject, jshortArray outpu
     }
     const uint32_t available = head - tail;
     const uint32_t requested = static_cast<uint32_t>(env->GetArrayLength(output));
-    const uint32_t count = std::min<uint32_t>({available, requested, samples.size()}) & ~1u;
-    for (uint32_t i = 0; i < count; ++i) {
-        samples[i] = stream.audio[(tail + i) & (stream.audio.size() - 1)];
-    }
+    const uint32_t capacity = decoder ? std::min(requested, 2u * env->GetArrayLength(decoder)) : requested;
+    const uint32_t count = std::min(available, capacity) & ~1u;
     if (count) {
-        env->SetShortArrayRegion(output, 0, count, samples.data());
+        // Both arrays wrap at the same frame. The producer cannot overwrite
+        // either slice until both copies complete and we release the tail.
+        const size_t index = tail & (stream.audio.size() - 1);
+        const size_t first = std::min<size_t>(count, stream.audio.size() - index);
+        env->SetShortArrayRegion(output, 0, first, stream.audio.data() + index);
+        if (count > first) env->SetShortArrayRegion(output, first, count - first, stream.audio.data());
+        if (decoder) {
+            env->SetShortArrayRegion(decoder, 0, first / 2, stream.decoder_audio.data() + index / 2);
+            if (count > first) env->SetShortArrayRegion(decoder, first / 2, (count - first) / 2, stream.decoder_audio.data());
+        }
         stream.audio_tail.store(tail + count, std::memory_order_release);
     }
     return static_cast<jint>(count);

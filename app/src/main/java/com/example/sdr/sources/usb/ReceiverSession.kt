@@ -33,15 +33,15 @@ class ReceiverSession(private val usbManager: UsbManager, listener: (ReceiverSna
     @Volatile private var currentMode = DemodulationMode.WFM
     private var currentFrequency = 0L
     private val plugins = (context?.applicationContext as? com.example.sdr.RadiolaApplication)?.plugins
-    private val audio = AudioOutput(onSamples = { samples, count ->
-        decoders.offer(samples, count, 48000, 2)
-        plugins?.observePcm(samples, count, 48000, 2)
-    },
+    private val audio = AudioOutput(
+        onSamples = { samples, count -> plugins?.observePcm(samples, count, 48000, 2) },
+        needsDecoderPcm = decoders::needsInputPcm,
+        onDecoderPcm = { samples, count -> decoders.offer(samples, count, 48000, 1) },
         muted = { plugins?.replacesReceiverAudio == true },
         noiseModel = { com.example.sdr.audio.HamNoiseSettings.model(currentMode) },
         needsPlayedPcm = decoders::needsPlayback,
         onPlayedPcm = { samples, offset, count ->
-            decoders.played(48000, samples, offset, count, 2)
+            decoders.played(48000, samples, offset, count, 1)
         }) {
         message -> onAudioError(message, controller.snapshot().sessionId)
     }

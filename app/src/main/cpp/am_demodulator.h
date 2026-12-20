@@ -15,7 +15,7 @@ public:
     static constexpr int channelBandwidthHz = DspProfiles::modes[1].bandwidthHz;
     void reset();
     void setBandwidth(int hz) { channel_.configure(hz, DspProfiles::channelRate, hz == channelBandwidthHz ? 161 : 641); }
-    void setAudioAgc(bool enabled) { level_.setAutomatic(enabled); }
+    void setAudioAgc(bool enabled, bool retuned = false) { level_.setAutomatic(enabled, retuned); }
     void setFrequencyOffset(int hz) { mixer_.setOffset(hz); }
     // Input: interleaved unsigned 8-bit IQ at the configured IQ rate. Output: mono PCM at 48 kHz.
     size_t process(const uint8_t* iq, size_t byteCount, int16_t* output, size_t capacity, ChannelIqTap* tap = nullptr);

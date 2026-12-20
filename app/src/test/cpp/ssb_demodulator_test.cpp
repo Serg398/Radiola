@@ -43,6 +43,24 @@ int main() {
         std::printf("%s mode=%d samples=%zu rms=%.1f tone_purity=%.4f rejection_db=%.1f\n", pass ? "PASS" : "FAIL", mode, wanted.count, wanted.rms, wanted.purity, rejection);
         passed = passed && pass;
     }
+    // Match the inclusive notch bands in tuner_r82xx.c, on both sides
+    // of every edge. RTL-TCP may not provide a dongle model.
+    auto notchOff = [](int f) {
+        return f <= 2200000 || (f >= 85000000 && f <= 112000000) ||
+               (f >= 172000000 && f <= 242000000);
+    };
+    for (int mode : {RadioMode::AM, RadioMode::USB, RadioMode::LSB, RadioMode::CW}) {
+        for (int edge : {2200001, 24000000, 28800000, 85000000, 112000001,
+                         172000000, 242000001, 250000000, 345000001}) {
+            const int shift = TuningPlan::shiftHz(mode);
+            for (int hz : {edge - shift - 1, edge - shift, edge - 1, edge, edge + 1}) {
+                const auto plan = TuningPlan::forFrequency(hz, 0, mode);
+                assert(plan.frequencyHz() == hz && std::abs(plan.offsetHz) == shift);
+                assert((hz < edge) == (plan.centerHz < unsigned(edge)));
+                assert(notchOff(hz) == notchOff(plan.centerHz));
+            }
+        }
+    }
     for (const auto hz : {14115383, 23999999, 28799999, 249999999, 1766000000}) {
         for (int mode = 0; mode <= 5; ++mode) {
             const auto plan = TuningPlan::forFrequency(hz, 0, mode);

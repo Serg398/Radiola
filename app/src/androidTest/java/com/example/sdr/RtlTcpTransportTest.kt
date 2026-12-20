@@ -12,6 +12,65 @@ import java.util.concurrent.*
 import kotlin.concurrent.thread
 
 class RtlTcpTransportTest {
+    @Test fun decoderPcmStaysAlignedAcrossQueueWrapAndPlaybackGainChanges() {
+        ServerSocket(0).use { server ->
+            val producer = thread {
+                runCatching {
+                    server.accept().use { socket ->
+                        val output = socket.getOutputStream()
+                        output.write(ByteBuffer.allocate(12).putInt(0x52544c30).putInt(6).putInt(29).array())
+                        // -9 kHz relative to the LO gives 1 kHz USB at -10 kHz.
+                        val iq = ByteArray(2 * 16320) { index ->
+                            val angle = -2 * Math.PI * (index / 2) / 320
+                            val wave = if (index % 2 == 0) kotlin.math.cos(angle) else kotlin.math.sin(angle)
+                            (128 + 4 * wave).toInt().toByte()
+                        }
+                        repeat(400) { output.write(iq); Thread.sleep(6) }
+                    }
+                }
+            }
+            val connection = RtlTcpConnection()
+            try {
+                NativeSdr.setDemodulation(DemodulationMode.USB.nativeId)
+                NativeSdr.setGainControls(false, 157, false, false)
+                NativeSdr.setSquelch(false, -90f)
+                assertEquals(0, connection.open(RtlTcpEndpoint("127.0.0.1", server.localPort), 14_100_000))
+                val stereo = ShortArray(1920)
+                val mono = ShortArray(487)
+                val deadline = System.nanoTime() + 5_000_000_000
+                var frames = 0
+                var gainEnabled = false
+                var rawPeak = 0
+                var playbackPeak = 0
+                while (frames < 60_000 && System.nanoTime() < deadline) {
+                    val samples = NativeSdr.readAudio(stereo, mono)
+                    if (samples == 0) { Thread.sleep(2); continue }
+                    assertTrue(samples % 2 == 0 && samples <= mono.size * 2)
+                    for (i in 0 until samples / 2) {
+                        assertEquals(stereo[i * 2], stereo[i * 2 + 1])
+                        if (frames > 2000 && !gainEnabled) assertEquals(mono[i], stereo[2 * i])
+                        if (frames > 50_000) {
+                            rawPeak = maxOf(rawPeak, kotlin.math.abs(mono[i].toInt()))
+                            playbackPeak = maxOf(playbackPeak, kotlin.math.abs(stereo[2 * i].toInt()))
+                        }
+                    }
+                    frames += samples / 2
+                    if (!gainEnabled && frames >= 24_000) {
+                        assertEquals(0, NativeSdr.setGainControls(false, 157, true, false))
+                        gainEnabled = true
+                    }
+                }
+                assertTrue("frames=$frames", frames >= 60_000)
+                assertTrue("decoder=$rawPeak playback=$playbackPeak", rawPeak in 700..1500 && playbackPeak > 4 * rawPeak)
+            } finally {
+                NativeSdr.cancelTcpStream()
+                NativeSdr.stopStream()
+                connection.close()
+                producer.join(3000)
+            }
+        }
+    }
+
     @Test fun burstyIqSchedulesFftBySampleTimeWithoutAddingAQueue() {
         ServerSocket(0).use { server ->
             val done = CountDownLatch(1)
