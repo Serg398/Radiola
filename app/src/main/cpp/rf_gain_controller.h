@@ -1,8 +1,13 @@
 #pragma once
+#include <atomic>
+#include <cstdint>
 
 // Owned by the USB control thread under stream_mutex. Applied state, not UI intent.
 class RfGainController {
 public:
+    // The IQ thread reads only the revision. Multiple commands between IQ
+    // blocks coalesce into one level change, without locking the audio path.
+    uint32_t revision() const { return revision_.load(std::memory_order_relaxed); }
     void reset() { known_ = false; }
 
     template<class SetMode, class SetGain>
@@ -21,9 +26,11 @@ public:
         known_ = true;
         automatic_ = automatic;
         gain_ = gain;
+        revision_.fetch_add(1, std::memory_order_relaxed);
         return 0;
     }
 private:
+    std::atomic<uint32_t> revision_{0};
     bool known_ = false;
     bool automatic_ = true;
     int gain_ = 0;

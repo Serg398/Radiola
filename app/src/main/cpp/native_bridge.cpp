@@ -80,6 +80,7 @@ struct StreamState {
     RdsSnapshot rds_snapshot;
     int64_t rds_frequency_hz = 0;
     uint64_t active_tuning = 0; // IQ callback only.
+    uint32_t active_gain_revision = 0; // IQ callback only.
     NfmDemodulator nfm;
     dmr::Stream dmr;
     lora::Stream lora;
@@ -186,6 +187,9 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.wasLora = loraWidth != 0;
     const int bandwidth = loraWidth ? loraWidth : channelBandwidth(mode, dmrActive);
     const int passband_offset = RadioMode::passbandOffset(mode, bandwidth);
+    const auto gainRevision = stream.rf_gain_controller.revision();
+    const bool rfChanged = retuned || gainRevision != stream.active_gain_revision;
+    stream.active_gain_revision = gainRevision;
     const bool audioAgc = stream.audio_agc_enabled.load(std::memory_order_relaxed);
     auto* iqTap = !loraWidth && stream.channel_iq.begin(stream.spectrum_session.load(std::memory_order_relaxed),
         tuning, mode, demodStarted, bandwidth, passband_offset) ? &stream.channel_iq : nullptr;
@@ -210,12 +214,12 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     } else if (mode == RadioMode::AM) {
         stream.am.setBandwidth(bandwidth);
         stream.am.setFrequencyOffset(offsetHz);
-        stream.am.setAudioAgc(audioAgc, retuned);
+        stream.am.setAudioAgc(audioAgc, rfChanged);
         audio_count = stream.am.process(samples, length, pcm.data(), pcm.size() / 2, iqTap);
     } else {
         stream.ssb.setBandwidth(mode, bandwidth);
         stream.ssb.setFrequencyOffset(offsetHz);
-        stream.ssb.setAudioAgc(audioAgc, retuned);
+        stream.ssb.setAudioAgc(audioAgc, rfChanged);
         audio_count = stream.ssb.process(samples, length, mode, pcm.data(), pcm.size() / 2, iqTap, decoderPcm.data());
     }
     stream.wfm_stereo_locked.store(mode == RadioMode::WFM && stream.wfm.stereoLocked(), std::memory_order_relaxed);
@@ -401,6 +405,7 @@ void initialize_processing(const TuningPlan& plan) {
     stream.digital_tunes = 0;
     stream.wfm.reset();
     stream.active_tuning = plan.packed();
+    stream.active_gain_revision = stream.rf_gain_controller.revision();
     {
         std::lock_guard<std::mutex> lock(stream.rds_mutex);
         stream.rds_snapshot = {};

@@ -12,23 +12,86 @@ import java.util.concurrent.*
 import kotlin.concurrent.thread
 
 class RtlTcpTransportTest {
-    @Test fun decoderPcmStaysAlignedAcrossQueueWrapAndPlaybackGainChanges() {
-        ServerSocket(0).use { server ->
-            val producer = thread {
-                runCatching {
-                    server.accept().use { socket ->
-                        val output = socket.getOutputStream()
-                        output.write(ByteBuffer.allocate(12).putInt(0x52544c30).putInt(6).putInt(29).array())
-                        // -9 kHz relative to the LO gives 1 kHz USB at -10 kHz.
-                        val iq = ByteArray(2 * 16320) { index ->
-                            val angle = -2 * Math.PI * (index / 2) / 320
-                            val wave = if (index % 2 == 0) kotlin.math.cos(angle) else kotlin.math.sin(angle)
-                            (128 + 4 * wave).toInt().toByte()
-                        }
-                        repeat(400) { output.write(iq); Thread.sleep(6) }
+    private fun usbToneServer(server: ServerSocket, amplitude: Int, dropAtGain: Int? = null) = thread {
+        runCatching {
+            server.accept().use { socket ->
+                val out = socket.getOutputStream()
+                out.write(ByteBuffer.allocate(12).putInt(0x52544c30).putInt(6).putInt(29).array())
+                val input = java.io.DataInputStream(socket.getInputStream())
+                fun tone(amplitude: Int) = ByteArray(2 * 16320) { index ->
+                    val phase = -2 * Math.PI * (index / 2) / 320
+                    val wave = if (index % 2 == 0) kotlin.math.cos(phase) else kotlin.math.sin(phase)
+                    (128 + amplitude * wave).toInt().toByte()
+                }
+                // -9 kHz relative to the LO gives 1 kHz USB at -10 kHz.
+                val strong = tone(amplitude)
+                val weak = tone(1)
+                var block = strong
+                repeat(400) {
+                    while (input.available() >= 5) {
+                        val command = input.readUnsignedByte()
+                        val value = input.readInt()
+                        if (command == 4 && value == dropAtGain) block = weak
                     }
+                    out.write(block)
+                    Thread.sleep(6)
                 }
             }
+        }
+    }
+
+    @Test fun manualGainDropRecoversWithoutRetuning() {
+        ServerSocket(0).use { server ->
+            val producer = usbToneServer(server, amplitude = 40, dropAtGain = 77)
+            val connection = RtlTcpConnection()
+            try {
+                NativeSdr.setDemodulation(DemodulationMode.USB.nativeId)
+                NativeSdr.setGainControls(false, 402, true, false)
+                NativeSdr.setSquelch(false, -90f)
+                assertEquals(0, connection.open(RtlTcpEndpoint("127.0.0.1", server.localPort), 14_100_000))
+                val stereo = ShortArray(1920)
+                val mono = ShortArray(960)
+                var frames = 0
+                var weakFrames = 0
+                var reduced = false
+                val deadline = System.nanoTime() + 5_000_000_000
+                while (System.nanoTime() < deadline) {
+                    val n = NativeSdr.readAudio(stereo, mono) / 2
+                    if (n == 0) { Thread.sleep(2); continue }
+                    var raw = 0
+                    var peak = 0
+                    for (i in 0 until n) {
+                        raw = maxOf(raw, kotlin.math.abs(mono[i].toInt()))
+                        peak = maxOf(peak, kotlin.math.abs(stereo[2*i].toInt()))
+                    }
+                    frames += n
+                    if (!reduced && frames >= 24_000) {
+                        assertTrue(raw > 9000)
+                        assertEquals(0, NativeSdr.setGainControls(false, 77, true, false))
+                        reduced = true
+                    } else if (reduced && raw in 100..500) {
+                        weakFrames += n
+                        if (peak >= 5800) {
+                            assertTrue("Recovery took $weakFrames frames", weakFrames <= 14400)
+                            assertEquals(1L, NativeSdr.streamStats()[8])
+                            android.util.Log.i("GainRecovery", "weakFrames=$weakFrames peak=$peak")
+                            return
+                        }
+                    }
+                }
+                fail("No recovery after $weakFrames weak frames")
+            } finally {
+                NativeSdr.cancelTcpStream()
+                NativeSdr.stopStream()
+                connection.close()
+                producer.join(3000)
+            }
+        }
+    }
+
+    @Test fun decoderPcmStaysAlignedAcrossQueueWrapAndPlaybackGainChanges() {
+        ServerSocket(0).use { server ->
+            val producer = usbToneServer(server, amplitude = 4)
             val connection = RtlTcpConnection()
             try {
                 NativeSdr.setDemodulation(DemodulationMode.USB.nativeId)

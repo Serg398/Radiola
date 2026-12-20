@@ -31,7 +31,7 @@ public:
         bandwidth_ = hz;
         channel_.configure(hz, voiceRate, mode == RadioMode::CW && hz < 500 ? 513 : 129);
     }
-    void setAudioAgc(bool enabled, bool retuned = false) { level_.setAutomatic(enabled, retuned); }
+    void setAudioAgc(bool enabled, bool rfChanged = false) { level_.setAutomatic(enabled, rfChanged); }
     void setFrequencyOffset(int hz) { mixer_.setOffset(hz); }
     size_t process(const uint8_t* iq, size_t bytes, int mode, int16_t* output, size_t capacity, ChannelIqTap* tap = nullptr,
                    int16_t* decoderPcm = nullptr) {

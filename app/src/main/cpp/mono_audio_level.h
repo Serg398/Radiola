@@ -10,10 +10,10 @@
 class MonoAudioLevel {
 public:
     void reset() { gain_ = 1.f; peak_ = 0.f; hold_ = settling_ = 0; }
-    // Keep the current gain across a tune. The first blocks may still
+    // Keep audio gain continuous across RF gain changes and retunes. The first blocks may still
     // contain the previous station, especially over TCP.
-    void setAutomatic(bool enabled, bool retuned = false) {
-        if (retuned && enabled) {
+    void setAutomatic(bool enabled, bool rfChanged = false) {
+        if (rfChanged && enabled) {
             settling_ = settleFrames;
             hold_ = 0;
         }
