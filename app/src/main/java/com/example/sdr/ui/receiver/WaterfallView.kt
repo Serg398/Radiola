@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
 import android.content.Context
@@ -9,9 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.view.SurfaceHolder
-import android.view.SurfaceView
-import android.widget.FrameLayout
+import android.view.View
 import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.receiver.scaledBin
 import com.example.sdr.telemetry.RenderTimings
@@ -22,66 +21,25 @@ class WaterfallView(
     context: Context,
     private val history: WaterfallHistory,
     private val minimumRenderWidth: Int = 1024,
-    private val separateSurface: Boolean = false,
-) : FrameLayout(context) {
-    private var surfaceReady = false
-    private val surface = if (separateSurface) SurfaceView(context) else null
-    private val historyListener: () -> Unit = { refresh() }
-    private var renderPosted = false
-    private val render = Runnable {
-        renderPosted = false
-        renderSurface()
-    }
+) : View(context) {
+    // Observe history in AndroidView.update so Compose schedules the spectrum and
+    // waterfall together, without a second traversal for the same FFT frame.
+    private val revision = mutableLongStateOf(history.revision)
+    private val historyListener: () -> Unit = { revision.longValue = history.revision }
 
-    private fun requestRender() {
-        if (!separateSurface) { invalidate(); return }
-        if (surfaceReady && isAttachedToWindow && !renderPosted) {
-            renderPosted = true
-            postOnAnimation(render)
-        }
-    }
-
-    init {
-        setWillNotDraw(separateSurface)
-        surface?.let { child ->
-            addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            child.holder.addCallback(object : SurfaceHolder.Callback {
-                override fun surfaceCreated(holder: SurfaceHolder) {
-                    surfaceReady = true
-                }
-                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                    refresh()
-                    requestRender()
-                }
-                override fun surfaceDestroyed(holder: SurfaceHolder) {
-                    surfaceReady = false
-                }
-            })
-        }
+    internal fun updateHistory() {
+        if (revision.longValue != cachedRevision) invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (separateSurface) history.addListener(historyListener)
+        history.addListener(historyListener)
+        historyListener()
     }
 
     override fun onDetachedFromWindow() {
         history.removeListener(historyListener)
-        removeCallbacks(render)
-        renderPosted = false
         super.onDetachedFromWindow()
-    }
-
-    // Main-thread publication keeps the history and bitmap under a single owner.
-    private fun renderSurface() {
-        val holder = surface?.holder ?: return
-        if (!surfaceReady || !holder.surface.isValid || width == 0 || height == 0) return
-        val canvas = holder.lockHardwareCanvas()
-        try {
-            drawWaterfall(canvas)
-        } finally {
-            holder.unlockCanvasAndPost(canvas)
-        }
     }
 
     // Keep the full FFT in history. Limit the GPU texture to 5 MiB at 160 rows.
@@ -104,6 +62,7 @@ class WaterfallView(
         if ((displayRange == null) != (range == null)) {
             rowLow.fill(range?.low ?: defaultRange.low); rowHigh.fill(range?.high ?: defaultRange.high)
             cachedRevision = -1
+            invalidate()
         }
         displayRange = range
     }
@@ -161,6 +120,7 @@ class WaterfallView(
         palette = colors
         bitmap.eraseColor(palette[0])
         cachedRevision = -1
+        invalidate()
     }
     init { bitmap.eraseColor(palette[0]) }
     fun setTuning(frequencyHz: Long, spanHz: Int) {
@@ -168,10 +128,9 @@ class WaterfallView(
         tuningFrequencyHz = frequencyHz
         visibleSpanHz = spanHz.coerceAtLeast(1)
         viewportChanged = history.binCount > maximumWidth
-        refresh()
-        requestRender()
+        invalidate()
     }
-    fun refresh() {
+    internal fun refresh() {
         val started = System.nanoTime()
         val newRows = minOf(history.size.toLong(), history.revision - assignedRevision).toInt()
         for (age in 0 until newRows) {
@@ -203,7 +162,6 @@ class WaterfallView(
         viewportChanged = false
         cachedRevision = history.revision
         RenderTimings.cache.record(System.nanoTime() - started)
-        requestRender()
     }
 
     // Wide OpenWebRX FFTs exceed the texture limit. At high zoom cache an overscanned
@@ -240,10 +198,7 @@ class WaterfallView(
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (!separateSurface) drawWaterfall(canvas)
-    }
-
-    private fun drawWaterfall(canvas: Canvas) {
+        refresh()
         val started = System.nanoTime()
         canvas.withClip(0, 0, width, height) {
             canvas.drawColor(palette[0])

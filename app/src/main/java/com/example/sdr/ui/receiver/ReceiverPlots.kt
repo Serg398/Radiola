@@ -148,12 +148,12 @@ internal fun ReceiverPlots(
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         androidx.compose.runtime.key(history) {
                         AndroidView(
-                            factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024, separateSurface = true) },
+                            factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024) },
                             update = { view ->
                                 view.setPalette(state.waterfallPalette)
                                 view.setDisplayRange(levels.value?.waterfall)
                                 view.setTuning(state.centerHz.toLong(), state.spanHz)
-                                view.refresh()
+                                view.updateHistory()
                             },
                             modifier = Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset)
                         )

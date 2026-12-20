@@ -24,7 +24,7 @@ class WaterfallHistory(val binCount: Int = 8192, val capacity: Int = 160) {
     fun addListener(listener: () -> Unit) { listeners.add(listener) }
     fun removeListener(listener: () -> Unit) { listeners.remove(listener) }
 
-    /** Clear pixels in the existing renderer without replacing its SurfaceView. */
+    /** Clear pixels in the existing renderer without replacing the view. */
     fun clear() {
         if (size == 0) return
         size = 0; newestRow = 0
