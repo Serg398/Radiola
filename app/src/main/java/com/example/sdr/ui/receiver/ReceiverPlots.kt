@@ -38,8 +38,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -93,6 +91,7 @@ internal fun ReceiverPlots(
     onAutomatic: () -> Unit,
     onFavorite: (com.example.sdr.favorites.FavoriteStation) -> Unit,
     navigation: ReceiverPlotNavigation,
+    rds: com.example.sdr.RdsInformation?,
     modifier: Modifier = Modifier,
 ) {
     // Observe frames only while plots are on screen. Read levels in draw / AndroidView.update.
@@ -175,15 +174,7 @@ internal fun ReceiverPlots(
                             drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz < 0) .08f else .22f), Offset(channelRight, 0f), Offset(channelRight, size.height), .65.dp.toPx())
                             drawLine(RadiolaColors.receiveChannel.copy(alpha = 201f / 255f), Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
                         }
-                        Text(
-                            "${state.fps} FPS",
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                                .background(Color(0xA6111D30), RoundedCornerShape(4.dp))
-                                .border(.5.dp, Color.White.copy(alpha = .15f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                            color = Color.White.copy(alpha = .9f), fontSize = 9.sp, lineHeight = 11.sp,
-                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                        )
+                        WaterfallBadges(state.fps, rds)
                     }
                 }
             }

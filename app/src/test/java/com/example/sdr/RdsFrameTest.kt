@@ -1,9 +1,23 @@
 package com.example.sdr
 
+import com.example.sdr.ui.receiver.forWaterfall
 import org.junit.Assert.*
 import org.junit.Test
 
 class RdsFrameTest {
+    @Test fun waterfallOnlyShowsFreshDataForTheTunedWfmStation() {
+        val hz = 100_000_000L
+        val wfm = DemodulationMode.WFM
+        val info = RdsInformation(hz, station = "RADIOLA", synchronized = true)
+        assertSame(info, info.forWaterfall(hz, true, wfm))
+        assertNotNull(info.copy(station = "", text = "Music").forWaterfall(hz, true, wfm))
+        assertNull(info.copy(station = "  ").forWaterfall(hz, true, wfm))
+        assertNull(info.copy(synchronized = false).forWaterfall(hz, true, wfm))
+        assertNull(info.forWaterfall(hz + 100_000, true, wfm))
+        assertNull(info.forWaterfall(hz, false, wfm))
+        assertNull(info.forWaterfall(hz, true, DemodulationMode.NFM))
+    }
+
     @Test fun nativePayloadDecodesVerifiedFieldsAndTextTerminator() {
         val bytes = ByteArray(76)
         bytes[0] = 0x77; bytes[1] = 0x60; bytes[2] = 10; bytes[3] = 15

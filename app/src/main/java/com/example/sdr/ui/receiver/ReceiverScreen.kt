@@ -436,6 +436,7 @@ internal fun ReceiverScreen(
                                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
                                         RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
                                 spectrum = activeSpectrum, history = activeHistory, favorites = plotFavorites,
+                                rds = radio.rdsInformation.forWaterfall(tunedHz, receiving && !remote, activeMode),
                                 automaticLevels = automaticLevels,
                                 onAutomatic = { settings.onAutomaticDisplayChange(!display.automaticDisplay) },
                                 onFavorite = { station ->
