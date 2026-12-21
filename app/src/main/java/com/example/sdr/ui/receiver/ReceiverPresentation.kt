@@ -59,7 +59,7 @@ internal class ReceiverPresentation(
             bandwidthHz = current.bandwidthHz.takeUnless { defaultWidth || decoder.input == DecoderInput.IQ },
             source = current.source,
             serverUrl = if (current.source == ReceiverSource.RTL_TCP) runCatching { com.example.sdr.sources.rtltcp.RtlTcpEndpoint(usb.tcpHost, usb.tcpPort).key }.getOrNull()
-                else if (!current.source.online) null else if (current.source == ReceiverSource.OPEN_WEB_RX) online.openWebRxReceiver?.url else online.receiverUrl,
+                else if (!current.source.online) null else if (current.source == ReceiverSource.OPEN_WEB_RX) online.openWebRxReceiver.url else online.receiverUrl,
             serverName = if (current.source == ReceiverSource.RTL_TCP) usb.tcpHost else if (current.source.online) online.selectedName else "",
             bandId = if (current.source.online) session.bandIds.getOrNull(session.currentBand) else null,
             bandName = band?.name.orEmpty(), serverMode = if (current.source.online && decoder == DecoderSelection.None) session.serverModeId else null,

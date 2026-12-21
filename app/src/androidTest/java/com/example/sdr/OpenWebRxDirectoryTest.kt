@@ -8,6 +8,19 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OpenWebRxDirectoryTest {
+    @Test fun defaultReceiverIsReadyBeforeDirectoryLoadsAndManualSelectionWins() {
+        val site = OpenWebRxDirectory.initialReceiver(null, null)
+        assertEquals("https://sdr-serpuhov.ru/", site.url)
+        assertEquals(listOf(site), OpenWebRxDirectory.withDefault(emptyList()))
+        assertEquals(site, OpenWebRxDirectory.initialReceiver(" ", ""))
+        val other = OpenWebRxDirectory.initialReceiver("https://example.org/", "Other")
+        assertEquals("https://example.org/", other.url)
+        assertEquals("Other", other.name)
+        val live = site.copy(url = site.url.trimEnd('/'), name = "Live", lat = 54.91f)
+        val merged = OpenWebRxDirectory.withDefault(listOf(other, live))
+        assertEquals(listOf(other, live.copy(url = site.url)), merged)
+    }
+
     @Test fun parsesGroupedSitesAndFiltersInvalidEntries() {
         val html = """<script>var receivers = [
             {"label":"Site","url":"https://fallback.example/","location":{"coordinates":[13.3,52.4]},

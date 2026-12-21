@@ -132,8 +132,8 @@ internal fun ReceiverScreen(
     val showWaterfall = plugin == null || pluginLayout.waterfall
     val webSdrPage = online.page
     val openWebRx = source == ReceiverSource.OPEN_WEB_RX
-    val webSdrReceiverUrl = if (openWebRx) online.openWebRxReceiver?.url else online.receiverUrl
-    val webSdrReceiverName = if (openWebRx) online.openWebRxReceiver?.name.orEmpty() else online.receiverName
+    val webSdrReceiverUrl = if (openWebRx) online.openWebRxReceiver.url else online.receiverUrl
+    val webSdrReceiverName = if (openWebRx) online.openWebRxReceiver.name else online.receiverName
     val webSession = online.session
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val remote = source == ReceiverSource.WEB_SDR || openWebRx
