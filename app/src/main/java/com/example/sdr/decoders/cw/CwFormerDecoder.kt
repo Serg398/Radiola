@@ -13,6 +13,12 @@ import kotlin.math.*
 
 /** CWformer v0.2.0 streaming ONNX adapter. All mutable state belongs to the CW worker. */
 internal class CwFormerDecoder(context: Context) : AutoCloseable {
+    private companion object {
+        const val CACHE_FRAMES = 250
+        const val ROPE_POSITIONS = 16384
+        const val ROPE_BASE = 10000.0
+    }
+
     private val env = OrtEnvironment.getEnvironment()
     private val assets = context.assets
     private val config = JSONObject(assets.open("cwformer/mel_config.json").bufferedReader().use { it.readText() })
@@ -121,11 +127,40 @@ internal class CwFormerDecoder(context: Context) : AutoCloseable {
         return features
     }
 
+    // CWformer stores split-half RoPE keys. Move their origin along with pos_offset
+    // so relative angles survive the table boundary. Values and CTC state stay intact.
+    private fun rebasePositions() {
+        val shift = position - CACHE_FRAMES
+        val half = keySize / 2
+        val cosShift = FloatArray(half)
+        val sinShift = FloatArray(half)
+        for (i in 0 until half) {
+            val angle = shift * ROPE_BASE.pow(-i.toDouble() / half)
+            cosShift[i] = cos(angle).toFloat()
+            sinShift[i] = sin(angle).toFloat()
+        }
+        for (layer in 0 until layers) {
+            val keys = states.getValue("kv_k_layer$layer").values
+            for (row in keys.indices step keySize) {
+                for (i in 0 until half) {
+                    val x = keys[row + i]
+                    val y = keys[row + half + i]
+                    keys[row + i] = x * cosShift[i] + y * sinShift[i]
+                    keys[row + half + i] = y * cosShift[i] - x * sinShift[i]
+                }
+            }
+        }
+        position -= shift
+    }
+
     private fun infer() {
         val features = features()
+        val melFrames = features.size / mels
+        // The first convolution halves the time dimension, rounding up.
+        if (position + (melFrames + 1) / 2 > ROPE_POSITIONS) rebasePositions()
         val inputs = linkedMapOf<String, OnnxTensor>()
         try {
-            inputs["mel_chunk"] = OnnxTensor.createTensor(env, FloatBuffer.wrap(features), longArrayOf(1, (features.size / mels).toLong(), mels.toLong()))
+            inputs["mel_chunk"] = OnnxTensor.createTensor(env, FloatBuffer.wrap(features), longArrayOf(1, melFrames.toLong(), mels.toLong()))
             inputs["pos_offset"] = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(position)), longArrayOf(1))
             for ((name, state) in states) inputs[name] = OnnxTensor.createTensor(env, FloatBuffer.wrap(state.values), state.shape)
             session.run(inputs).use { result ->
@@ -148,7 +183,7 @@ internal class CwFormerDecoder(context: Context) : AutoCloseable {
                     val tensor = result[output++] as OnnxTensor
                     val dims = tensor.info.shape
                     val length = dims[2].toInt()
-                    val kept = minOf(length, 250) // Same bounded five-second attention cache as upstream.
+                    val kept = minOf(length, CACHE_FRAMES) // Same bounded five-second attention cache as upstream.
                     val data = FloatArray(heads * kept * keySize)
                     val buffer = tensor.floatBuffer
                     for (head in 0 until heads) {

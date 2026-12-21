@@ -18,7 +18,7 @@ import kotlin.math.*
 class CwFormerAndroidTest {
     private val expected = "CQ TEST DE CQ TEST"
 
-    private fun morse(rate: Int): ShortArray {
+    private fun morse(rate: Int, tailUnits: Int = 100): ShortArray {
         val patterns = mapOf('C' to "-.-.", 'Q' to "--.-", 'T' to "-", 'E' to ".", 'S' to "...", 'D' to "-..")
         val samples = ArrayList<Short>()
         fun segment(units: Int, mark: Boolean) {
@@ -37,7 +37,7 @@ class CwFormerAndroidTest {
                 segment(3, false)
             }
         }
-        segment(100, false)
+        segment(tailUnits, false)
         return samples.toShortArray()
     }
 
@@ -80,6 +80,20 @@ class CwFormerAndroidTest {
             preferences.edit { putString("backend", "UNKNOWN") }
             assertEquals(CwBackend.CLASSIC, restoredBackend())
         } finally { preferences.edit { clear() } }
+    }
+
+    @Test fun continuousMorseBeyondPositionTable() {
+        val rate = 16000
+        val phrase = morse(rate, tailUnits = 0)
+        // Keep transmitting past 16384 encoder frames (327.68 s) without a silence reset.
+        val repeats = 345 * rate / phrase.size + 1
+        CwFormerDecoder(ApplicationProvider.getApplicationContext()).use { decoder ->
+            repeat(repeats) { decoder.process(phrase, rate, 1) }
+            decoder.process(ShortArray(rate * 2), rate, 1)
+            val decoded = decoder.information().text.filterNot { it.isWhitespace() }
+            val suffix = expected.repeat(4).replace(" ", "")
+            assertTrue("Unexpected ending: ${decoded.takeLast(suffix.length)}", decoded.endsWith(suffix))
+        }
     }
 
     @Test fun streamingStateResamplingAndReset() {
