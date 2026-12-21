@@ -18,7 +18,12 @@ import com.example.sdr.decoders.lora.LoraDecodeWorker
 import com.example.sdr.decoders.sstv.SstvDecodeWorker
 import com.example.sdr.decoders.sstv.SstvInformation
 
+internal data class FaxFormat(val lpm: Int = 120, val ioc: Int = 576) {
+    val valid get() = (lpm == 60 || lpm == 90 || lpm == 120 || lpm == 240) && (ioc == 288 || ioc == 576)
+}
+
 internal interface FaxControls {
+    val selectedFormat: FaxFormat
     val decoding: Boolean
     fun enable(value: Boolean)
     fun format(lpm: Int, ioc: Int)

@@ -2,7 +2,11 @@ package com.example.sdr.decoders.fax
 
 import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.example.sdr.decoders.FaxControls
+import com.example.sdr.decoders.FaxFormat
 import java.util.concurrent.ArrayBlockingQueue
 
 internal data class FaxInformation(
@@ -23,7 +27,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
     private var workingEpoch = 0L
     @Volatile private var info = FaxInformation()
     private var frequency = 0L
-    private var lpm = 120; private var ioc = 576
+    override var selectedFormat by mutableStateOf(FaxFormat()); private set
     private var revision = 0L
     private var lines = 0
     private val complete = ArrayList<Bitmap>()
@@ -47,13 +51,21 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
         } catch (_: InterruptedException) { /* closed */ }
     }, "FaxDecoder").apply { isDaemon = true; start() }
 
-    private fun createDecoder(): FaxDecoder = FaxDecoder(lpm, ioc, onStart = { clearImage() }) { row ->
+    private fun createDecoder(format: FaxFormat = selectedFormat): FaxDecoder = FaxDecoder(format.lpm, format.ioc, onStart = { clearImage() }) { row ->
         if (workingEpoch == epoch && lines < MAX_LINES) {
             renderRow(row, lines); lines++
             if (lines == MAX_LINES) { decoder.stop(); decoding = false; publish("Image limit reached") }
             else publish()
         }
     }
+    // A rapid tune or enable can supersede a pending format command in the queue.
+    private fun resetDecoder(clear: Boolean = false) {
+        val format = selectedFormat
+        val changed = decoder.lpm != format.lpm || decoder.ioc != format.ioc
+        decoder = createDecoder(format)
+        if (clear || changed) clearImage()
+    }
+
     private fun clearImage() { lines = 0; complete.clear(); tile = null; publish() }
     private fun publish(status: String = decoder.status) {
         if (workingEpoch != epoch) return
@@ -62,7 +74,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
             if (height == 0) null else Bitmap.createBitmap(it, 0, 0, decoder.width, height)
                 .copy(Bitmap.Config.ARGB_8888, false)
         })
-        info = FaxInformation(pages, decoder.width, lines, status, lpm, ioc, ++revision)
+        info = FaxInformation(pages, decoder.width, lines, status, decoder.lpm, decoder.ioc, ++revision)
     }
     private fun renderRow(row: ByteArray, index: Int) {
         if (index % TILE_ROWS == 0) tile = createBitmap(decoder.width, TILE_ROWS, Bitmap.Config.ARGB_8888)
@@ -84,8 +96,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
         val changed = frequency != hz
         available = active; frequency = hz; epoch++; queue.clear()
         command {
-            decoder = createDecoder()
-            if (changed) clearImage()
+            resetDecoder(clear = changed)
             if (active && decoding) decoder.manualStart()
             publish(if (!active) "Stopped" else if (decoding) decoder.status else "Ready")
         }
@@ -104,7 +115,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
     @Synchronized override fun enable(value: Boolean) {
         decoding = value; epoch++; queue.clear()
         command {
-            decoder = createDecoder()
+            resetDecoder()
             if (value && available) decoder.manualStart()
             publish(if (value && available) decoder.status else "Paused")
         }
@@ -112,16 +123,18 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
     @Synchronized override fun clear() {
         epoch++; queue.clear()
         command {
-            decoder = createDecoder(); clearImage()
+            resetDecoder(clear = true)
             if (decoding && available) decoder.manualStart()
             publish(if (decoding && available) decoder.status else "Ready")
         }
     }
     @Synchronized override fun format(lpm: Int, ioc: Int) {
-        require(lpm in listOf(60, 90, 120, 240) && ioc in listOf(288, 576))
+        val format = FaxFormat(lpm, ioc)
+        require(format.valid)
+        selectedFormat = format
         epoch++; queue.clear()
         command {
-            this.lpm = lpm; this.ioc = ioc; decoder = createDecoder(); clearImage()
+            resetDecoder(clear = true)
             if (decoding && available) decoder.manualStart()
             publish(if (decoding && available) decoder.status else "Ready")
         }

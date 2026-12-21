@@ -14,6 +14,15 @@ class FaxAndroidTest {
         while (!condition() && System.nanoTime() < deadline) Thread.sleep(10)
         assertTrue("FAX worker timed out", condition())
     }
+    @Test fun rapidFormatAndEnableKeepTheSavedFormat() {
+        FaxDecodeWorker().use { worker ->
+            worker.configure(true, 3_613_000)
+            worker.format(90, 288)
+            worker.enable(true)
+            await { worker.snapshot().let { it.lpm == 90 && it.ioc == 288 } }
+        }
+    }
+
     @Test fun immediateDecodeImmutableTilesAndLifecycle() {
         FaxDecodeWorker().use { worker ->
             worker.configure(true, 3_613_000)

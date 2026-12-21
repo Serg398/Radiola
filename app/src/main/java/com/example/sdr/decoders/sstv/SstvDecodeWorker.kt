@@ -1,6 +1,9 @@
 package com.example.sdr.decoders.sstv
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.example.sdr.decoders.SstvControls
 import com.example.sdr.receiver.SstvImage
 import com.example.sdr.thirdparty.robot36.RadiolaSstvEngine
@@ -19,7 +22,7 @@ internal class SstvDecodeWorker : SstvControls, AutoCloseable {
     @Volatile private var closed = false
     @Volatile private var epoch = 0L
     @Volatile override var decoding = false; private set
-    @Volatile override var selectedMode = SstvControls.AUTO; private set
+    override var selectedMode by mutableStateOf(SstvControls.AUTO); private set
     @Volatile private var info = SstvInformation()
     private var frequency = 0L
     private var queuedUs = 0L

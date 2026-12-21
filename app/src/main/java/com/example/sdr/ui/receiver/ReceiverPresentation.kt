@@ -2,6 +2,7 @@ package com.example.sdr.ui.receiver
 
 import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.favorites.FavoriteDecoder
 import com.example.sdr.favorites.FavoriteStation
 import com.example.sdr.favorites.FavoritesRepository
 import com.example.sdr.receiver.ReceiverConnectionState
@@ -50,17 +51,19 @@ internal class ReceiverPresentation(
         val session = online.session
         if (current.source.online && !session.tuningReady) return null
         val band = if (current.source.online) session.bands.getOrNull(session.currentBand) else null
+        val decoder = activeDecoder
+        val defaultWidth = if (current.source.online) session.bandwidthDefault else defaultBandwidth
         return FavoriteStation(
             id = "", name = "",
             frequencyHz = current.frequencyHz, mode = current.mode,
-            bandwidthHz = if (if (current.source.online) session.bandwidthDefault else defaultBandwidth) null else current.bandwidthHz,
+            bandwidthHz = current.bandwidthHz.takeUnless { defaultWidth || decoder.input == DecoderInput.IQ },
             source = current.source,
             serverUrl = if (current.source == ReceiverSource.RTL_TCP) runCatching { com.example.sdr.sources.rtltcp.RtlTcpEndpoint(usb.tcpHost, usb.tcpPort).key }.getOrNull()
                 else if (!current.source.online) null else if (current.source == ReceiverSource.OPEN_WEB_RX) online.openWebRxReceiver?.url else online.receiverUrl,
             serverName = if (current.source == ReceiverSource.RTL_TCP) usb.tcpHost else if (current.source.online) online.selectedName else "",
             bandId = if (current.source.online) session.bandIds.getOrNull(session.currentBand) else null,
-            bandName = band?.name.orEmpty(), serverMode = if (current.source.online && ftxMode == null) session.serverModeId else null,
-            ftx = ftxMode)
+            bandName = band?.name.orEmpty(), serverMode = if (current.source.online && decoder == DecoderSelection.None) session.serverModeId else null,
+            decoder = FavoriteDecoder.capture(decoder, decoders))
     }
     fun newFavorite(snapshot: FavoriteStation) = snapshot.copy(
         id = java.util.UUID.randomUUID().toString(),
@@ -95,12 +98,10 @@ internal class ReceiverPresentation(
                         }
                         check(session.bands[index].contains(value.frequencyHz)) { "Frequency outside saved band" }
                         val saved = value.serverMode
-                        val decoder = saved?.let(DecoderSelection::legacyAudio)
-                        when {
-                            decoder != null -> check(selectDecoder(decoder)) { "Saved decoder requires compatible audio" }
-                            saved == null -> changeMode(value.mode)
-                            session.serverModes?.any { it.id == saved } == true -> selectServerMode(saved)
-                            else -> changeMode(value.mode)
+                        if (saved != null && session.serverModes?.any { it.id == saved } == true) {
+                            selectServerMode(saved)
+                        } else {
+                            changeMode(value.mode)
                         }
                         session.tune(value.frequencyHz)
                         online.selectPage("Radio")
@@ -114,8 +115,15 @@ internal class ReceiverPresentation(
                         usbStep(value.frequencyHz - local().frequencyHz)
                         changeMode(value.mode)
                     }
-                    if (value.ftx != null) check(selectDecoder(DecoderSelection.fromFtx(value.ftx))) { "USB unavailable" }
-                    changeBandwidth(value.bandwidthHz)
+                    val saved = value.decoder
+                    val decoder = saved?.selection
+                    if (decoder != null && decoder in DecoderSelection.forSource(value.source) &&
+                        decoder.transport(state.mode, audioModes) == state.mode) {
+                        saved.configure(decoders)
+                        activateDecoder(decoder)
+                        if (decoder == DecoderSelection.Fax) decoders.fax.enable(true)
+                    }
+                    if (activeDecoder.input != DecoderInput.IQ) changeBandwidth(value.bandwidthHz)
                     onReady()
                 }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
@@ -232,10 +240,14 @@ internal class ReceiverPresentation(
         changeMode(transport)
         if (state.mode != transport) return false
         decoder.bandwidth(transport)?.let(::changeBandwidth)
+        activateDecoder(decoder)
+        return true
+    }
+
+    private fun activateDecoder(decoder: DecoderSelection) {
         decoders.select(decoder)
         if (decoder == DecoderSelection.Sstv) decoders.sstv.enable(true)
         decoder.ftx?.let(onFtxChange)
-        return true
     }
 
     fun sstvTransport(value: DemodulationMode) {
