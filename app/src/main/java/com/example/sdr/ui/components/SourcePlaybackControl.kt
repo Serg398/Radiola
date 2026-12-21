@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,56 +76,55 @@ internal fun SourcePlaybackControl(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-        Row(
-            Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape)
-                .clip(shape).background(RadiolaColors.surface)
-                .semantics { contentDescription = sourceDescription }
-                .clickable { expanded = !expanded }.padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(5.dp).background(
-                if (connected) RadiolaColors.success else muted, RoundedCornerShape(3.dp),
-            ))
-            if (serverSelected || source == ReceiverSource.RTL_TCP) {
-                Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                    AdaptiveButtonLabel("RTL-TCP", RadiolaColors.text)
-                    Text(stringResource(if (serverSelected) R.string.ui_tcp_server_role else R.string.ui_tcp_client_role).uppercase(java.util.Locale.ROOT),
-                        color = muted, fontSize = 7.sp, lineHeight = 8.sp, maxLines = 1)
+            Row(
+                Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape)
+                    .clip(shape).background(RadiolaColors.surface)
+                    .semantics { contentDescription = sourceDescription }
+                    .clickable { expanded = !expanded }.padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(5.dp).background(
+                    if (connected) RadiolaColors.success else muted, RoundedCornerShape(3.dp),
+                ))
+                if (serverSelected || source == ReceiverSource.RTL_TCP) {
+                    Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                        AdaptiveButtonLabel("RTL-TCP", RadiolaColors.text)
+                        Text(stringResource(if (serverSelected) R.string.ui_tcp_server_role else R.string.ui_tcp_client_role).uppercase(java.util.Locale.ROOT),
+                            color = muted, fontSize = 7.sp, lineHeight = 8.sp, maxLines = 1)
+                    }
+                } else {
+                    AdaptiveButtonLabel(selectedLabel, RadiolaColors.text, Modifier.weight(1f, fill = false))
                 }
-            } else {
-                AdaptiveButtonLabel(selectedLabel, RadiolaColors.text, Modifier.weight(1f, fill = false))
+                Text(if (expanded) "▴" else "▾", color = warm, fontSize = 11.sp)
             }
-            Text(if (expanded) "▴" else "▾", color = warm, fontSize = 11.sp)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = RadiolaColors.surface,
-            shape = RoundedCornerShape(6.dp),
-            modifier = Modifier.width(180.dp).border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp)),
-        ) {
-            listOf(ReceiverSource.USB, ReceiverSource.WEB_SDR, ReceiverSource.OPEN_WEB_RX, ReceiverSource.RTL_TCP).forEach { option ->
-                val label = when (option) {
-                    ReceiverSource.USB -> rtlSdrLabel
-                    ReceiverSource.RTL_TCP -> clientLabel
-                    else -> option.storedValue
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                offset = ToolbarMenuOffset,
+                modifier = Modifier.width(124.dp),
+                containerColor = RadiolaColors.surface,
+                shape = RoundedCornerShape(6.dp),
+            ) {
+                fun select(option: ReceiverSource) {
+                    expanded = false
+                    onSourceChange(option)
                 }
-                val checked = !serverSelected && source == option
-                Row(Modifier.fillMaxWidth().height(36.dp)
-                    .clickable { onSourceChange(option); expanded = false }
-                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = if (checked) warm else RadiolaColors.text,
-                        fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    if (checked) Text("✓", color = warm, fontSize = 13.sp)
+                val selected = source.takeUnless { serverSelected }
+                CompactMenuEntry(rtlSdrLabel, selected == ReceiverSource.USB) { select(ReceiverSource.USB) }
+                CompactMenuEntry(ReceiverSource.WEB_SDR.storedValue, selected == ReceiverSource.WEB_SDR) {
+                    select(ReceiverSource.WEB_SDR)
                 }
-                if (option == ReceiverSource.RTL_TCP) Row(Modifier.fillMaxWidth().height(36.dp)
-                    .clickable { onServerSelect(); expanded = false }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(serverLabel, color = if (serverSelected) warm else RadiolaColors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    if (serverSelected) Text("✓", color = warm, fontSize = 13.sp)
+                CompactMenuEntry(ReceiverSource.OPEN_WEB_RX.storedValue, selected == ReceiverSource.OPEN_WEB_RX) {
+                    select(ReceiverSource.OPEN_WEB_RX)
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), color = RadiolaColors.border)
+                CompactMenuEntry(clientLabel, selected == ReceiverSource.RTL_TCP) { select(ReceiverSource.RTL_TCP) }
+                CompactMenuEntry(serverLabel, serverSelected) {
+                    expanded = false
+                    onServerSelect()
                 }
             }
-        }
         }
         Box(
             Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape)
