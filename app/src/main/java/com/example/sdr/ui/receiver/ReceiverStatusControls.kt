@@ -99,13 +99,13 @@ internal fun BatteryIndicator(percent: Int, charging: Boolean, modifier: Modifie
 }
 
 @Composable
-internal fun ServerViewToggle(page: String, active: Boolean, onSelect: (String) -> Unit) {
+internal fun ServerViewToggle(page: String, listOnly: Boolean, active: Boolean, onSelect: (String) -> Unit) {
     Row(Modifier.height(28.dp).toolbarButtonSurface(outlined = false).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf("RADIO" to "Radio", "MAP" to "MAP").forEach { (label, targetPage) ->
-            val description = stringResource(if (targetPage == "Radio") R.string.ui_show_radio else R.string.ui_show_map)
+        listOf("RADIO" to "Radio", (if (listOnly) "LIST" else "MAP") to "MAP").forEach { (label, targetPage) ->
+            val description = stringResource(if (targetPage == "Radio") R.string.ui_show_radio else if (listOnly) R.string.ui_list else R.string.ui_show_map)
             val chosen = active && page == targetPage
-            Box(Modifier.width(40.dp).fillMaxHeight()
+            Box(Modifier.width(if (label == "LIST") 52.dp else 40.dp).fillMaxHeight()
                 .background(if (chosen) RadiolaColors.primary else Color.Transparent, RoundedCornerShape(3.dp))
                 .semantics { contentDescription = description }
                 .clickable { onSelect(targetPage) }, contentAlignment = Alignment.Center) {

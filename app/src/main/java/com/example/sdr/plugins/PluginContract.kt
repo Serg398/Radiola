@@ -8,6 +8,7 @@ internal enum class PluginCardSize { COMPACT, EXPANDED, FULL }
 internal val pluginSources = mapOf(
     "rtl-sdr" to ReceiverSource.USB,
     "rtl-tcp" to ReceiverSource.RTL_TCP,
+    "kiwisdr" to ReceiverSource.KIWI_SDR,
     "websdr" to ReceiverSource.WEB_SDR,
     "openwebrx" to ReceiverSource.OPEN_WEB_RX,
 )

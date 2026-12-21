@@ -66,7 +66,8 @@ class WebSdrService : Service() {
         handler.removeCallbacksAndMessages(null); unregisterReceiver(noisy)
         if (runtime.serviceOwner === this) {
             runtime.serviceOwner = null
-            if (!runtime.pending) runtime.disconnect()
+            // A failed session has already released its streams. Keep its error visible until the next action.
+            if (!runtime.pending && runtime.session.active) runtime.disconnect()
         }
         super.onDestroy()
     }

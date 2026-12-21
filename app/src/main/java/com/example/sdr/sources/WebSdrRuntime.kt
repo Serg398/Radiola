@@ -8,6 +8,7 @@ import com.example.sdr.RadiolaApplication
 import com.example.sdr.WebSdrService
 import com.example.sdr.receiver.OnlineReceiverSession
 import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.sources.kiwi.KiwiServers
 import com.example.sdr.sources.openwebrx.OpenWebRxSession
 import com.example.sdr.sources.websdr.WebSdrReceiver
 import com.example.sdr.sources.websdr.WebSdrSession
@@ -17,14 +18,20 @@ internal class WebSdrRuntime(private val context: Context) {
     private val preferences = context.getSharedPreferences("websdr", Context.MODE_PRIVATE)
     private val webSdrSession = WebSdrSession(context.applicationContext)
     private val openWebRxSession = OpenWebRxSession(context.applicationContext)
-    val session: OnlineReceiverSession get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxSession else webSdrSession
+    val kiwiServers = KiwiServers(preferences)
+    private val kiwiSession by lazy { WebSdrSession(context.applicationContext, kiwiServers = kiwiServers) }
+    val session: OnlineReceiverSession get() = when (source) {
+        ReceiverSource.OPEN_WEB_RX -> openWebRxSession
+        ReceiverSource.KIWI_SDR -> kiwiSession
+        else -> webSdrSession
+    }
     var source by mutableStateOf(ReceiverSource.fromStored(preferences.getString("source", "USB")))
         private set
     var receiverUrl by mutableStateOf(preferences.getString("server_url", null))
         private set
     var receiverName by mutableStateOf(preferences.getString("server_name", "") ?: "")
         private set
-    var page by mutableStateOf(if (source == ReceiverSource.OPEN_WEB_RX || receiverUrl == null) "MAP" else "Radio")
+    var page by mutableStateOf(if (source == ReceiverSource.KIWI_SDR || source == ReceiverSource.OPEN_WEB_RX || receiverUrl == null) "MAP" else "Radio")
         private set
     var pending by mutableStateOf(false)
         private set
@@ -50,7 +57,18 @@ internal class WebSdrRuntime(private val context: Context) {
             putString("openwebrx_name", receiver?.name)
         }
     }
+    fun selectKiwi(url: String) {
+        if (kiwiServers.selected == url) return
+        disconnect()
+        startError = null
+        kiwiServers.select(url)
+    }
+    fun removeKiwi(url: String) {
+        if (kiwiServers.selected == url) disconnect()
+        kiwiServers.remove(url)
+    }
     fun select(receiver: WebSdrReceiver) {
+        if (source == ReceiverSource.KIWI_SDR) return selectKiwi(receiver.url)
         if (source == ReceiverSource.OPEN_WEB_RX) return selectOpenWebRx(receiver)
         selectServer(receiver.url, android.text.Html.fromHtml(receiver.name, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim())
     }
@@ -59,8 +77,16 @@ internal class WebSdrRuntime(private val context: Context) {
         receiverUrl = url; receiverName = name
         preferences.edit { putString("server_url", receiverUrl).putString("server_name", receiverName) }
     }
-    private val selectedUrl get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver?.url else receiverUrl
-    val selectedName get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver?.name.orEmpty() else receiverName
+    val selectedUrl get() = when (source) {
+        ReceiverSource.OPEN_WEB_RX -> openWebRxReceiver?.url
+        ReceiverSource.KIWI_SDR -> kiwiServers.selected
+        else -> receiverUrl
+    }
+    val selectedName get() = when (source) {
+        ReceiverSource.OPEN_WEB_RX -> openWebRxReceiver?.name.orEmpty()
+        ReceiverSource.KIWI_SDR -> kiwiServers.selected.orEmpty().substringAfter("://").trimEnd('/')
+        else -> receiverName
+    }
     fun connect() {
         if (selectedUrl == null || pending || session.active) return
         pending = true; startError = null; page = "Radio"

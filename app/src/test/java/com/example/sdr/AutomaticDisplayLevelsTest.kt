@@ -22,6 +22,28 @@ class AutomaticDisplayLevelsTest {
         assertEquals(-123f, controller.update(sameCenter, 7_100_000.0, 100_000, 1002)!!.waterfall.low, .001f)
     }
 
+    @Test fun manualLevelsFreezeUntilNewSessionOrAutomaticResumes() {
+        val controller = AutomaticDisplayLevels()
+        val weak = frame(FloatArray(1024) { -120f })
+        val strong = frame(FloatArray(1024) { -70f }).copy(centerFrequencyHz = 7_100_000)
+        val initial = controller.update(weak, 1_000_000.0, 100_000, 1000)!!
+        assertSame(initial, controller.update(strong, 7_100_000.0, 100_000, 2000, automatic = false))
+        val next = controller.update(strong.copy(sessionId = 2), 7_100_000.0, 100_000, 2100, automatic = false)!!
+        assertEquals(-73f, next.waterfall.low, .001f)
+        assertEquals(-82f, next.spectrum.low, .001f)
+        val changed = weak.copy(centerFrequencyHz = 7_100_000, sessionId = 2)
+        assertSame(next, controller.update(changed, 7_100_000.0, 100_000, 2200, automatic = false))
+        assertNotEquals(next, controller.update(changed, 7_100_000.0, 100_000, 2500))
+    }
+
+    @Test fun manualStartWaitsForUsableSamples() {
+        val controller = AutomaticDisplayLevels()
+        val empty = frame(FloatArray(64) { Float.NaN })
+        assertNull(controller.update(empty, 1_000_000.0, 100_000, 0, automatic = false))
+        val valid = frame(FloatArray(64) { -115f })
+        assertNotNull(controller.update(valid, 1_000_000.0, 100_000, 1, automatic = false))
+    }
+
     @Test fun smallChangesAccumulateWithoutPublishingEveryFrame() {
         val controller = AutomaticDisplayLevels()
         val first = controller.update(frame(FloatArray(1024) { -100f }), 1_000_000.0, 100_000, 1000)!!

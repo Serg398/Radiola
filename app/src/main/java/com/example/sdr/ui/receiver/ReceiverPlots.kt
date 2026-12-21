@@ -3,6 +3,7 @@ package com.example.sdr.ui.receiver
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +51,8 @@ import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 private val LocalBand.stripColor: Color
     get() = when (this) {
@@ -73,6 +76,8 @@ internal data class ReceiverPlotState(
     val remote: Boolean,
     val showSpectrum: Boolean, val showWaterfall: Boolean, val fps: Int,
     val spectrumSmoothing: SpectrumSmoothing,
+    val automatic: Boolean,
+    val interval: LongRange? = null,
     val waterfallPalette: com.example.sdr.platform.WaterfallTheme = com.example.sdr.platform.WaterfallTheme.CLASSIC,
 )
 
@@ -103,7 +108,8 @@ internal fun ReceiverPlots(
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 snapshotFlow { spectrum.value to viewport }.collect { (frame, plot) ->
                     if (frame == null) automaticLevels.reset()
-                    else automaticLevels.update(frame, plot.centerHz, plot.spanHz, android.os.SystemClock.elapsedRealtime())
+                    else automaticLevels.update(frame, plot.centerHz, plot.spanHz,
+                        android.os.SystemClock.elapsedRealtime(), plot.interval, plot.automatic)
                     levels.value = automaticLevels.levels
                 }
             }
@@ -123,12 +129,23 @@ internal fun ReceiverPlots(
                 axisLabel = if (!state.showSpectrum) null else if (state.remote) {
                     if (automaticLevels != null) "dB" else stringResource(R.string.ui_relative)
                 } else "dBFS",
-                automatic = automaticLevels != null,
+                automatic = state.automatic,
                 onAutomatic = onAutomatic,
                 onFavorite = onFavorite,
             )
+            val interval = state.interval
+            val mask = if (interval == null) Modifier else Modifier.drawWithContent {
+                drawContent()
+                val inset = ReceiverPlotGeometry.frequencyInset.roundToPx().toFloat()
+                val width = size.width - inset
+                val low = state.centerHz - state.spanHz * .5
+                val start = width * ((interval.first - low) / state.spanHz).toFloat().coerceIn(0f, 1f)
+                val end = width * ((interval.last - low) / state.spanHz).toFloat().coerceIn(0f, 1f)
+                if (start > 0) drawRect(RadiolaColors.plot, Offset(inset, 0f), Size(start, size.height))
+                if (end < width) drawRect(RadiolaColors.plot, Offset(inset + end, 0f), Size(width - end, size.height))
+            }
             Column(
-                Modifier.fillMaxWidth().weight(1f).plotNavigation(
+                Modifier.fillMaxWidth().weight(1f).then(mask).plotNavigation(
                     state.spanHz, navigation.zoom, navigation.maximumZoom,
                     navigation.onStep, navigation.onZoom, navigation.onContact
                 )
@@ -150,7 +167,7 @@ internal fun ReceiverPlots(
                             factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024) },
                             update = { view ->
                                 view.setPalette(state.waterfallPalette)
-                                view.setDisplayRange(levels.value?.waterfall)
+                                view.setDisplayRange(levels.value?.waterfall, state.automatic)
                                 view.setTuning(state.centerHz.toLong(), state.spanHz)
                                 view.updateHistory()
                             },
@@ -196,7 +213,8 @@ internal fun ReceiverPlots(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 for (fraction in listOf(-0.5, -0.25, 0.0, 0.25, 0.5)) {
-                    Text("%.3f".format(Locale.US, (state.centerHz + state.spanHz * fraction) / 1_000_000.0), color = muted, fontSize = 11.sp)
+                    val frequency = (state.centerHz + state.spanHz * fraction).roundToLong()
+                    Text((if (state.spanHz < 10_000) "%.4f" else "%.3f").format(Locale.US, frequency / 1_000_000.0), color = muted, fontSize = 11.sp)
                 }
             }
         }
@@ -235,7 +253,7 @@ private fun ReceiverPlotHeader(
                     .background(if (automatic) RadiolaColors.primaryTint else Color.Transparent, RoundedCornerShape(4.dp))
                     .border(.5.dp, if (automatic) warm else edge, RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 1.dp))
-            Text(stringResource(R.string.ui_span_khz, spanHz / 1_000), color = muted, fontSize = 11.sp)
+            Text(stringResource(R.string.ui_span_khz, (spanHz / 1_000.0).roundToInt()), color = muted, fontSize = 11.sp)
         }
     }
 }

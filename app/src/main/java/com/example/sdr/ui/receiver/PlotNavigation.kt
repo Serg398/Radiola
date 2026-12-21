@@ -31,7 +31,7 @@ internal fun Modifier.plotNavigation(
     val currentContact by rememberUpdatedState(onContact)
     val minimumDistance = with(LocalSystemDensity.current) { 24.dp.toPx() }
     return this.pointerInput(minimumDistance) {
-        val plotInset = ReceiverPlotGeometry.frequencyInset.toPx()
+        val plotInset = ReceiverPlotGeometry.frequencyInset.roundToPx().toFloat()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             currentContact()

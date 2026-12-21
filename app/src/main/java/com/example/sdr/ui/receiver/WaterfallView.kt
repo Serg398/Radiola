@@ -58,8 +58,12 @@ class WaterfallView(
     private val rowLow = FloatArray(history.capacity) { defaultRange.low }
     private val rowHigh = FloatArray(history.capacity) { defaultRange.high }
     private var assignedRevision = 0L
-    internal fun setDisplayRange(range: DisplayDbRange?) {
-        if ((displayRange == null) != (range == null)) {
+    private var automaticRange = false
+
+    internal fun setDisplayRange(range: DisplayDbRange?, automatic: Boolean) {
+        if (automaticRange != automatic || (displayRange == null) != (range == null) ||
+            (!automatic && displayRange != range)) {
+            automaticRange = automatic
             rowLow.fill(range?.low ?: defaultRange.low); rowHigh.fill(range?.high ?: defaultRange.high)
             cachedRevision = -1
             invalidate()

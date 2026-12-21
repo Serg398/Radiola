@@ -12,9 +12,11 @@ import android.util.Log
 import androidx.compose.runtime.*
 import com.example.sdr.DemodulationMode
 import com.example.sdr.SpectrumFrame
+import com.example.sdr.sources.kiwi.*
 import com.example.sdr.audio.WebSdrAudioOutput
 import com.example.sdr.decoders.SessionDecoders
 import com.example.sdr.receiver.VsyncFramePublisher
+import com.example.sdr.receiver.FrequencyAxis
 import com.example.sdr.receiver.LatestCommand
 import com.example.sdr.receiver.OnlineReceiverSession
 import com.example.sdr.receiver.ReceiverAudioMetrics
@@ -31,10 +33,14 @@ import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Application-owned session. All controls run on main; stateful network decoders stay on socket workers. */
-internal class WebSdrSession(context: Context) : OnlineReceiverSession {
+internal class WebSdrSession(context: Context, private val kiwiServers: KiwiServers? = null) : OnlineReceiverSession {
+    private val kiwi = kiwiServers != null
+    // Kiwi exposes one physical FFT even when the menu lists several unmasked intervals.
+    private var kiwiReceiver: ReceiverBand? = null
+    private val captureBand get() = kiwiReceiver ?: bands[currentBand]
     private val plugins = (context.applicationContext as? com.example.sdr.RadiolaApplication)?.plugins
     override val bandwidthOptions get() = WebSdrBandwidth.options(mode, bandwidthLimit)
-    private val preferences = context.getSharedPreferences("websdr", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences(if (kiwi) "kiwisdr" else "websdr", Context.MODE_PRIVATE)
     override val decoders = SessionDecoders(context)
     override var state by mutableStateOf(ReceiverConnectionState.Idle)
         private set
@@ -83,8 +89,10 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     @Volatile private var lastAudioAt = 0L
     @Volatile private var lastWaterAt = 0L
     private var metadata: Call? = null
-    private var sound: WebSdrAudioStream? = null
-    private var water: WebSdrWaterfallStream? = null
+    private var kiwiId = 0L
+    private var redirects = 0
+    private var sound: AudioStream? = null
+    private var water: WaterfallStream? = null
     @Volatile private var window: WebSdrWaterfallWindow? = null
     @Volatile private var windowConfirmed = false
     private var output: WebSdrAudioOutput? = null
@@ -108,6 +116,8 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     private var renderedFrames = 0
     private var lastCacheNs = 0L
     private var lastCacheCount = 0L
+    override var frequencyAxis by mutableStateOf<FrequencyAxis?>(null)
+        private set
     private data class PendingFrame(val session: Long, val water: Long, val bins: FloatArray,
         val center: Long, val span: Int, val at: Long)
     private val pendingFrames = VsyncFramePublisher<PendingFrame> { row ->
@@ -126,7 +136,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     }
     private val viewport = LatestCommand<WebSdrWaterfallWindow>(100, SystemClock::elapsedRealtime,
         { task, delay -> handler.postDelayed(task, delay); Unit }, handler::removeCallbacks) { target ->
-        if (active && bands.isNotEmpty()) updateWaterfall(target)
+        if (active && bands.isNotEmpty() && (!kiwi || water != null)) updateWaterfall(target)
     }
     private val persist = Runnable {
         preferences.edit {
@@ -146,9 +156,11 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
 
     override fun connect(url: String) {
         disconnect()
-        val address = url.toHttpUrlOrNull()
+        val address = if (kiwi) kiwiAddress(url) else url.toHttpUrlOrNull()
         if (address == null || address.username.isNotEmpty() || address.password.isNotEmpty()) {
-            state = ReceiverConnectionState.Error; error = "Invalid WebSDR address"; return
+            state = ReceiverConnectionState.Error
+            error = if (kiwi) "Kiwi connection rejected" else "Invalid WebSDR address"
+            return
         }
         if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             state = ReceiverConnectionState.Error; error = "Audio focus unavailable"; return
@@ -159,8 +171,8 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     }
     private fun readMetadata() {
         val token = generation
-        val address = sourceUrl.toHttpUrlOrNull() ?: return
-        val request = Request.Builder().url(address.resolve("tmp/bandinfo.js")!!).build()
+        val address = (if (kiwi) base else sourceUrl.toHttpUrlOrNull()) ?: return
+        val request = Request.Builder().url(address.resolve(if (kiwi) "status" else "tmp/bandinfo.js")!!).build()
         metadata = client.newCall(request).also { call ->
             call.timeout().timeout(20, TimeUnit.SECONDS)
             call.enqueue(object : Callback {
@@ -179,7 +191,8 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                                 }
                                 text.toString()
                             }
-                            Pair(WebSdrBandParser.parse(text), it.request.url.resolve("../")!!)
+                            if (kiwi) Pair(listOf(KiwiProtocol.band(text)), it.request.url.resolve("./")!!)
+                            else Pair(WebSdrBandParser.parse(text), it.request.url.resolve("../")!!)
                         }
                     }
                     publish(token) {
@@ -187,18 +200,28 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                         descriptors.fold(onSuccess = { (descriptions, resolvedBase) ->
                             // Audio and waterfall must use the final redirect destination too.
                             base = resolvedBase; bands = descriptions
+                            if (kiwi) kiwiReceiver = descriptions.single()
                             val savedBand = preferences.getInt("band_$sourceUrl", -1)
                             currentBand = if (bands.getOrNull(savedBand)?.contains(frequencyHz) == true) savedBand
                                 else bands.indexOfFirst { it.contains(frequencyHz) }.coerceAtLeast(0)
                             val band = bands[currentBand]
                             if (!band.contains(frequencyHz)) frequencyHz = band.defaultHz.coerceIn(band.lowHz, band.highHz)
                             bandwidthHz = bandwidthHz.coerceIn(100, bandwidthLimit)
-                            saveSoon(); openAudio(); openWaterfall()
-                        }, onFailure = { reconnectSession("Unsupported server band description") })
+                            saveSoon(); openAudio()
+                            if (!kiwi) openWaterfall()
+                        }, onFailure = {
+                            if (kiwi) reject("Kiwi connection rejected")
+                            else reconnectSession("Unsupported server band description")
+                        })
                     }
                 }
             })
         }
+    }
+    private fun reject(reason: String) {
+        disconnect()
+        state = ReceiverConnectionState.Error
+        error = reason
     }
     private fun publish(token: Long, action: () -> Unit) { handler.post { if (generation == token && active) action() } }
     private fun socketRequest(path: String): Request {
@@ -236,28 +259,75 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                 }
             })
         output = ownedOutput
-        sound = WebSdrAudioStream(client, socketRequest("/~~stream"),
-            onOpen = { publish(token) { if (epoch == audioGeneration) { sendTuning(); tuning.flush() } } },
-            onAudio = { rate, samples, signal ->
-                if (generation == token && audioGeneration == epoch) {
-                    lastAudioAt = SystemClock.elapsedRealtime()
-                    decoders.offer(samples, samples.size, rate, 1)
-                    ownedOutput.offer(rate, samples, signal)
-                }
-            },
-            onRate = { rate -> publish(token) { if (epoch == audioGeneration) audioSampleRate = rate } },
-            onFailure = ::reportFailure)
+        val audio: (Int, ShortArray, Float?) -> Unit = { rate, samples, signal ->
+            if (generation == token && audioGeneration == epoch) {
+                lastAudioAt = SystemClock.elapsedRealtime()
+                decoders.offer(samples, samples.size, rate, 1)
+                ownedOutput.offer(rate, samples, signal)
+            }
+        }
+        if (kiwi) {
+            // The two sockets share one receiver channel. Start W/F only after SND authentication.
+            kiwiId = System.currentTimeMillis()
+            sound = KiwiAudioStream(client, socketRequest("ws/kiwi/$kiwiId/SND"),
+                onReady = { rate -> publish(token) {
+                    if (epoch == audioGeneration) {
+                        audioSampleRate = rate
+                        sendTuning(); tuning.flush()
+                        openWaterfall()
+                    }
+                } }, onAudio = audio, onRedirect = { url -> publish(token) {
+                    if (epoch == audioGeneration) {
+                        if (++redirects > 5 || base?.isHttps == true && !url.isHttps) reject("Server is busy")
+                        else {
+                            closeStreams()
+                            base = url
+                            readMetadata()
+                        }
+                    }
+                } }, access = requireNotNull(kiwiServers).access(sourceUrl), onFailure = ::reportFailure)
+        } else {
+            sound = WebSdrAudioStream(client, socketRequest("/~~stream"),
+                onOpen = { publish(token) { if (epoch == audioGeneration) { sendTuning(); tuning.flush() } } },
+                onAudio = audio,
+                onRate = { rate -> publish(token) { if (epoch == audioGeneration) audioSampleRate = rate } },
+                onFailure = ::reportFailure)
+        }
     }
 
-    private fun desiredWindow(previous: WebSdrWaterfallWindow? = window) = WebSdrWaterfallWindow.forViewport(bands[currentBand],
-        viewportCenterHz ?: frequencyHz, viewportSpanHz ?: bands[currentBand].spanHz, previous)
+    private fun desiredWindow(previous: WebSdrWaterfallWindow? = window) =
+        WebSdrWaterfallWindow.forViewport(captureBand, viewportCenterHz ?: frequencyHz,
+            viewportSpanHz ?: bands[currentBand].spanHz, previous, singleTile = kiwi)
+
+    private fun applyAxis(axis: FrequencyAxis?) {
+        if (frequencyAxis?.segments == axis?.segments) return
+        val receiver = kiwiReceiver ?: return
+        frequencyAxis = axis
+        bands = axis?.bands ?: listOf(receiver)
+        currentBand = axis?.nearestIndex(frequencyHz) ?: 0
+        restoreKiwiFilter()
+        val target = frequencyHz.coerceIn(bands[currentBand].lowHz, bands[currentBand].highHz)
+        if (target != frequencyHz) {
+            frequencyHz = target
+            saveSoon()
+        }
+        sendTuning()
+    }
+
+    private fun restoreKiwiFilter() {
+        bandwidthHz = preferences.getInt("bandwidth_${mode.name}", WebSdrBandwidth.default(mode))
+            .coerceIn(100, bandwidthLimit)
+    }
+
+    override fun accepts(hz: Long): Boolean = frequencyAxis?.contains(hz) ?: true
+
     private fun openWaterfall() {
         val epoch = ++waterGeneration; val token = generation
         water?.close(); clearPendingFrames()
         val target = desiredWindow(null); window = target; windowConfirmed = false
         waterOpenedAt = SystemClock.elapsedRealtime(); windowRequestedAt = waterOpenedAt; lastWaterAt = 0
-        water = WebSdrWaterfallStream(client, ::socketRequest, bands[currentBand], target,
-            onRow = { bins, center, span, at, coordinates ->
+        val row: (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit =
+            { bins, center, span, at, coordinates ->
                 if (token == generation && epoch == waterGeneration) {
                     if (window == coordinates) {
                         if (!windowConfirmed) Log.d("WebSdrControl",
@@ -267,7 +337,12 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                     lastWaterAt = SystemClock.elapsedRealtime()
                     pendingFrames.offer(PendingFrame(token, epoch, bins, center, span, at))
                 }
-            }, onFailure = { message -> publish(token) { if (epoch == waterGeneration) recoverWater(message) } })
+            }
+        val failure: (String) -> Unit = { message -> publish(token) { if (epoch == waterGeneration) recoverWater(message) } }
+        water = if (kiwi) KiwiWaterfallStream(client, socketRequest("ws/kiwi/$kiwiId/W/F"), captureBand, target,
+            { axis -> publish(token) { if (epoch == waterGeneration) applyAxis(axis) } }, row,
+            requireNotNull(kiwiServers).access(sourceUrl), failure)
+            else WebSdrWaterfallStream(client, ::socketRequest, bands[currentBand], target, row, failure)
         Log.d("WebSdrControl", "water_open generation=$epoch zoom=${target.zoom} start=${target.start}")
     }
     private fun updateWaterfall(target: WebSdrWaterfallWindow) {
@@ -283,7 +358,12 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     }
     private fun sendTuning() {
         if (active && sound != null) decoders.tune(mode, frequencyHz)
+        if (kiwi && sound == null) return
         if (bands.isEmpty()) return
+        if (kiwi) {
+            tuning.offer(KiwiProtocol.tune(mode, frequencyHz - captureBand.lowHz, bandwidthHz))
+            return
+        }
         val width = bandwidthHz / 1000.0
         val low = when (mode) {
             DemodulationMode.USB -> .15
@@ -306,28 +386,42 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
         }
         tuneBand(index, hz)
     }
-    private fun tuneBand(index: Int, hz: Long) {
+    private fun tuneBand(index: Int, hz: Long, centerInterval: Boolean = false) {
         handler.removeCallbacks(clearFrequencyWarning)
         error = null; frequencyHz = hz
         val changed = currentBand != index; currentBand = index
         if (changed) {
             viewport.clear(); viewportCenterHz = null; viewportSpanHz = null
-            bandwidthHz = bandwidthHz.coerceIn(100, bandwidthLimit)
-            frame = null; waterfallHistory = WaterfallHistory(1024); openWaterfall()
+            if (kiwi) {
+                restoreKiwiFilter()
+            } else {
+                bandwidthHz = bandwidthHz.coerceIn(100, bandwidthLimit)
+                frame = null; waterfallHistory = WaterfallHistory(1024); openWaterfall()
+            }
+        }
+        if (centerInterval) {
+            bandwidthHz = KiwiProtocol.centeredWidth(bands[index], mode, bandwidthHz)
         }
         sendTuning(); saveSoon()
     }
     override fun selectBand(index: Int) {
         if (!active || index !in bands.indices) return
-        tuneBand(index, bands[index].defaultHz.coerceIn(bands[index].lowHz, bands[index].highHz))
+        val band = bands[index]
+        tuneBand(index, band.defaultHz.coerceIn(band.lowHz, band.highHz), centerInterval = frequencyAxis != null)
     }
-    override val bandwidthLimit get() = WebSdrBandwidth.maximum(mode, bands.getOrNull(currentBand))
+    private fun limitFor(band: ReceiverBand?): Int {
+        val maximum = if (kiwi && mode == DemodulationMode.NFM) 11000 else WebSdrBandwidth.maximum(mode, band)
+        return if (frequencyAxis != null && band != null)
+            minOf(maximum, KiwiProtocol.bandwidthLimit(mode, band)) else maximum
+    }
+    override val bandwidthLimit get() = limitFor(bands.getOrNull(currentBand))
     override fun requestMode(value: DemodulationMode) {
         if (value == DemodulationMode.WFM) return
         mode = value
         bandwidthDefault = !preferences.contains("bandwidth_${value.name}")
         bandwidthHz = preferences.getInt("bandwidth_${value.name}", WebSdrBandwidth.default(value)).coerceIn(100, bandwidthLimit)
-        sendTuning(); saveSoon()
+        sendTuning()
+        saveSoon()
     }
     override fun setBandwidth(hz: Int?) {
         bandwidthDefault = hz == null
@@ -345,6 +439,11 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     private fun saveSoon() { handler.removeCallbacks(persist); handler.postDelayed(persist, 500) }
     private fun backoff(attempt: Int) = com.example.sdr.receiver.ReceiverRetryPolicy.delayMs(attempt)
     private fun recoverAudio(message: String) {
+        if (kiwi) {
+            if (message == "Server is busy" || message.startsWith("Kiwi ")) reject(message)
+            else reconnectSession(message)
+            return
+        }
         ++audioGeneration; sound?.cancel(); sound = null; output?.close(); output = null
         tuning.clear(); decoders.stop(); audioPlaying = false; signalDbm = null
         state = ReceiverConnectionState.Connecting; error = "$message; reconnecting"
@@ -358,6 +457,10 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     }
     private fun reconnectSession(message: String) {
         closeStreams()
+        if (kiwi) {
+            redirects = 0
+            base = sourceUrl.toHttpUrlOrNull()
+        }
         state = ReceiverConnectionState.Connecting; error = "$message; reconnecting"
         handler.postDelayed(reconnect, backoff(reconnectAttempt++))
     }
@@ -365,6 +468,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
         override fun run() {
             if (!active) return
             val now = SystemClock.elapsedRealtime()
+            sound?.keepAlive(); water?.keepAlive()
             if (audioOpenedAt > 0 && now - maxOf(audioOpenedAt, lastAudioAt) > 10_000) recoverAudio("Audio stream stalled")
             // Network watchdogs use elapsedRealtime throughout, including device suspend time.
             if (waterOpenedAt > 0 && ((!windowConfirmed && now - windowRequestedAt > 2500) ||
@@ -385,6 +489,12 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     }
     private fun closeStreams() {
         generation++; audioGeneration++; waterGeneration++
+        if (frequencyAxis != null) {
+            frequencyAxis = null
+            bands = listOfNotNull(kiwiReceiver)
+            currentBand = 0
+            restoreKiwiFilter()
+        }
         tuning.clear(); viewport.clear()
         handler.removeCallbacks(reconnect); handler.removeCallbacks(retryAudio); handler.removeCallbacks(retryWater)
         metadata?.cancel(); metadata = null
@@ -399,6 +509,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
         closeStreams(); handler.removeCallbacks(health)
         frame = null; waterfallHistory.clear()
         viewportCenterHz = null; viewportSpanHz = null; frameGeneration = 0
+        redirects = 0
         reconnectAttempt = 0; audioAttempt = 0; waterAttempt = 0
         visualFps = 0; framesInWindow = 0; fpsAt = SystemClock.elapsedRealtime()
         signalDbm = null; error = null; waterfallWarning = null

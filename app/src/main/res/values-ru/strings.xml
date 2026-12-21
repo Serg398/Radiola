@@ -318,4 +318,20 @@
     <string name="dmr_privacy">Шифрование</string>
     <string name="dmr_direct">Мобильная</string>
     <string name="dmr_header">Вызов</string>
+    <string name="kiwi_address">Адрес сервера KiwiSDR</string>
+    <string name="kiwi_add">Добавить</string>
+    <string name="kiwi_remove">Удалить сервер?</string>
+    <string name="kiwi_select">Выберите сервер</string>
+    <string name="kiwi_password">Нужен пароль или нет открытых мест</string>
+    <string name="kiwi_rejected">Сервер отклонил подключение</string>
+    <string name="kiwi_servers">Серверы KiwiSDR</string>
+    <string name="kiwi_settings">Настройки сервера</string>
+    <string name="kiwi_callsign">Имя или позывной</string>
+    <string name="kiwi_pass">Пароль</string>
+    <string name="kiwi_optional">Оба поля необязательны. Имя видно всем. Пароль хранится только в памяти.</string>
+    <string name="kiwi_http">По HTTP пароль передаётся без шифрования. По возможности используйте HTTPS.</string>
+    <string name="kiwi_empty">Добавьте приёмник по адресу его веб-страницы</string>
+    <string name="kiwi_redirect">На другой адрес пароль не отправлен</string>
+    <string name="kiwi_duplicate">Уже есть в списке</string>
+    <string name="kiwi_invalid">Неверный адрес сервера</string>
 </resources>

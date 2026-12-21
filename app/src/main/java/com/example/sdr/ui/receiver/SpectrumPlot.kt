@@ -47,7 +47,7 @@ internal fun AmberSpectrum(
     Canvas(modifier) {
         axisPaint.color = RadiolaColors.secondaryText.toArgb()
         val started = System.nanoTime()
-        val left = ReceiverPlotGeometry.frequencyInset.toPx()
+        val left = ReceiverPlotGeometry.frequencyInset.roundToPx().toFloat()
         val top = 8.dp.toPx()
         val bottom = size.height
         val width = size.width - left
@@ -56,13 +56,15 @@ internal fun AmberSpectrum(
         val range = displayRange ?: DisplayLevels.defaults(relative).spectrum
         val low = range.low
         val high = range.high
-        for (step in 0..3) {
-            val y = top + height * step / 3f
-            drawLine(RadiolaColors.plotGrid, Offset(left, y), Offset(size.width, y), 1f)
-        }
-        for (step in 0..8) {
-            val x = left + width * step / 8f
-            drawLine(RadiolaColors.plotGrid, Offset(x, top), Offset(x, bottom), 1f)
+        clipRect(left = left) {
+            for (step in 0..3) {
+                val y = top + height * step / 3f
+                drawLine(RadiolaColors.plotGrid, Offset(left, y), Offset(size.width, y), 1f)
+            }
+            for (step in 0..8) {
+                val x = left + width * step / 8f
+                drawLine(RadiolaColors.plotGrid, Offset(x, top), Offset(x, bottom), 1f)
+            }
         }
         axisPaint.textSize = 11.sp.toPx()
         for (step in 0..3) {
@@ -107,8 +109,10 @@ internal fun AmberSpectrum(
                 fill.lineTo(endX, bottom)
             }
             fill.close()
-            drawPath(fill, Brush.verticalGradient(listOf(RadiolaColors.adaptive(Color(0xB3205BCB), Color(0xD9EDA345)), RadiolaColors.adaptive(Color(0x66205BCB), Color(0x804F351B)), RadiolaColors.adaptive(Color(0x26205BCB), Color(0x332E2115))), startY = top, endY = bottom))
-            drawPath(trace, RadiolaColors.primary, style = Stroke(1.dp.toPx()))
+            clipRect(left = left) {
+                drawPath(fill, Brush.verticalGradient(listOf(RadiolaColors.adaptive(Color(0xB3205BCB), Color(0xD9EDA345)), RadiolaColors.adaptive(Color(0x66205BCB), Color(0x804F351B)), RadiolaColors.adaptive(Color(0x26205BCB), Color(0x332E2115))), startY = top, endY = bottom))
+                drawPath(trace, RadiolaColors.primary, style = Stroke(1.dp.toPx()))
+            }
         }
         val center = left + width * (0.5f + channelOffsetHz.toFloat() / spectrumSpanHz)
         val channelWidth = width * (receiveBandwidthHz.toFloat() / spectrumSpanHz)

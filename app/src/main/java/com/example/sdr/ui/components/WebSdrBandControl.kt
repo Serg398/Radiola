@@ -23,17 +23,43 @@ import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
 
+internal fun kiwiBandRange(band: ReceiverBand, fullBand: ReceiverBand? = null): String {
+    // Inclusive mask edges are one Hz inside the nominal limits.
+    fun edge(hz: Long): String = when (hz % 1000) {
+        0L, 1L, 999L -> ((hz + 500) / 1000).toString()
+        else -> (hz / 1000.0).toString()
+    }
+    fun range(value: ReceiverBand) = "${edge(value.lowHz)}-${edge(value.highHz)}"
+    return if (fullBand == null) range(band) else "${range(fullBand)} (${range(band)})"
+}
+
 @Composable
 internal fun WebSdrBandControl(
-    bands: List<ReceiverBand>, selected: Int, active: Boolean, onSelect: (Int) -> Unit,
+    bands: List<ReceiverBand>, selected: Int, active: Boolean, kiwi: Boolean = false,
+    fullBand: ReceiverBand? = null, onSelect: (Int) -> Unit,
 ) {
     var expanded by remember(bands, active) { mutableStateOf(false) }
-    BandMenu(bands.getOrNull(selected)?.name.orEmpty(), active && bands.isNotEmpty(), expanded, { expanded = it }, 218.dp) {
-        bands.forEachIndexed { index, band ->
-            CompactMenuEntry(band.name.ifBlank { stringResource(R.string.ui_band_number, index + 1) }, index == selected,
-                subtitle = if (band.spanHz > 0) String.format(Locale.US, "%.3f \u2013 %.3f MHz", band.lowHz / 1e6, band.highHz / 1e6)
-                    else stringResource(R.string.ui_select_range)) {
-                expanded = false; onSelect(index)
+    val columns = if (kiwi && bands.size > 5) 2 else 1
+    val width = if (columns == 2) 336.dp else 218.dp
+    BandMenu(bands.getOrNull(selected)?.name.orEmpty(), active && bands.isNotEmpty(), expanded, { expanded = it }, width) {
+        for (first in bands.indices step columns) {
+            Row(Modifier.fillMaxWidth()) {
+                repeat(columns) { column ->
+                    val index = first + column
+                    Column(Modifier.weight(1f)) {
+                        val band = bands.getOrNull(index) ?: return@Column
+                        CompactMenuEntry(band.name.ifBlank { stringResource(R.string.ui_band_number, index + 1) },
+                            index == selected,
+                            subtitle = when {
+                                band.spanHz <= 0 -> stringResource(R.string.ui_select_range)
+                                kiwi -> kiwiBandRange(band, fullBand)
+                                else -> String.format(Locale.US, "%.3f – %.3f MHz", band.lowHz / 1e6, band.highHz / 1e6)
+                            }) {
+                            expanded = false
+                            onSelect(index)
+                        }
+                    }
+                }
             }
         }
     }

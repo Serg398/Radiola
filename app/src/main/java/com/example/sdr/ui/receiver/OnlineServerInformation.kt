@@ -36,7 +36,7 @@ import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.ui.theme.RadiolaColors
 
 @Composable
-internal fun OnlineServerInformation(sourceName: String, name: String, session: OnlineReceiverSession, startError: String?) {
+internal fun OnlineServerInformation(sourceName: String, name: String, session: OnlineReceiverSession, startError: String?, listOnly: Boolean) {
     val reconnecting = session.reconnecting
     val failed = startError != null || session.state == ReceiverConnectionState.Error
     val status = when {
@@ -59,7 +59,7 @@ internal fun OnlineServerInformation(sourceName: String, name: String, session: 
                 letterSpacing = .6.sp, maxLines = 1,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
-        Text(name.ifBlank { stringResource(R.string.ui_select_on_map) }, color = RadiolaColors.text,
+        Text(name.ifBlank { stringResource(if (listOnly) R.string.kiwi_select else R.string.ui_select_on_map) }, color = RadiolaColors.text,
             fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
         // Reconnect status already explains the temporary outage; keep the server name readable.

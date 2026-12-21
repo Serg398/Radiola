@@ -1,6 +1,7 @@
 package com.example.sdr.ui.receiver
 
 import com.example.sdr.SpectrumFrame
+import kotlin.math.roundToLong
 import kotlin.math.abs
 import kotlin.math.exp
 
@@ -34,15 +35,21 @@ internal class AutomaticDisplayLevels {
         fastUntil = 0L
     }
 
-    fun update(frame: SpectrumFrame, center: Double, span: Int, nowMs: Long): DisplayLevels? {
+    fun update(
+        frame: SpectrumFrame, center: Double, span: Int, nowMs: Long,
+        interval: LongRange? = null, automatic: Boolean = true,
+    ): DisplayLevels? {
+        // Manual Kiwi levels follow the receiver session, even when the viewport changes.
+        if (session != frame.sessionId) {
+            reset()
+            session = frame.sessionId
+        }
+        if (!automatic && levels != null) return levels
         if (frame.bins.isEmpty() || frame.spanHz <= 0 || span <= 0) return levels
         if (center + span * .5 < frame.centerFrequencyHz - frame.spanHz * .5 ||
             center - span * .5 > frame.centerFrequencyHz + frame.spanHz * .5) return levels
         // A local jump outside the captured band has no common noise floor.
-        if (session != frame.sessionId || abs(center - lastCenter) >= frame.spanHz) {
-            reset()
-            session = frame.sessionId
-        }
+        if (abs(center - lastCenter) >= frame.spanHz) reset()
         if (levels != null && nowMs - lastAt < 33) return levels
         var first = ((.5 + (center - span * .5 - frame.centerFrequencyHz) / frame.spanHz) * frame.bins.size)
             .toInt().coerceIn(0, frame.bins.size)
@@ -56,7 +63,12 @@ internal class AutomaticDisplayLevels {
         val count = minOf(1024, end - first)
         var valid = 0
         for (i in 0 until count) {
-            val value = frame.bins[first + i * (end - first) / count]
+            val index = first + i * (end - first) / count
+            if (interval != null) {
+                val hz = frame.centerFrequencyHz + ((index.toDouble() / frame.bins.size - .5) * frame.spanHz).roundToLong()
+                if (hz !in interval) continue
+            }
+            val value = frame.bins[index]
             if (value.isFinite()) samples[valid++] = value.coerceIn(-240f, 80f)
         }
         if (valid < 8) return levels

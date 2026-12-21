@@ -13,7 +13,7 @@ internal class WebSdrAudioStream(client: OkHttpClient, request: Request,
     private val onAudio: (Int, ShortArray, Float?) -> Unit,
     private val onRate: (Int) -> Unit,
     private val onFailure: (String) -> Unit,
-) {
+) : AudioStream {
     @Volatile private var closed = false
     private val decoder = WebSdrAudioDecoder()
     private var meterAt = 0L
@@ -42,6 +42,6 @@ internal class WebSdrAudioStream(client: OkHttpClient, request: Request,
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, null) }
     })
-    fun send(command: String): Boolean = !closed && socket.send(command)
-    fun cancel() { closed = true; socket.cancel() }
+    override fun send(command: String): Boolean = !closed && socket.send(command)
+    override fun cancel() { closed = true; socket.cancel() }
 }

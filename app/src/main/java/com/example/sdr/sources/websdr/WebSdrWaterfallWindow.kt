@@ -8,8 +8,8 @@ import kotlin.math.log2
 internal data class WebSdrWaterfallWindow(val width: Int, val zoom: Int, val start: Int) {
     companion object {
         fun forViewport(band: ReceiverBand, centerHz: Long, spanHz: Int,
-                        previous: WebSdrWaterfallWindow? = null): WebSdrWaterfallWindow {
-            val width = if (band.maxZoom > 0) 2048 else 1024
+                        previous: WebSdrWaterfallWindow? = null, singleTile: Boolean = false): WebSdrWaterfallWindow {
+            val width = if (!singleTile && band.maxZoom > 0) 2048 else 1024
             val zoom = floor(log2(band.spanHz.toDouble() * width / 1024 / spanHz.coerceAtLeast(1)))
                 .toInt().coerceIn(0, band.maxZoom)
             if (previous != null && previous.width == width && previous.zoom == zoom) {

@@ -59,7 +59,7 @@ internal class ReceiverPresentation(
             bandwidthHz = current.bandwidthHz.takeUnless { defaultWidth || decoder.input == DecoderInput.IQ },
             source = current.source,
             serverUrl = if (current.source == ReceiverSource.RTL_TCP) runCatching { com.example.sdr.sources.rtltcp.RtlTcpEndpoint(usb.tcpHost, usb.tcpPort).key }.getOrNull()
-                else if (!current.source.online) null else if (current.source == ReceiverSource.OPEN_WEB_RX) online.openWebRxReceiver?.url else online.receiverUrl,
+                else if (!current.source.online) null else online.selectedUrl,
             serverName = if (current.source == ReceiverSource.RTL_TCP) usb.tcpHost else if (current.source.online) online.selectedName else "",
             bandId = if (current.source.online) session.bandIds.getOrNull(session.currentBand) else null,
             bandName = band?.name.orEmpty(), serverMode = if (current.source.online && decoder == DecoderSelection.None) session.serverModeId else null,
@@ -90,7 +90,10 @@ internal class ReceiverPresentation(
                             check(online.startError == null) { online.startError.orEmpty() }
                             delay(50)
                         }
-                        val index = value.bandId?.let { session.bandIds.indexOf(it) } ?: -1
+                        // Kiwi mask boundaries and numbering can change between connections.
+                        val index = if (value.source == ReceiverSource.KIWI_SDR)
+                            session.bands.indexOfFirst { it.contains(value.frequencyHz) }
+                        else value.bandId?.let { session.bandIds.indexOf(it) } ?: -1
                         check(index >= 0) { "Saved band is no longer available" }
                         if (index != session.currentBand) {
                             session.selectBand(index)
@@ -103,6 +106,8 @@ internal class ReceiverPresentation(
                         } else {
                             changeMode(value.mode)
                         }
+                        if (session.frequencyAxis != null) session.setBandwidth(value.bandwidthHz)
+                        check(session.accepts(value.frequencyHz)) { "Frequency outside saved band" }
                         session.tune(value.frequencyHz)
                         online.selectPage("Radio")
                     } else {
@@ -195,11 +200,11 @@ internal class ReceiverPresentation(
                 val frequency = hz.toLong()
                 val inRange = when (source) {
                     ReceiverSource.USB, ReceiverSource.RTL_TCP -> frequency in localTuningRange
-                    ReceiverSource.WEB_SDR -> session.bands.any { it.contains(frequency) }
+                    ReceiverSource.KIWI_SDR, ReceiverSource.WEB_SDR -> session.bands.any { it.contains(frequency) }
                     ReceiverSource.OPEN_WEB_RX -> session.bands.getOrNull(session.currentBand)
                         ?.contains(frequency) == true
                 }
-                if (!inRange) return "Frequency outside receiver range"
+                if (!inRange || source.online && !session.accepts(frequency)) return "Frequency outside receiver range"
                 cancelFavorite()
                 if (source.online) session.tune(frequency) else usbStep(frequency - local().frequencyHz)
                 null
@@ -269,6 +274,7 @@ internal class ReceiverPresentation(
     }
 
     fun selectBand(index: Int) {
+        cancelFavorite()
         val session = online.session
         if (ftxMode == null || online.source == ReceiverSource.OPEN_WEB_RX && session.active &&
             index in session.bands.indices && index != session.currentBand) clearSelection()

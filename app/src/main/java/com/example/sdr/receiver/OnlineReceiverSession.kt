@@ -4,8 +4,11 @@ import com.example.sdr.DemodulationMode
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.decoders.DecoderControls
 
-/** Controls shared by native clients of the two independent online protocols. */
+/** Controls shared by native clients of independent online protocols. */
 internal interface OnlineReceiverSession {
+    val frequencyAxis: FrequencyAxis? get() = null
+    fun accepts(hz: Long): Boolean = true
+
     val bandIds: List<String> get() = bands.map { it.name }
     val tuningReady: Boolean get() = state == ReceiverConnectionState.Connected
     val serverModes: List<ReceiverModeOption>? get() = null

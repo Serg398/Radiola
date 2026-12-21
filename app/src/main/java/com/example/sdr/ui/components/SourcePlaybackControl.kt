@@ -118,6 +118,9 @@ internal fun SourcePlaybackControl(
                 CompactMenuEntry(ReceiverSource.OPEN_WEB_RX.storedValue, selected == ReceiverSource.OPEN_WEB_RX) {
                     select(ReceiverSource.OPEN_WEB_RX)
                 }
+                CompactMenuEntry(ReceiverSource.KIWI_SDR.storedValue, selected == ReceiverSource.KIWI_SDR) {
+                    select(ReceiverSource.KIWI_SDR)
+                }
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), color = RadiolaColors.border)
                 CompactMenuEntry(clientLabel, selected == ReceiverSource.RTL_TCP) { select(ReceiverSource.RTL_TCP) }
                 CompactMenuEntry(serverLabel, serverSelected) {

@@ -56,7 +56,7 @@ internal enum class DecoderSelection(
         private val audio = all.filter { it.input == DecoderInput.AUDIO }
 
         fun forSource(source: ReceiverSource) = when (source) {
-            ReceiverSource.WEB_SDR, ReceiverSource.OPEN_WEB_RX -> audio
+            ReceiverSource.KIWI_SDR, ReceiverSource.WEB_SDR, ReceiverSource.OPEN_WEB_RX -> audio
             ReceiverSource.USB, ReceiverSource.RTL_TCP -> all
         }
 

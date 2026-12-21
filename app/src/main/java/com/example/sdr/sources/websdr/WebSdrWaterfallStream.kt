@@ -12,7 +12,7 @@ internal class WebSdrWaterfallStream(
     initialWindow: WebSdrWaterfallWindow,
     private val onRow: (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit,
     private val onFailure: (String) -> Unit,
-) {
+) : WaterfallStream {
     private val lock = Any()
     private var target = initialWindow
     private var confirmedWindow: WebSdrWaterfallWindow? = null
@@ -27,7 +27,7 @@ internal class WebSdrWaterfallStream(
     private var joined = 0
     private var waitingSince = 0L
     private var maximumWaitNs = 0L
-    fun takeDiagnostics(): String = synchronized(lock) {
+    override fun takeDiagnostics(): String = synchronized(lock) {
         val value = "tiles=${received.joinToString("/")} matched=${matching.joinToString("/")} " +
             "overwritten=${overwritten.joinToString("/")} joined=$joined joinMaxMs=${maximumWaitNs / 1_000_000}"
         received.fill(0); matching.fill(0); overwritten.fill(0); joined = 0; maximumWaitNs = 0
@@ -85,14 +85,14 @@ internal class WebSdrWaterfallStream(
                 })
         }
     }
-    fun update(window: WebSdrWaterfallWindow): Boolean = synchronized(lock) {
+    override fun update(window: WebSdrWaterfallWindow): Boolean = synchronized(lock) {
         if (closed || window.width != target.width) return false
         if (window == target) return true
         target = window; fresh.fill(false); rowWindows.fill(null); waitingSince = 0
         sockets.forEachIndexed { tile, socket -> socket.send(command(window, tile)) }
         true
     }
-    fun close() = synchronized(lock) {
+    override fun close() = synchronized(lock) {
         closed = true; sockets.forEach { it.cancel() }; sockets.clear(); rows.fill(null)
     }
     private fun failed(message: String) {

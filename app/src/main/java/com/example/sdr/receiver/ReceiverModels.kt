@@ -2,7 +2,7 @@ package com.example.sdr.receiver
 
 // 'online' selects server-side demodulation/UI. RTL-TCP is network IQ with the local USB DSP/UI.
 internal enum class ReceiverSource(val storedValue: String, val online: Boolean) {
-    USB("USB", false), RTL_TCP("RTL-TCP", false), WEB_SDR("WebSDR", true), OPEN_WEB_RX("OpenWebRX", true);
+    USB("USB", false), RTL_TCP("RTL-TCP", false), WEB_SDR("WebSDR", true), OPEN_WEB_RX("OpenWebRX", true), KIWI_SDR("KiwiSDR", true);
 
     companion object {
         fun fromStored(value: String?) = entries.firstOrNull { it.storedValue == value } ?: USB
@@ -18,7 +18,7 @@ internal data class ReceiverBand(
     val maxZoom: Int = 0, val maxLinearHz: Int = 12_000,
 ) {
     val lowHz get() = centerHz - spanHz / 2
-    val highHz get() = centerHz + spanHz / 2
+    val highHz get() = lowHz + spanHz
     fun contains(hz: Long) = hz in lowHz..highHz
 }
 
