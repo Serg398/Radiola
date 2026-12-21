@@ -33,6 +33,17 @@ class DmrAndroidTest {
                     model.online.selectSource(ReceiverSource.USB)
                     p.changeMode(DemodulationMode.NFM)
                     p.changeBandwidth(15000)
+                    if (!DecoderSelection.DMR_ENABLED) {
+                        for (input in listOf(ReceiverSource.USB, ReceiverSource.RTL_TCP)) {
+                            model.online.selectSource(input)
+                            val before = p.state
+                            assertFalse(p.selectDecoder(DecoderSelection.Dmr))
+                            assertFalse(p.dmrSelected)
+                            assertEquals(before.mode, p.state.mode)
+                            assertEquals(before.bandwidthHz, p.state.bandwidthHz)
+                        }
+                        return@onActivity
+                    }
                     p.selectDecoder(DecoderSelection.Dmr)
                     assertTrue(p.dmrSelected)
                     assertEquals(12500, p.state.bandwidthHz)

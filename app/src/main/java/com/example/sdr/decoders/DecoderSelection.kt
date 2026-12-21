@@ -50,7 +50,9 @@ internal enum class DecoderSelection(
     }
 
     companion object {
-        private val all = entries.filterNot { it == None }
+        // Keep the DSP available for diagnostics while DMR reception is under investigation.
+        const val DMR_ENABLED = false
+        private val all = entries.filterNot { it == None || (it == Dmr && !DMR_ENABLED) }
         private val audio = all.filter { it.input == DecoderInput.AUDIO }
 
         fun forSource(source: ReceiverSource) = when (source) {
