@@ -3,6 +3,7 @@ package com.example.sdr.ui.components
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -25,6 +26,23 @@ import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.receiver.ReceiverModeOption
 import com.example.sdr.ui.theme.RadiolaColors
 
+private val rtlModes = listOf(
+    "AM" to DemodulationMode.AM, "WFM" to DemodulationMode.WFM, "FM" to DemodulationMode.NFM,
+    "USB" to DemodulationMode.USB, "LSB" to DemodulationMode.LSB, "CW" to DemodulationMode.CW,
+)
+private val webSdrModes = rtlModes.filterNot { it.second == DemodulationMode.WFM }
+private val serverOrder = listOf("am", "sam", "wfm", "fm", "nfm", "usb", "lsb", "cw")
+private val menuTextSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = .5.sp)
+
+// Keep server IDs for tuning, including servers that offer both FM and NFM.
+internal fun compactServerModes(options: List<ReceiverModeOption>): List<ReceiverModeOption> {
+    val hasFm = options.any { it.id == "fm" }
+    return options.sortedBy { serverOrder.indexOf(it.id) }.map {
+        val label = if (it.id == "nfm" && !hasFm) "FM" else it.id.uppercase()
+        it.copy(label = label)
+    }
+}
+
 @Composable
 internal fun ModeControl(
     mode: DemodulationMode, source: ReceiverSource, decoder: DecoderSelection,
@@ -38,13 +56,11 @@ internal fun ModeControl(
     val remote = source.online
     val plain = decoder == DecoderSelection.None
     var expanded by remember(source) { mutableStateOf(false) }
-    val modes = listOf("AM" to DemodulationMode.AM) +
-        (if (remote) emptyList() else listOf("WFM" to DemodulationMode.WFM)) +
-        listOf("FM" to DemodulationMode.NFM, "USB" to DemodulationMode.USB,
-            "LSB" to DemodulationMode.LSB, "CW" to DemodulationMode.CW)
+    val modes = if (remote) webSdrModes else rtlModes
+    val serverOptions = remember(serverModes) { serverModes?.let(::compactServerModes) }
     val selected = when {
         !plain -> decoder.label
-        serverModes != null -> serverModeLabel.orEmpty()
+        serverOptions != null -> serverOptions.firstOrNull { it.id == serverModeId }?.label ?: serverModeLabel.orEmpty()
         else -> modes.firstOrNull { it.second == mode }?.first.orEmpty()
     }
     val menuAnchor = rememberCompactMenuAnchor()
@@ -57,25 +73,28 @@ internal fun ModeControl(
             ToolbarValue(selected)
         }
         DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
-            modifier = Modifier.width(if (remote && serverModes != null) 324.dp else 252.dp)
+            modifier = Modifier.width(252.dp)
                 .heightIn(max = menuAnchor.maxHeight), containerColor = RadiolaColors.surface) {
             ModeHeader(stringResource(R.string.ui_modulation))
-            if (remote && serverModes != null) {
-                if (serverModes.isEmpty()) {
-                    Text(stringResource(R.string.ui_connect_modes), color = RadiolaColors.secondaryText,
-                        fontSize = 11.sp, modifier = Modifier.padding(12.dp))
-                }
-                ModeGrid(serverModes, columns = 4) { option ->
-                    ModeEntry(option.label, active = plain && option.id == serverModeId, lines = 2) {
-                        expanded = false
-                        onServerMode(option.id)
-                    }
-                }
+            if (serverOptions != null && serverOptions.isEmpty()) {
+                Text(stringResource(R.string.ui_connect_modes), color = RadiolaColors.secondaryText,
+                    fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
             } else {
-                ModeGrid(modes, columns = modes.size) { (label, value) ->
-                    ModeEntry(label, active = plain && mode == value) {
-                        expanded = false
-                        onMode(value)
+                ModeRow {
+                    if (serverOptions != null) {
+                        serverOptions.forEach { option ->
+                            ModeEntry(option.label, active = plain && option.id == serverModeId) {
+                                expanded = false
+                                onServerMode(option.id)
+                            }
+                        }
+                    } else {
+                        modes.forEach { (label, value) ->
+                            ModeEntry(label, active = plain && mode == value) {
+                                expanded = false
+                                onMode(value)
+                            }
+                        }
                     }
                 }
             }
@@ -99,9 +118,15 @@ private fun ModeHeader(title: String) {
 }
 
 @Composable
+private fun ModeRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), content = content)
+}
+
+@Composable
 private fun <T> ModeGrid(items: List<T>, columns: Int, entry: @Composable RowScope.(T) -> Unit) {
     for (start in items.indices step columns) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        ModeRow {
             repeat(columns) { column ->
                 val index = start + column
                 if (index < items.size) entry(items[index]) else Spacer(Modifier.weight(1f))
@@ -112,14 +137,14 @@ private fun <T> ModeGrid(items: List<T>, columns: Int, entry: @Composable RowSco
 
 @Composable
 private fun RowScope.ModeEntry(
-    label: String, active: Boolean, enabled: Boolean = true, lines: Int = 1, action: () -> Unit,
+    label: String, active: Boolean, enabled: Boolean = true, action: () -> Unit,
 ) {
-    Box(Modifier.weight(1f).height(if (lines == 1) 30.dp else 36.dp)
+    Box(Modifier.weight(1f).height(30.dp)
         .background(if (active) RadiolaColors.activeMode else Color.Transparent, RoundedCornerShape(4.dp))
         .selectable(selected = active, enabled = enabled, role = Role.RadioButton, onClick = action),
         contentAlignment = Alignment.Center) {
         val color = if (active) RadiolaColors.onActiveMode else RadiolaColors.text
-        Text(label, color = color.copy(alpha = if (enabled) 1f else .4f), fontSize = 11.sp,
-            maxLines = lines, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+        Text(label, color = color.copy(alpha = if (enabled) 1f else .4f), autoSize = menuTextSize,
+            maxLines = 1, softWrap = false, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }
