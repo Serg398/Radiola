@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.BatteryManager
@@ -52,7 +53,10 @@ private const val USB_PERMISSION_ACTION = "com.example.sdr.USB_PERMISSION"
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AppLanguages.wrap(newBase))
+        // ReceiverScale sizes controls and text together. Use the same baseline in
+        // Compose, Android views and the separate windows used by menus and dialogs.
+        val uiConfig = Configuration().apply { fontScale = 1f }
+        super.attachBaseContext(AppLanguages.wrap(newBase).createConfigurationContext(uiConfig))
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
