@@ -1,6 +1,8 @@
 package com.example.sdr
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.openwebrx.OpenWebRxDirectory
 import org.junit.Assert.*
 import org.junit.Test
@@ -8,14 +10,37 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OpenWebRxDirectoryTest {
-    @Test fun defaultReceiverIsReadyBeforeDirectoryLoadsAndManualSelectionWins() {
-        val site = OpenWebRxDirectory.initialReceiver(null, null)
+    @Test fun switchingBackSelectsSerpukhovAndManualSelectionWinsUntilLeaving() {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val runtime = (instrument.targetContext.applicationContext as RadiolaApplication).webSdr
+        instrument.runOnMainSync {
+            val source = runtime.source
+            val receiver = runtime.openWebRxReceiver
+            val page = runtime.page
+            try {
+                runtime.selectSource(ReceiverSource.OPEN_WEB_RX)
+                val other = OpenWebRxDirectory.defaultReceiver.copy(url = "https://example.org/", name = "Other")
+                runtime.select(other)
+                runtime.selectPage("Radio")
+                runtime.selectPage("MAP")
+                assertEquals(other, runtime.openWebRxReceiver)
+                runtime.selectSource(ReceiverSource.WEB_SDR)
+                runtime.selectSource(ReceiverSource.OPEN_WEB_RX)
+                assertEquals(OpenWebRxDirectory.defaultReceiver, runtime.openWebRxReceiver)
+                assertEquals("MAP", runtime.page)
+            } finally {
+                runtime.selectSource(source)
+                runtime.selectOpenWebRx(receiver)
+                runtime.selectPage(page)
+            }
+        }
+    }
+
+    @Test fun defaultReceiverIsReadyBeforeDirectoryLoadsAndMergedOnce() {
+        val site = OpenWebRxDirectory.defaultReceiver
         assertEquals("https://sdr-serpuhov.ru/", site.url)
         assertEquals(listOf(site), OpenWebRxDirectory.withDefault(emptyList()))
-        assertEquals(site, OpenWebRxDirectory.initialReceiver(" ", ""))
-        val other = OpenWebRxDirectory.initialReceiver("https://example.org/", "Other")
-        assertEquals("https://example.org/", other.url)
-        assertEquals("Other", other.name)
+        val other = site.copy(url = "https://example.org/", name = "Other")
         val live = site.copy(url = site.url.trimEnd('/'), name = "Live", lat = 54.91f)
         val merged = OpenWebRxDirectory.withDefault(listOf(other, live))
         assertEquals(listOf(other, live.copy(url = site.url)), merged)

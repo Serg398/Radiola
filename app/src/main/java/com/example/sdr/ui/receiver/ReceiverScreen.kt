@@ -286,6 +286,7 @@ internal fun ReceiverScreen(
                                 if (streaming || starting || rtlTcpReconnecting) controls.onStopStream()
                                 encoderBrakeRequest++
                                 encoderRotating = false
+                                if (it == ReceiverSource.OPEN_WEB_RX) mapState.removeState("server-map-$it")
                                 online.selectSource(it)
                                 selected = "Receiver"
                             }

@@ -16,11 +16,6 @@ internal object OpenWebRxDirectory {
         37.42725f, 54.91773f, null, emptyList(),
     )
 
-    fun initialReceiver(url: String?, name: String?): WebSdrReceiver {
-        if (url.isNullOrBlank() || isDefault(url)) return defaultReceiver
-        return WebSdrReceiver(url, name.orEmpty(), "", 0f, 0f, null, emptyList())
-    }
-
     private val defaultAddress = defaultReceiver.url.trimEnd('/')
     private fun isDefault(url: String) = url.trimEnd('/').equals(defaultAddress, ignoreCase = true)
 
