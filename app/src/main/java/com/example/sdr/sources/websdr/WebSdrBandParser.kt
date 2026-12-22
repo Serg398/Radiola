@@ -42,7 +42,8 @@ internal object WebSdrBandParser {
             require(center.isFinite() && center >= 0 && span.isFinite() && span in 100.0..2_000_000_000.0)
             ReceiverBand(index, bandName(chunk, index),
                 center.toLong(), span.toInt(), vfo.toLong(), number("maxzoom", 0.0).toInt().coerceIn(0, 20),
-                (number("maxlinbw", 12.0) * 1000).takeIf { it.isFinite() }?.toInt()?.coerceIn(1000, 100_000) ?: 12_000)
+                (number("maxlinbw", 12.0) * 1000).takeIf { it.isFinite() }?.toInt()?.coerceIn(1000, 100_000) ?: 12_000,
+                waterfallFormat = if (number("wf") == 12.0) 12 else 9)
         }
         require(result.isNotEmpty()) { "No WebSDR tuner bands found" }
         return result

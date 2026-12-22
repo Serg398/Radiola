@@ -51,6 +51,47 @@ class WebSdrProtocolTest {
         }
     }
 
+    @Test fun waterfallFormatIsSelectedPerBandAndDefaultsToNine() {
+        val bands = WebSdrBandParser.parse("""var bandinfo=[
+            {centerfreq:1000,samplerate:100,wf:12},
+            {centerfreq:2000,samplerate:100,wf:9},
+            {centerfreq:3000,samplerate:100},
+            {centerfreq:4000,samplerate:100,wf:123}];""")
+        assertEquals(listOf(12, 9, 9, 9), bands.map { it.waterfallFormat })
+    }
+
+    @Test fun capturedWfc4MatchesClientBeforeAndAfterZoom() {
+        // UA6EH, band 0. LE packet length, original packet, then 1024 signed
+        // LE shorts from rx-waterfall.js for each data packet (none for metadata).
+        val capture = ByteBuffer.wrap(fixture("water12.bin")).order(ByteOrder.LITTLE_ENDIAN)
+        val decoder = WebSdrWaterfallDecoder(format = 12)
+        repeat(20) { index ->
+            val packet = ByteArray(capture.short.toInt())
+            capture.get(packet)
+            val row = decoder.decode(packet)
+            if (index % 10 < 2) assertNull(row)
+            else {
+                assertTrue(decoder.positionKnown)
+                assertEquals(index / 10, decoder.zoom)
+                assertArrayEquals("packet $index", IntArray(1024) { capture.short.toInt() }, row)
+            }
+        }
+        assertFalse(capture.hasRemaining())
+    }
+
+    @Test fun wfc4RejectsInvalidRunsAndTruncationAndResetsPrediction() {
+        val decoder = WebSdrWaterfallDecoder(width = 1, format = 12)
+        // Inter, k=0, residual +1. A zero run then repeats the previous level.
+        assertArrayEquals(intArrayOf(-99), decoder.decode(byteArrayOf(7, 0)))
+        assertArrayEquals(intArrayOf(-99), decoder.decode(byteArrayOf(2)))
+        assertThrows(IllegalArgumentException::class.java) { decoder.decode(byteArrayOf(1, 0)) }
+        assertArrayEquals(intArrayOf(-100), decoder.decode(byteArrayOf(2)))
+        assertThrows(IllegalArgumentException::class.java) { decoder.decode(byteArrayOf(7)) }
+        decoder.decode(byteArrayOf(7, 0))
+        decoder.decode(byteArrayOf(-1, 1, 2, 0, 0, 0, 0, 0))
+        assertArrayEquals(intArrayOf(-100), decoder.decode(byteArrayOf(2)))
+    }
+
     @Test fun rawAudioAndSilenceDoNotRetainPredictorState() {
         val decoder = WebSdrAudioDecoder()
         val raw = byteArrayOf(0x80.toByte()) + ByteArray(128) { 0xd5.toByte() } + byteArrayOf(0x84.toByte())

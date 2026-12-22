@@ -38,9 +38,9 @@ internal class WebSdrWaterfallStream(
 
     init {
         repeat(rows.size) { tile ->
-            val decoder = WebSdrWaterfallDecoder()
+            val decoder = WebSdrWaterfallDecoder(format = band.waterfallFormat)
             val initialStart = tileStart(initialWindow, tile)
-            sockets += client.newWebSocket(request("/~~waterstream${band.index}?format=9&width=1024&zoom=${initialWindow.zoom}&start=$initialStart"),
+            sockets += client.newWebSocket(request("/~~waterstream${band.index}?format=${band.waterfallFormat}&width=1024&zoom=${initialWindow.zoom}&start=$initialStart"),
                 object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) = synchronized(lock) {
                         if (closed) webSocket.cancel() else webSocket.send(command(target, tile))
@@ -73,7 +73,16 @@ internal class WebSdrWaterfallStream(
                                 if (window == target) confirmedWindow = window
                                 val span = (band.spanHz.toDouble() * window.width / 1024 / (1L shl window.zoom)).toInt().coerceAtLeast(1)
                                 val center = (band.lowHz + window.start.toDouble() / (1024L shl band.maxZoom) * band.spanHz + span / 2).toLong()
-                                val bins = FloatArray(window.width) { x -> -94f + rows[x / 1024]!![x % 1024] * (69f / 255) }
+                                val bins = FloatArray(window.width)
+                                for (part in rows.indices) {
+                                    val row = requireNotNull(rows[part])
+                                    val offset = part * 1024
+                                    if (band.waterfallFormat == 12) {
+                                        for (i in row.indices) bins[offset + i] = row[i].toFloat()
+                                    } else {
+                                        for (i in row.indices) bins[offset + i] = -94f + row[i] * (69f / 255)
+                                    }
+                                }
                                 confirmedAtNanos = System.nanoTime()
                                 onRow(bins, center, span, confirmedAtNanos, window)
                             }

@@ -216,10 +216,11 @@ internal fun ReceiverScreen(
     // Both sources move the RF image under the same fixed tuning cursor.
     val visibleCenterHz = if (encoderRotating) displayFrequencyHz else tunedHz.toDouble()
     // The history survives navigation, but is replaced on a new WebSDR band or OpenWebRX profile.
-    val automaticLevels = remember(activeHistory, display.automaticDisplay) {
-        if (display.automaticDisplay) AutomaticDisplayLevels() else null
-    }
     val remoteBand = webSession.bands.getOrNull(webSession.currentBand)
+    val needsLevels = display.automaticDisplay || (remote && remoteBand?.waterfallFormat == 12)
+    val automaticLevels = remember(activeHistory, needsLevels) {
+        if (needsLevels) AutomaticDisplayLevels() else null
+    }
     val latestViewport by rememberUpdatedState(visibleCenterHz.toLong() to visibleSpanHz)
     LaunchedEffect(remote, webSession.active, remoteBand) {
         if (remote && webSession.active && remoteBand != null) {
@@ -431,7 +432,7 @@ internal fun ReceiverScreen(
                                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
                                     passbandOffsetHz, remote, showSpectrum, showWaterfall,
                                     if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
-                                    spectrumSmoothing = display.spectrumSmoothing,
+                                    spectrumSmoothing = display.spectrumSmoothing, automatic = display.automaticDisplay,
                                     waterfallPalette = display.waterfallTheme.resolved(RadiolaColors.dark,
                                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
                                         RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),

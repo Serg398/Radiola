@@ -3,6 +3,8 @@ package com.example.sdr
 import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.sources.websdr.WebSdrWaterfallStream
 import com.example.sdr.sources.websdr.WebSdrWaterfallWindow
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import okhttp3.*
@@ -12,6 +14,58 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WebSdrWaterfallStreamTest {
+    @Test fun wfc4RequestsBothTilesAndPreservesSignedDb() {
+        val server = MockWebServer()
+        val client = OkHttpClient()
+        val rows = LinkedBlockingQueue<FloatArray>()
+        val capture = ByteBuffer.wrap(javaClass.getResourceAsStream("/websdr/water12.bin")!!.use { it.readBytes() })
+            .order(ByteOrder.LITTLE_ENDIAN)
+        fun packet() = ByteArray(capture.short.toInt()).also { capture.get(it) }
+        val width = packet().toByteString()
+        val position = packet()
+        val first = packet().toByteString()
+        val expected = FloatArray(1024) { capture.short.toFloat() }
+        // Skip the seven inter rows, then the next width and position headers.
+        repeat(7) {
+            packet()
+            capture.position(capture.position() + 2048)
+        }
+        packet()
+        packet()
+        val next = packet().toByteString()
+        val second = FloatArray(1024) { capture.short.toFloat() }
+        val listener = object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val right = text.contains("start=1024&")
+                val header = position.copyOf()
+                header[2] = 1
+                if (right) header[4] = 4
+                webSocket.send(width)
+                webSocket.send(header.toByteString())
+                webSocket.send(if (right) next else first)
+            }
+        }
+        repeat(2) { server.enqueue(MockResponse().withWebSocketUpgrade(listener)) }
+        server.start()
+        val band = ReceiverBand(0, "10m", 28000000, 2048000, 28000000, 1, waterfallFormat = 12)
+        val stream = WebSdrWaterfallStream(client, { path -> Request.Builder().url(server.url(path)).build() },
+            band, WebSdrWaterfallWindow(2048, 1, 0),
+            onRow = { bins, _, _, _, _ -> rows.offer(bins) }, onFailure = { fail(it) })
+        try {
+            repeat(2) {
+                assertEquals("12", server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!.queryParameter("format"))
+            }
+            val bins = requireNotNull(rows.poll(5, TimeUnit.SECONDS))
+            assertArrayEquals(expected, bins.copyOfRange(0, 1024), 0f)
+            assertArrayEquals(second, bins.copyOfRange(1024, 2048), 0f)
+        } finally {
+            stream.close()
+            client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
+            server.shutdown()
+        }
+    }
+
     @Test fun confirmedOldWindowContinuesUntilBothNewHalvesArrive() {
         val server = MockWebServer()
         val client = OkHttpClient()

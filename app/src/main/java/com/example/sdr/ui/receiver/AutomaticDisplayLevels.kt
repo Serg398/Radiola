@@ -34,7 +34,9 @@ internal class AutomaticDisplayLevels {
         fastUntil = 0L
     }
 
-    fun update(frame: SpectrumFrame, center: Double, span: Int, nowMs: Long): DisplayLevels? {
+    fun update(frame: SpectrumFrame, center: Double, span: Int, nowMs: Long, automatic: Boolean = true): DisplayLevels? {
+        // A manual dB scale is calibrated once per receiver session.
+        if (!automatic && levels != null && session == frame.sessionId) return levels
         if (frame.bins.isEmpty() || frame.spanHz <= 0 || span <= 0) return levels
         if (center + span * .5 < frame.centerFrequencyHz - frame.spanHz * .5 ||
             center - span * .5 > frame.centerFrequencyHz + frame.spanHz * .5) return levels

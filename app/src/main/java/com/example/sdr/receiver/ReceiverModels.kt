@@ -16,6 +16,7 @@ internal data class ReceiverModeOption(val id: String, val label: String)
 internal data class ReceiverBand(
     val index: Int, val name: String, val centerHz: Long, val spanHz: Int, val defaultHz: Long,
     val maxZoom: Int = 0, val maxLinearHz: Int = 12_000,
+    val waterfallFormat: Int = 9,
 ) {
     val lowHz get() = centerHz - spanHz / 2
     val highHz get() = centerHz + spanHz / 2

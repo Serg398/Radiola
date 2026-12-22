@@ -111,10 +111,10 @@ internal class WebSdrAudioDecoder {
     }
 }
 
-/** Formats 9/10: context-coded differences; format 10 adds per-bin small-delta refinement. */
+/** One predictor per waterfall socket. Formats 9/10 return palette indices, WFC4 returns dB. */
 internal class WebSdrWaterfallDecoder(private val width: Int = 1024, private val format: Int = 9) {
-    private val levels = IntArray(width)
-    private val refinement = IntArray(width)
+    private val wfc4 = if (format == 12) Wfc4Decoder(width) else null
+    private val palette = if (wfc4 == null) PaletteDecoder(width, format) else null
     var zoom = 0
         private set
     var start = 0
@@ -130,6 +130,7 @@ internal class WebSdrWaterfallDecoder(private val width: Int = 1024, private val
                 255 -> data = packet.copyOfRange(1, packet.size)
                 1 -> {
                     require(packet.size >= 8)
+                    wfc4?.reset()
                     val z = packet[2].toInt() and 255
                     if (z < 128) zoom = z
                     start = (packet[3].toInt() and 255) or ((packet[4].toInt() and 255) shl 8) or
@@ -139,11 +140,28 @@ internal class WebSdrWaterfallDecoder(private val width: Int = 1024, private val
                 }
                 2 -> {
                     require(packet.size >= 4 && ((packet[2].toInt() and 255) or ((packet[3].toInt() and 255) shl 8)) == width)
-                    levels.fill(8); refinement.fill(0); return null
+                    wfc4?.reset()
+                    palette?.reset()
+                    return null
                 }
                 else -> error("Unknown WebSDR waterfall metadata")
             }
         }
+        return wfc4?.decode(data) ?: requireNotNull(palette).decode(data)
+    }
+}
+
+/** Formats 9/10 use context-coded differences and optional small-delta refinement. */
+private class PaletteDecoder(private val width: Int, private val format: Int) {
+    private val levels = IntArray(width)
+    private val refinement = IntArray(width)
+
+    fun reset() {
+        levels.fill(8)
+        refinement.fill(0)
+    }
+
+    fun decode(data: ByteArray): IntArray {
         val bits = WebSdrBits(data)
         var context = 0
         var accumulated = 0

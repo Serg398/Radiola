@@ -73,6 +73,7 @@ internal data class ReceiverPlotState(
     val remote: Boolean,
     val showSpectrum: Boolean, val showWaterfall: Boolean, val fps: Int,
     val spectrumSmoothing: SpectrumSmoothing,
+    val automatic: Boolean,
     val waterfallPalette: com.example.sdr.platform.WaterfallTheme = com.example.sdr.platform.WaterfallTheme.CLASSIC,
 )
 
@@ -103,7 +104,7 @@ internal fun ReceiverPlots(
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 snapshotFlow { spectrum.value to viewport }.collect { (frame, plot) ->
                     if (frame == null) automaticLevels.reset()
-                    else automaticLevels.update(frame, plot.centerHz, plot.spanHz, android.os.SystemClock.elapsedRealtime())
+                    else automaticLevels.update(frame, plot.centerHz, plot.spanHz, android.os.SystemClock.elapsedRealtime(), plot.automatic)
                     levels.value = automaticLevels.levels
                 }
             }
@@ -123,7 +124,7 @@ internal fun ReceiverPlots(
                 axisLabel = if (!state.showSpectrum) null else if (state.remote) {
                     if (automaticLevels != null) "dB" else stringResource(R.string.ui_relative)
                 } else "dBFS",
-                automatic = automaticLevels != null,
+                automatic = state.automatic,
                 onAutomatic = onAutomatic,
                 onFavorite = onFavorite,
             )
