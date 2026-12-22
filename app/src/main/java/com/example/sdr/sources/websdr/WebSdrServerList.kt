@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -44,7 +44,7 @@ internal fun WebSdrServerList(
         if (receivers.isEmpty()) item {
             Text(stringResource(R.string.ui_no_receivers), color = muted, modifier = Modifier.padding(16.dp))
         }
-        items(receivers, key = { it.url }) { receiver ->
+        itemsIndexed(receivers, key = { _, receiver -> receiver.url }) { index, receiver ->
             val active = receiver.url == selected
             val name = remember(receiver.name) { plainText(receiver.name) }
             val details = remember(receiver.location, receiver.url, name) {
@@ -62,6 +62,11 @@ internal fun WebSdrServerList(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Spacer(Modifier.width(3.dp).fillMaxHeight().then(if (active) Modifier.background(accent) else Modifier))
+                Text(
+                    (index + 1).toString(), modifier = Modifier.width(26.dp),
+                    color = if (active) accent else muted, fontSize = 11.sp,
+                    textAlign = TextAlign.Center, lineHeight = 14.sp, maxLines = 1,
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(name, color = if (active) accent else RadiolaColors.text, fontSize = 12.sp,
                         lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
