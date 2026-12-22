@@ -40,8 +40,42 @@ internal class CwFormerDecoder(context: Context) : AutoCloseable {
     private val cosines = activeBins.map { b -> DoubleArray(fft) { cos(2 * PI * b * it / fft) } }
     private val sines = activeBins.map { b -> DoubleArray(fft) { sin(2 * PI * b * it / fft) } }
     private var overlap = FloatArray(fft / 2)
-    private data class State(val values: FloatArray, val shape: LongArray)
-    private val states = linkedMapOf<String, State>()
+    // Direct, native-order storage lets ORT wrap the input without copying it into a new buffer.
+    private class State(val name: String, vararg dimensions: Int) {
+        private val initialShape = LongArray(dimensions.size) { dimensions[it].toLong() }
+        val shape = initialShape.copyOf()
+        val values: FloatBuffer = ByteBuffer.allocateDirect(dimensions.fold(Float.SIZE_BYTES, Int::times))
+            .order(ByteOrder.nativeOrder()).asFloatBuffer()
+
+        fun clear() {
+            initialShape.copyInto(shape)
+            values.clear()
+            while (values.hasRemaining()) values.put(0f)
+            values.rewind()
+        }
+
+        fun load(tensor: OnnxTensor) {
+            val source = tensor.floatBuffer
+            // The first subsampling buffer can shrink after the initial chunk.
+            tensor.info.shape.copyInto(shape)
+            values.clear()
+            values.put(source)
+            values.flip()
+        }
+    }
+
+    // The exported model returns K/V pairs first, followed by convolution and subsampling state.
+    private val attention = List(layers * 2) { index ->
+        val kind = if (index % 2 == 0) "k" else "v"
+        State("kv_${kind}_layer${index / 2}", 1, heads, CACHE_FRAMES, keySize)
+    }
+    private val convolution = List(layers) { layer ->
+        State("conv_buf_layer$layer", 1, width, config.getInt("conv_kernel") - 1)
+    } + listOf(
+        State("sub_buf1", 1, 1, 2, mels),
+        State("sub_buf2", 1, config.getInt("subsample_channels"), 2, (mels + 1) / 2),
+    )
+    private val states = attention + convolution
     private var position = 0L
     private var inputRate = 0
     private var inputChannels = 0
@@ -70,17 +104,13 @@ internal class CwFormerDecoder(context: Context) : AutoCloseable {
     }
 
     private fun resetState() {
-        states.clear(); position = 0
-        for (layer in 0 until layers) {
-            states["kv_k_layer$layer"] = State(FloatArray(0), longArrayOf(1, heads.toLong(), 0, keySize.toLong()))
-            states["kv_v_layer$layer"] = State(FloatArray(0), longArrayOf(1, heads.toLong(), 0, keySize.toLong()))
-            val pad = config.getInt("conv_kernel") - 1
-            states["conv_buf_layer$layer"] = State(FloatArray(width * pad), longArrayOf(1, width.toLong(), pad.toLong()))
+        position = 0
+        for (state in attention) {
+            state.shape[2] = 0
+            state.values.clear()
+            state.values.limit(0)
         }
-        states["sub_buf1"] = State(FloatArray(2 * mels), longArrayOf(1, 1, 2, mels.toLong()))
-        val channels = config.getInt("subsample_channels")
-        val freq = (mels + 1) / 2
-        states["sub_buf2"] = State(FloatArray(channels * 2 * freq), longArrayOf(1, channels.toLong(), 2, freq.toLong()))
+        for (state in convolution) state.clear()
     }
 
     fun process(samples: ShortArray, sampleRate: Int, channels: Int) {
@@ -140,13 +170,13 @@ internal class CwFormerDecoder(context: Context) : AutoCloseable {
             sinShift[i] = sin(angle).toFloat()
         }
         for (layer in 0 until layers) {
-            val keys = states.getValue("kv_k_layer$layer").values
-            for (row in keys.indices step keySize) {
+            val keys = attention[layer * 2].values
+            for (row in 0 until keys.limit() step keySize) {
                 for (i in 0 until half) {
                     val x = keys[row + i]
                     val y = keys[row + half + i]
-                    keys[row + i] = x * cosShift[i] + y * sinShift[i]
-                    keys[row + half + i] = y * cosShift[i] - x * sinShift[i]
+                    keys.put(row + i, x * cosShift[i] + y * sinShift[i])
+                    keys.put(row + half + i, y * cosShift[i] - x * sinShift[i])
                 }
             }
         }
@@ -162,7 +192,7 @@ internal class CwFormerDecoder(context: Context) : AutoCloseable {
         try {
             inputs["mel_chunk"] = OnnxTensor.createTensor(env, FloatBuffer.wrap(features), longArrayOf(1, melFrames.toLong(), mels.toLong()))
             inputs["pos_offset"] = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(position)), longArrayOf(1))
-            for ((name, state) in states) inputs[name] = OnnxTensor.createTensor(env, FloatBuffer.wrap(state.values), state.shape)
+            for (state in states) inputs[state.name] = OnnxTensor.createTensor(env, state.values, state.shape)
             session.run(inputs).use { result ->
                 val scores = result[0] as OnnxTensor
                 val shape = scores.info.shape
@@ -179,24 +209,23 @@ internal class CwFormerDecoder(context: Context) : AutoCloseable {
                 }
                 position = (result[1] as OnnxTensor).longBuffer.get(0)
                 var output = 2
-                for (layer in 0 until layers) for (kind in listOf("k", "v")) {
+                // session.run is synchronous. Only overwrite the input buffers after it returns.
+                for (state in attention) {
                     val tensor = result[output++] as OnnxTensor
-                    val dims = tensor.info.shape
-                    val length = dims[2].toInt()
-                    val kept = minOf(length, CACHE_FRAMES) // Same bounded five-second attention cache as upstream.
-                    val data = FloatArray(heads * kept * keySize)
-                    val buffer = tensor.floatBuffer
+                    val length = tensor.info.shape[2].toInt()
+                    val kept = minOf(length, CACHE_FRAMES)
+                    val source = tensor.floatBuffer
+                    state.shape[2] = kept.toLong()
+                    state.values.clear()
                     for (head in 0 until heads) {
-                        buffer.position((head * length + length - kept) * keySize)
-                        buffer.get(data, head * kept * keySize, kept * keySize)
+                        val end = (head + 1) * length * keySize
+                        source.limit(end)
+                        source.position(end - kept * keySize)
+                        state.values.put(source)
                     }
-                    states["kv_${kind}_layer$layer"] = State(data, longArrayOf(1, heads.toLong(), kept.toLong(), keySize.toLong()))
+                    state.values.flip()
                 }
-                for (name in (0 until layers).map { "conv_buf_layer$it" } + listOf("sub_buf1", "sub_buf2")) {
-                    val tensor = result[output++] as OnnxTensor
-                    val buffer = tensor.floatBuffer
-                    states[name] = State(FloatArray(buffer.remaining()).also { buffer.get(it) }, tensor.info.shape)
-                }
+                for (state in convolution) state.load(result[output++] as OnnxTensor)
             }
         } finally { inputs.values.forEach { it.close() } }
         if (text.length > 512) text.delete(0, text.length - 512)

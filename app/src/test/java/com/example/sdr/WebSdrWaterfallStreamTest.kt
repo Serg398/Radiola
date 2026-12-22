@@ -1,5 +1,6 @@
 package com.example.sdr
 
+import com.example.sdr.receiver.WaterfallFormat
 import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.sources.websdr.WebSdrWaterfallStream
 import com.example.sdr.sources.websdr.WebSdrWaterfallWindow
@@ -42,12 +43,14 @@ class WebSdrWaterfallStreamTest {
                 if (right) header[4] = 4
                 webSocket.send(width)
                 webSocket.send(header.toByteString())
+                // A truncated row must not tear down the socket before the independent row.
+                webSocket.send(byteArrayOf(7).toByteString())
                 webSocket.send(if (right) next else first)
             }
         }
         repeat(2) { server.enqueue(MockResponse().withWebSocketUpgrade(listener)) }
         server.start()
-        val band = ReceiverBand(0, "10m", 28000000, 2048000, 28000000, 1, waterfallFormat = 12)
+        val band = ReceiverBand(0, "10m", 28000000, 2048000, 28000000, 1, waterfallFormat = WaterfallFormat.WFC4)
         val stream = WebSdrWaterfallStream(client, { path -> Request.Builder().url(server.url(path)).build() },
             band, WebSdrWaterfallWindow(2048, 1, 0),
             onRow = { bins, _, _, _, _ -> rows.offer(bins) }, onFailure = { fail(it) })

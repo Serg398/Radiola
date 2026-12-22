@@ -57,6 +57,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private val MapInfoCardWidth = 210.dp
+private const val ReceiverFocusZoom = 8f
 
 /** Offline map rendered by the app from public-domain Natural Earth geometry. */
 @Composable
@@ -120,19 +121,16 @@ internal fun WebSdrMap(
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var panX by rememberSaveable { mutableFloatStateOf(0f) }
     var panY by rememberSaveable { mutableFloatStateOf(0f) }
-    var selectedUrl by rememberSaveable { mutableStateOf(selectedReceiverUrl) }
-    LaunchedEffect(selectedReceiverUrl) {
-        if (openWebRx) selectedUrl = selectedReceiverUrl
-    }
-    var focusDefault by rememberSaveable {
-        mutableStateOf(openWebRx && selectedReceiverUrl == OpenWebRxDirectory.defaultReceiver.url)
-    }
+    var showDetails by rememberSaveable { mutableStateOf(true) }
+    var focusPending by rememberSaveable { mutableStateOf(openWebRx && selectedReceiverUrl != null) }
     val currentSelectionCallback by rememberUpdatedState(onReceiverSelected)
     fun selectReceiver(receiver: WebSdrReceiver?) {
-        selectedUrl = receiver?.url
+        showDetails = receiver != null
         receiver?.let(currentSelectionCallback)
     }
-    val selectedReceiver = mapReceivers.firstOrNull { it.url == selectedUrl }
+    val selectedReceiver = remember(mapReceivers, selectedReceiverUrl) {
+        mapReceivers.firstOrNull { it.url == selectedReceiverUrl }
+    }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val warm = RadiolaColors.primary
     val muted = RadiolaColors.secondaryText
@@ -166,6 +164,7 @@ internal fun WebSdrMap(
             viewport.height / 2f + panY - receiver.lat * unit)
     }
     fun transform(factor: Float, delta: Offset = Offset.Zero, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
+        focusPending = false
         val next = (zoom * factor).coerceIn(1f, 64f)
         val ratio = next / zoom
         val offset = anchor - Offset(viewport.width / 2f, viewport.height / 2f)
@@ -178,18 +177,17 @@ internal fun WebSdrMap(
             .coerceIn(-limitY, limitY)
         zoom = next
     }
+    // A saved receiver may only acquire coordinates after the directory has loaded.
+    LaunchedEffect(focusPending, selectedReceiver, viewport, listMode) {
+        val site = selectedReceiver ?: return@LaunchedEffect
+        if (!focusPending || listMode || viewport.width == 0 || viewport.height == 0) return@LaunchedEffect
+        val unit = min(viewport.width / 360f, viewport.height / 180f) * ReceiverFocusZoom
+        val scale = ReceiverFocusZoom / zoom
+        transform(scale, Offset(-site.lon * unit - panX * scale, site.lat * unit - panY * scale))
+    }
     Box(modifier.clipToBounds().background(Brush.verticalGradient(listOf(RadiolaColors.adaptive(Color(0xFFEAF2FC), Color(0xFF111D24)), RadiolaColors.adaptive(Color(0xFFDFEBFA), Color(0xFF080F15)))))
         .border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))) {
-        if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { size ->
-            viewport = size
-            if (focusDefault && size.width > 0 && size.height > 0) {
-                focusDefault = false
-                val site = OpenWebRxDirectory.defaultReceiver
-                val initialZoom = 8f
-                val unit = min(size.width / 360f, size.height / 180f) * initialZoom
-                transform(initialZoom, Offset(-site.lon * unit, site.lat * unit))
-            }
-        }
+        if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { viewport = it }
             .pointerInput(Unit) { detectTransformGestures { centroid, pan, scale, _ -> transform(scale, pan, centroid) } }
             .pointerInput(tapRadius) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
@@ -262,7 +260,7 @@ internal fun WebSdrMap(
             mapReceivers.forEach { receiver ->
                 val position = point(receiver)
                 if (position.x < -30.dp.toPx() || position.y < -30.dp.toPx() || position.x > size.width + 30.dp.toPx() || position.y > size.height + 30.dp.toPx()) return@forEach
-                val active = selectedUrl == receiver.url
+                val active = selectedReceiverUrl == receiver.url
                 if (active) {
                     drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = .24f), Color.Transparent),
                         center = position, radius = 23.dp.toPx()), 23.dp.toPx(), position)
@@ -274,8 +272,8 @@ internal fun WebSdrMap(
 
             }
         }
-        if (listMode) WebSdrServerList(mapReceivers, selectedUrl,
-            onSelect = { selectReceiver(it) },
+        if (listMode) WebSdrServerList(mapReceivers, selectedReceiverUrl,
+            onSelect = { selectReceiver(it); focusPending = true },
             modifier = Modifier.fillMaxSize().padding(top = 100.dp, start = 12.dp, end = 12.dp, bottom = 12.dp))
         TextButton(onClick = { listMode = !listMode },
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 56.dp)) {
@@ -319,7 +317,7 @@ internal fun WebSdrMap(
                         fontSize = 11.sp, maxLines = 1)
                 }
             }
-            if (!listMode) selectedReceiver?.let { receiver ->
+            if (!listMode && showDetails) selectedReceiver?.let { receiver ->
                 val receiverName = Html.fromHtml(receiver.name, Html.FROM_HTML_MODE_LEGACY).toString().trim()
                 val location = Html.fromHtml(receiver.location, Html.FROM_HTML_MODE_LEGACY).toString().trim()
                 Column(Modifier.fillMaxWidth()
@@ -366,7 +364,7 @@ internal fun WebSdrMap(
             TextButton(onClick = { transform(1 / 1.5f) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(36.dp)) {
                 Text("−", color = warm, fontSize = 22.sp)
             }
-            TextButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(36.dp)) {
+            TextButton(onClick = { focusPending = false; zoom = 1f; panX = 0f; panY = 0f }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(36.dp)) {
                 Text("↺", color = warm, fontSize = 20.sp)
             }
         }

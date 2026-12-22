@@ -1,5 +1,6 @@
 package com.example.sdr
 
+import com.example.sdr.receiver.WaterfallFormat
 import com.example.sdr.sources.websdr.WebSdrAudioDecoder
 import com.example.sdr.sources.websdr.WebSdrBandParser
 import com.example.sdr.sources.websdr.WebSdrWaterfallDecoder
@@ -41,7 +42,7 @@ class WebSdrProtocolTest {
 
     @Test fun capturedWaterfallMatchesReferenceAcrossRows() {
         for (format in listOf(9, 10)) {
-            val decoder = WebSdrWaterfallDecoder(format = format)
+            val decoder = WebSdrWaterfallDecoder(format = WaterfallFormat.entries.first { it.code == format })
             repeat(12) { index ->
                 val prefix = "water$format-%02d".format(index)
                 val row = decoder.decode(fixture("$prefix.bin"))
@@ -57,14 +58,14 @@ class WebSdrProtocolTest {
             {centerfreq:2000,samplerate:100,wf:9},
             {centerfreq:3000,samplerate:100},
             {centerfreq:4000,samplerate:100,wf:123}];""")
-        assertEquals(listOf(12, 9, 9, 9), bands.map { it.waterfallFormat })
+        assertEquals(listOf(12, 9, 9, 9), bands.map { it.waterfallFormat.code })
     }
 
     @Test fun capturedWfc4MatchesClientBeforeAndAfterZoom() {
         // UA6EH, band 0. LE packet length, original packet, then 1024 signed
         // LE shorts from rx-waterfall.js for each data packet (none for metadata).
         val capture = ByteBuffer.wrap(fixture("water12.bin")).order(ByteOrder.LITTLE_ENDIAN)
-        val decoder = WebSdrWaterfallDecoder(format = 12)
+        val decoder = WebSdrWaterfallDecoder(format = WaterfallFormat.WFC4)
         repeat(20) { index ->
             val packet = ByteArray(capture.short.toInt())
             capture.get(packet)
@@ -80,14 +81,15 @@ class WebSdrProtocolTest {
     }
 
     @Test fun wfc4RejectsInvalidRunsAndTruncationAndResetsPrediction() {
-        val decoder = WebSdrWaterfallDecoder(width = 1, format = 12)
+        val decoder = WebSdrWaterfallDecoder(width = 1, format = WaterfallFormat.WFC4)
         // Inter, k=0, residual +1. A zero run then repeats the previous level.
         assertArrayEquals(intArrayOf(-99), decoder.decode(byteArrayOf(7, 0)))
         assertArrayEquals(intArrayOf(-99), decoder.decode(byteArrayOf(2)))
-        assertThrows(IllegalArgumentException::class.java) { decoder.decode(byteArrayOf(1, 0)) }
-        assertArrayEquals(intArrayOf(-100), decoder.decode(byteArrayOf(2)))
-        assertThrows(IllegalArgumentException::class.java) { decoder.decode(byteArrayOf(7)) }
-        decoder.decode(byteArrayOf(7, 0))
+        assertNull(decoder.decode(byteArrayOf(1, 0))) // run crosses the row boundary
+        assertNull(decoder.decode(byteArrayOf(2))) // ignore dependent row
+        assertArrayEquals(intArrayOf(-99), decoder.decode(byteArrayOf(0x87.toByte(), 0)))
+        assertNull(decoder.decode(byteArrayOf(7))) // truncated code
+        assertNull(decoder.decode(byteArrayOf(7, 0)))
         decoder.decode(byteArrayOf(-1, 1, 2, 0, 0, 0, 0, 0))
         assertArrayEquals(intArrayOf(-100), decoder.decode(byteArrayOf(2)))
     }

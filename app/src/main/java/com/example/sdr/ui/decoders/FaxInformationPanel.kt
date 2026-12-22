@@ -24,16 +24,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.decoders.FaxControls
+import com.example.sdr.decoders.FaxFormat
 import com.example.sdr.decoders.fax.FaxInformation
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
-
-private val faxFormats = listOf(576, 288).flatMap { ioc ->
-    listOf(120, 60, 90, 240).map { lpm -> lpm to ioc }
-}
 
 @Composable
 internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onExpand: () -> Unit = {}) {
@@ -68,9 +65,9 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onE
     DecoderCardFrame(sidebar = {
         DecoderSidebar("FAX") {
             Text(stringResource(R.string.ui_usb_3khz))
-            SidebarMenu(info.lpm to info.ioc, faxFormats,
+            SidebarMenu(decoder.selectedFormat, FaxFormat.supported,
                 label = { (lpm, ioc) -> "$lpm LPM / IOC $ioc" },
-                selectedLabel = "${info.lpm} / ${info.ioc}",
+                selectedLabel = "${decoder.selectedFormat.lpm} / ${decoder.selectedFormat.ioc}",
                 onSelect = { (lpm, ioc) -> decoder.format(lpm, ioc) })
             Text(stringResource(R.string.ui_line_count, info.lines))
         }

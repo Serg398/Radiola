@@ -119,9 +119,7 @@ internal class ReceiverPresentation(
                     val decoder = saved?.selection
                     if (decoder != null && decoder in DecoderSelection.forSource(value.source) &&
                         decoder.transport(state.mode, audioModes) == state.mode) {
-                        saved.configure(decoders)
-                        activateDecoder(decoder)
-                        if (decoder == DecoderSelection.Fax) decoders.fax.enable(true)
+                        activateDecoder(decoder, saved)
                     }
                     if (activeDecoder.input != DecoderInput.IQ) changeBandwidth(value.bandwidthHz)
                     onReady()
@@ -244,9 +242,14 @@ internal class ReceiverPresentation(
         return true
     }
 
-    private fun activateDecoder(decoder: DecoderSelection) {
+    private fun activateDecoder(decoder: DecoderSelection, saved: FavoriteDecoder? = null) {
+        saved?.configure(decoders)
         decoders.select(decoder)
-        if (decoder == DecoderSelection.Sstv) decoders.sstv.enable(true)
+        when (decoder) {
+            DecoderSelection.Sstv -> decoders.sstv.enable(true)
+            DecoderSelection.Fax -> if (saved != null) decoders.fax.enable(true)
+            else -> Unit
+        }
         decoder.ftx?.let(onFtxChange)
     }
 

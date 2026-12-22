@@ -1,6 +1,7 @@
 package com.example.sdr.sources.websdr
 
 import android.text.Html
+import com.example.sdr.receiver.WaterfallFormat
 import com.example.sdr.receiver.ReceiverBand
 
 internal object WebSdrBandParser {
@@ -43,7 +44,7 @@ internal object WebSdrBandParser {
             ReceiverBand(index, bandName(chunk, index),
                 center.toLong(), span.toInt(), vfo.toLong(), number("maxzoom", 0.0).toInt().coerceIn(0, 20),
                 (number("maxlinbw", 12.0) * 1000).takeIf { it.isFinite() }?.toInt()?.coerceIn(1000, 100_000) ?: 12_000,
-                waterfallFormat = if (number("wf") == 12.0) 12 else 9)
+                waterfallFormat = WaterfallFormat.fromBandInfo(number("wf")))
         }
         require(result.isNotEmpty()) { "No WebSDR tuner bands found" }
         return result

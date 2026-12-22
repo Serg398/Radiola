@@ -17,13 +17,14 @@ internal class WebSdrWaterfallStream(
     private var target = initialWindow
     private var confirmedWindow: WebSdrWaterfallWindow? = null
     private val sockets = mutableListOf<WebSocket>()
-    private val rows = arrayOfNulls<IntArray>(initialWindow.width / 1024)
-    private val fresh = BooleanArray(rows.size)
-    private val rowWindows = arrayOfNulls<WebSdrWaterfallWindow>(rows.size)
+    private val tileCount = initialWindow.width / 1024
+    private var pending = FloatArray(initialWindow.width)
+    private val fresh = BooleanArray(tileCount)
+    private val rowWindows = arrayOfNulls<WebSdrWaterfallWindow>(tileCount)
     private var closed = false
-    private val received = IntArray(rows.size)
-    private val matching = IntArray(rows.size)
-    private val overwritten = IntArray(rows.size)
+    private val received = IntArray(tileCount)
+    private val matching = IntArray(tileCount)
+    private val overwritten = IntArray(tileCount)
     private var joined = 0
     private var waitingSince = 0L
     private var maximumWaitNs = 0L
@@ -37,10 +38,10 @@ internal class WebSdrWaterfallStream(
         private set
 
     init {
-        repeat(rows.size) { tile ->
+        repeat(tileCount) { tile ->
             val decoder = WebSdrWaterfallDecoder(format = band.waterfallFormat)
             val initialStart = tileStart(initialWindow, tile)
-            sockets += client.newWebSocket(request("/~~waterstream${band.index}?format=${band.waterfallFormat}&width=1024&zoom=${initialWindow.zoom}&start=$initialStart"),
+            sockets += client.newWebSocket(request("/~~waterstream${band.index}?format=${band.waterfallFormat.code}&width=1024&zoom=${initialWindow.zoom}&start=$initialStart"),
                 object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) = synchronized(lock) {
                         if (closed) webSocket.cancel() else webSocket.send(command(target, tile))
@@ -64,7 +65,8 @@ internal class WebSdrWaterfallStream(
                                 val now = System.nanoTime()
                                 if (fresh.none { it }) waitingSince = now
                                 if (fresh[tile]) overwritten[tile]++
-                                rows[tile] = levels; fresh[tile] = true; rowWindows[tile] = coordinates
+                                decoder.writeDb(levels, pending, tile * 1024)
+                                fresh[tile] = true; rowWindows[tile] = coordinates
                                 if (!fresh.all { it } || rowWindows.any { it != coordinates }) return
                                 joined++
                                 maximumWaitNs = maxOf(maximumWaitNs, now - waitingSince)
@@ -73,16 +75,8 @@ internal class WebSdrWaterfallStream(
                                 if (window == target) confirmedWindow = window
                                 val span = (band.spanHz.toDouble() * window.width / 1024 / (1L shl window.zoom)).toInt().coerceAtLeast(1)
                                 val center = (band.lowHz + window.start.toDouble() / (1024L shl band.maxZoom) * band.spanHz + span / 2).toLong()
-                                val bins = FloatArray(window.width)
-                                for (part in rows.indices) {
-                                    val row = requireNotNull(rows[part])
-                                    val offset = part * 1024
-                                    if (band.waterfallFormat == 12) {
-                                        for (i in row.indices) bins[offset + i] = row[i].toFloat()
-                                    } else {
-                                        for (i in row.indices) bins[offset + i] = -94f + row[i] * (69f / 255)
-                                    }
-                                }
+                                val bins = pending
+                                pending = FloatArray(window.width)
                                 confirmedAtNanos = System.nanoTime()
                                 onRow(bins, center, span, confirmedAtNanos, window)
                             }
@@ -102,7 +96,7 @@ internal class WebSdrWaterfallStream(
         true
     }
     fun close() = synchronized(lock) {
-        closed = true; sockets.forEach { it.cancel() }; sockets.clear(); rows.fill(null)
+        closed = true; sockets.forEach { it.cancel() }; sockets.clear()
     }
     private fun failed(message: String) {
         synchronized(lock) { if (closed) return; closed = true; sockets.forEach { it.cancel() }; sockets.clear() }

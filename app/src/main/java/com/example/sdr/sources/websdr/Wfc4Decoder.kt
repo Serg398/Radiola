@@ -1,28 +1,51 @@
 package com.example.sdr.sources.websdr
 
-/** RX-WebSDR format 12. Published rows are immutable and double as the next predictor. */
-internal class Wfc4Decoder(private val width: Int) {
-    private var previous: IntArray? = null
+/** WFC4 predicts each bin from the same index in the preceding row or the preceding bin. */
+internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
+    private val row = IntArray(width) { -100 }
+    private var waitingForIntra = false
 
-    fun reset() { previous = null }
+    // Unlike palette rows, WFC4 restarts prediction on position metadata too.
+    override fun onPositionChanged() = reset()
 
-    fun decode(data: ByteArray): IntArray {
+    override fun reset() {
+        row.fill(-100)
+        waitingForIntra = false
+    }
+
+    override fun writeDb(levels: IntArray, dest: FloatArray, offset: Int) {
+        for (i in levels.indices) dest[offset + i] = levels[i].toFloat()
+    }
+
+    override fun decode(data: ByteArray): IntArray? {
         val bits = WebSdrBits(data)
         val intra = bits.read(1) != 0
+        if (waitingForIntra && !intra) return null
+        return try {
+            decodeRow(bits, intra)
+            waitingForIntra = false
+            row
+        } catch (_: IllegalArgumentException) {
+            // A partial predictor cannot decode deltas. Keep the socket until an
+            // independent row or a position reset arrives. The session guards stalls.
+            waitingForIntra = true
+            null
+        }
+    }
+
+    private fun decodeRow(bits: WebSdrBits, intra: Boolean) {
         val k = bits.read(4)
-        val reference = previous
-        // Discard the predictor if decoding fails partway through the packet.
-        previous = null
-        val row = IntArray(width)
         var i = 0
         while (i < width) {
-            val predicted = if (intra) {
-                if (i == 0) -100 else row[i - 1]
-            } else reference?.get(i) ?: -100
+            val predicted = when {
+                !intra -> row[i]
+                i == 0 -> -100
+                else -> row[i - 1]
+            }
             if (bits.read(1) == 0) {
                 val end = i + bits.runLength(width - i)
-                if (intra || reference == null) row.fill(predicted, i, end)
-                else reference.copyInto(row, i, i, end)
+                // Inter runs already contain the previous levels.
+                if (intra) row.fill(predicted, i, end)
                 i = end
             } else {
                 val code = bits.rice(k)
@@ -32,8 +55,6 @@ internal class Wfc4Decoder(private val width: Int) {
                 row[i++] = value
             }
         }
-        previous = row
-        return row
     }
 
     private fun WebSdrBits.runLength(remaining: Int): Int {

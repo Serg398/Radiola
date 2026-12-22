@@ -36,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.example.sdr.receiver.WaterfallFormat
 import com.example.sdr.RadiolaApplication
 import com.example.sdr.plugins.PluginCard
 import com.example.sdr.plugins.pluginCardLayout
@@ -217,7 +218,7 @@ internal fun ReceiverScreen(
     val visibleCenterHz = if (encoderRotating) displayFrequencyHz else tunedHz.toDouble()
     // The history survives navigation, but is replaced on a new WebSDR band or OpenWebRX profile.
     val remoteBand = webSession.bands.getOrNull(webSession.currentBand)
-    val needsLevels = display.automaticDisplay || (remote && remoteBand?.waterfallFormat == 12)
+    val needsLevels = display.automaticDisplay || (remote && remoteBand?.waterfallFormat == WaterfallFormat.WFC4)
     val automaticLevels = remember(activeHistory, needsLevels) {
         if (needsLevels) AutomaticDisplayLevels() else null
     }

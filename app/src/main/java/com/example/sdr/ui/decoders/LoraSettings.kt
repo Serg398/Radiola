@@ -10,8 +10,6 @@ import com.example.sdr.R
 import com.example.sdr.decoders.LoraProfile
 import com.example.sdr.receiver.bandwidthLabel
 
-private val factors = listOf(0, 7, 8, 9, 10, 11, 12)
-private val widths = listOf(0, 62500, 125000, 250000, 500000)
 private const val Custom = -2
 private val words = listOf(-1, 0x12, 0x34, Custom)
 
@@ -21,10 +19,10 @@ internal fun syncLabel(sync: Int) = "0x" + sync.toString(16).padStart(2, '0').up
 internal fun LoraSettings(profile: LoraProfile, change: (LoraProfile) -> Unit) {
     val auto = stringResource(R.string.ui_auto)
     var editing by remember { mutableStateOf(false) }
-    SidebarMenu(profile.sf, factors,
+    SidebarMenu(profile.sf, LoraProfile.factors,
         label = { if (it == 0) "SF · $auto" else "SF$it" },
         onSelect = { change(profile.copy(sf = it)) })
-    SidebarMenu(profile.bandwidth, widths,
+    SidebarMenu(profile.bandwidth, LoraProfile.widths,
         label = { if (it == 0) "BW · $auto" else bandwidthLabel(it) },
         onSelect = { change(profile.copy(bandwidth = it)) })
     SidebarMenu(profile.sync, words,
