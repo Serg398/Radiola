@@ -2,14 +2,24 @@ package com.example.sdr.sources.websdr
 
 /** WFC4 predicts each bin from the same index in the preceding row or the preceding bin. */
 internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
-    private val row = IntArray(width) { -100 }
+    private var row = IntArray(width) { -100 }
+    // Both headers use format 12. Keep independent predictors only until a
+    // packet distinguishes them, then reuse the winner for the socket lifetime.
+    private var alternate: IntArray? = IntArray(width) { -100 }
+    private var hasRunFlag = false
     private var waitingForIntra = false
+    private var decodedRow = false
+    var unsupportedHeader = false
+        private set
+
+    private enum class Result { VALID, TRUNCATED, INVALID }
 
     // Unlike palette rows, WFC4 restarts prediction on position metadata too.
     override fun onPositionChanged() = reset()
 
     override fun reset() {
         row.fill(-100)
+        alternate?.fill(-100)
         waitingForIntra = false
     }
 
@@ -18,23 +28,35 @@ internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
     }
 
     override fun decode(data: ByteArray): IntArray? {
-        val bits = WebSdrBits(data)
-        val intra = bits.read(1) != 0
+        val intra = data[0].toInt() < 0
         if (waitingForIntra && !intra) return null
-        return try {
-            decodeRow(bits, intra)
-            waitingForIntra = false
-            row
-        } catch (_: IllegalArgumentException) {
-            // A partial predictor cannot decode deltas. Keep the socket until an
-            // independent row or a position reset arrives. The session guards stalls.
-            waitingForIntra = true
-            null
+        val result = tryDecode(data, intra, row, hasRunFlag)
+        val valid = result == Result.VALID
+        val candidate = alternate
+        if (candidate != null) {
+            val flagged = tryDecode(data, intra, candidate, true)
+            val flaggedValid = flagged == Result.VALID
+            // A short packet may still belong to either supported layout.
+            unsupportedHeader = !decodedRow && intra && result == Result.INVALID && flagged == Result.INVALID
+            if (valid != flaggedValid) {
+                hasRunFlag = flaggedValid
+                if (flaggedValid) row = candidate
+                alternate = null
+            }
+            waitingForIntra = !valid && !flaggedValid
+        } else {
+            waitingForIntra = !valid
         }
+        if (!waitingForIntra) decodedRow = true
+        // Prefer classic rows while ambiguous. After corruption, only an
+        // independent row or position reset can restore the predictor.
+        return if (waitingForIntra) null else row
     }
 
-    private fun decodeRow(bits: WebSdrBits, intra: Boolean) {
+    private fun tryDecode(data: ByteArray, intra: Boolean, row: IntArray, flagged: Boolean): Result = try {
+        val bits = WebSdrBits(data, position = 1)
         val k = bits.read(4)
+        val runs = !flagged || bits.read(1) != 0
         var i = 0
         while (i < width) {
             val predicted = when {
@@ -42,7 +64,7 @@ internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
                 i == 0 -> -100
                 else -> row[i - 1]
             }
-            if (bits.read(1) == 0) {
+            if (runs && bits.read(1) == 0) {
                 val end = i + bits.runLength(width - i)
                 // Inter runs already contain the previous levels.
                 if (intra) row.fill(predicted, i, end)
@@ -55,6 +77,12 @@ internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
                 row[i++] = value
             }
         }
+        // Padding in the final byte can be nonzero.
+        if (data.size * 8 - bits.position < 8) Result.VALID else Result.INVALID
+    } catch (_: WebSdrBits.Truncated) {
+        Result.TRUNCATED
+    } catch (_: IllegalArgumentException) {
+        Result.INVALID
     }
 
     private fun WebSdrBits.runLength(remaining: Int): Int {

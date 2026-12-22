@@ -21,6 +21,7 @@ import com.example.sdr.receiver.ReceiverAudioMetrics
 import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.receiver.ReceiverSquelch
+import com.example.sdr.receiver.WaterfallFormat
 import com.example.sdr.receiver.WaterfallHistory
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -254,12 +255,12 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
 
     private fun desiredWindow(previous: WebSdrWaterfallWindow? = window) = WebSdrWaterfallWindow.forViewport(bands[currentBand],
         viewportCenterHz ?: frequencyHz, viewportSpanHz ?: bands[currentBand].spanHz, previous)
-    private fun openWaterfall() {
+    private fun openWaterfall(band: ReceiverBand = bands[currentBand]) {
         val epoch = ++waterGeneration; val token = generation
         water?.close(); clearPendingFrames()
         val target = desiredWindow(null); window = target; windowConfirmed = false
         waterOpenedAt = SystemClock.elapsedRealtime(); windowRequestedAt = waterOpenedAt; lastWaterAt = 0
-        water = WebSdrWaterfallStream(client, ::socketRequest, bands[currentBand], target,
+        water = WebSdrWaterfallStream(client, ::socketRequest, band, target,
             onRow = { bins, center, span, at, coordinates ->
                 if (token == generation && epoch == waterGeneration) {
                     if (window == coordinates) {
@@ -270,8 +271,17 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                     lastWaterAt = SystemClock.elapsedRealtime()
                     pendingFrames.offer(PendingFrame(token, epoch, bins, center, span, at))
                 }
-            }, onFailure = { message -> publish(token) { if (epoch == waterGeneration) recoverWater(message) } })
-        Log.d("WebSdrControl", "water_open generation=$epoch zoom=${target.zoom} start=${target.start}")
+            },
+            onFailure = { message -> publish(token) { if (epoch == waterGeneration) recoverWater(message) } },
+            onUnsupportedWfc4 = {
+                publish(token) {
+                    if (epoch == waterGeneration) {
+                        Log.i("WebSdrConnection", "Unsupported WFC4 on band ${band.index}, requesting format 9")
+                        openWaterfall(band.copy(waterfallFormat = WaterfallFormat.PALETTE))
+                    }
+                }
+            })
+        Log.d("WebSdrControl", "water_open generation=$epoch format=${band.waterfallFormat.code} zoom=${target.zoom} start=${target.start}")
     }
     private fun updateWaterfall(target: WebSdrWaterfallWindow) {
         if (window == target && water != null) return

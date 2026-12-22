@@ -12,6 +12,7 @@ internal class WebSdrWaterfallStream(
     initialWindow: WebSdrWaterfallWindow,
     private val onRow: (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit,
     private val onFailure: (String) -> Unit,
+    private val onUnsupportedWfc4: () -> Unit = { onFailure("Unsupported WFC4 header") },
 ) {
     private val lock = Any()
     private var target = initialWindow
@@ -50,7 +51,11 @@ internal class WebSdrWaterfallStream(
                     override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                         try {
                             // Retain predictor state even while an old window is being discarded.
-                            val levels = decoder.decode(bytes.toByteArray()) ?: return
+                            val levels = decoder.decode(bytes.toByteArray())
+                            if (levels == null) {
+                                if (decoder.unsupportedWfc4) failOnce(onUnsupportedWfc4)
+                                return
+                            }
                             synchronized(lock) {
                                 received[tile]++
                                 if (closed || !decoder.positionKnown) return
@@ -98,9 +103,11 @@ internal class WebSdrWaterfallStream(
     fun close() = synchronized(lock) {
         closed = true; sockets.forEach { it.cancel() }; sockets.clear()
     }
-    private fun failed(message: String) {
+    private fun failed(message: String) = failOnce { onFailure(message) }
+
+    private inline fun failOnce(report: () -> Unit) {
         synchronized(lock) { if (closed) return; closed = true; sockets.forEach { it.cancel() }; sockets.clear() }
-        onFailure(message)
+        report()
     }
     private fun tileStart(window: WebSdrWaterfallWindow, tile: Int) =
         window.start + (tile * (1024L shl (band.maxZoom - window.zoom))).toInt()

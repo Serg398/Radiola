@@ -4,8 +4,11 @@ import com.example.sdr.receiver.WaterfallFormat
 
 /** MSB-first bit reader. Network messages are bounded before reaching a decoder. */
 internal class WebSdrBits(private val data: ByteArray, var position: Int = 0) {
+    class Truncated : IllegalArgumentException("Truncated WebSDR bitstream")
+
     fun read(count: Int): Int {
-        require(count in 0..24 && position + count <= data.size * 8) { "Truncated WebSDR bitstream" }
+        require(count in 0..24)
+        if (position + count > data.size * 8) throw Truncated()
         var value = 0
         repeat(count) { value = (value shl 1) or ((data[position / 8].toInt() ushr (7 - position++ % 8)) and 1) }
         return value
@@ -135,6 +138,7 @@ internal class WebSdrWaterfallDecoder(
         WaterfallFormat.WFC4 -> Wfc4Decoder(width)
         WaterfallFormat.PALETTE, WaterfallFormat.REFINED -> PaletteDecoder(width, format)
     }
+    val unsupportedWfc4 get() = rows is Wfc4Decoder && rows.unsupportedHeader
     var zoom = 0
         private set
     var start = 0
