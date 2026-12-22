@@ -105,5 +105,5 @@ internal class WebSdrWaterfallStream(
     private fun tileStart(window: WebSdrWaterfallWindow, tile: Int) =
         window.start + (tile * (1024L shl (band.maxZoom - window.zoom))).toInt()
     private fun command(window: WebSdrWaterfallWindow, tile: Int) =
-        "GET /~~waterparam?band=${band.index}&zoom=${window.zoom}&start=${tileStart(window, tile)}&slow=2&scale=1"
+        "GET /~~waterparam?band=${band.index}&zoom=${window.zoom}&start=${tileStart(window, tile)}&slow=1&scale=1"
 }

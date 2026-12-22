@@ -74,7 +74,7 @@ class WebSdrWaterfallStreamTest {
         val client = OkHttpClient()
         val sockets = LinkedBlockingQueue<Pair<Int, WebSocket>>()
         val rows = LinkedBlockingQueue<WebSdrWaterfallWindow>()
-        val commands = java.util.concurrent.CountDownLatch(2)
+        val speeds = LinkedBlockingQueue<String>()
         fun sendRow(socket: WebSocket, zoom: Int? = null, start: Int = 0) {
             if (zoom != null) {
                 socket.send(byteArrayOf(255.toByte(), 1, zoom.toByte(), start.toByte(), (start ushr 8).toByte(),
@@ -87,8 +87,8 @@ class WebSdrWaterfallStreamTest {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val zoom = Regex("zoom=(\\d+)").find(text)!!.groupValues[1].toInt()
                 val start = Regex("start=(\\d+)").find(text)!!.groupValues[1].toInt()
+                speeds.offer(text.substringAfter("&slow=", "").substringBefore('&'))
                 if (zoom == 2) { sockets.offer(start to webSocket); sendRow(webSocket, zoom, start) }
-                else commands.countDown()
             }
         }
         repeat(2) { server.enqueue(MockResponse().withWebSocketUpgrade(listener)) }
@@ -102,7 +102,7 @@ class WebSdrWaterfallStreamTest {
             assertEquals(initial, rows.poll(5, TimeUnit.SECONDS))
             val ordered = List(2) { sockets.poll(5, TimeUnit.SECONDS)!! }.sortedBy { it.first }.map { it.second }
             assertTrue(stream.update(moved))
-            assertTrue(commands.await(5, TimeUnit.SECONDS))
+            repeat(4) { assertEquals("1", speeds.poll(5, TimeUnit.SECONDS)) }
             ordered.forEach { sendRow(it) }
             assertEquals(initial, rows.poll(5, TimeUnit.SECONDS))
             sendRow(ordered[0], 3, 2048)
