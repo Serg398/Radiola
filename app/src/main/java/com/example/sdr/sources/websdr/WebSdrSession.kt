@@ -24,7 +24,6 @@ import com.example.sdr.receiver.ReceiverSquelch
 import com.example.sdr.receiver.WaterfallFormat
 import com.example.sdr.receiver.WaterfallHistory
 import java.io.IOException
-import kotlin.math.roundToInt
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import com.example.sdr.telemetry.RenderTimings
@@ -67,8 +66,6 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
         private set
     override var waterfallHistory by mutableStateOf(WaterfallHistory(1024))
         private set
-    override var visualFps by mutableIntStateOf(0)
-        private set
     override val active get() = state == ReceiverConnectionState.Connecting || state == ReceiverConnectionState.Connected
     override val audioMetrics get() = output?.metrics ?: ReceiverAudioMetrics()
     private val handler = Handler(Looper.getMainLooper())
@@ -99,14 +96,12 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     private var viewportSpanHz: Int? = null
     private var viewportCenterHz: Long? = null
     private var frameGeneration = 0L
-    private var framesInWindow = 0
-    private var fpsAt = 0L
     private var reconnectAttempt by mutableIntStateOf(0)
     private var audioAttempt by mutableIntStateOf(0)
     private var waterAttempt by mutableIntStateOf(0)
     override val reconnecting get() = active && (reconnectAttempt > 0 || audioAttempt > 0 || waterAttempt > 0)
     private var lastMetricsAt = 0L
-    private var renderedFrames = 0
+    private var publishedFrames = 0
     private var lastCacheNs = 0L
     private var lastCacheCount = 0L
     private data class PendingFrame(val session: Long, val water: Long, val bins: FloatArray,
@@ -116,7 +111,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
             val captured = SpectrumFrame(row.bins, row.center, ++frameGeneration, row.at, row.session, row.span)
             if (waterfallHistory.binCount != row.bins.size) waterfallHistory = WaterfallHistory(row.bins.size)
             waterfallHistory.append(captured); frame = captured
-            waterfallWarning = null; waterAttempt = 0; framesInWindow++; renderedFrames++
+            waterfallWarning = null; waterAttempt = 0; publishedFrames++
         }
     }
     private fun clearPendingFrames() = pendingFrames.clear()
@@ -382,15 +377,13 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
             // Network watchdogs use elapsedRealtime throughout, including device suspend time.
             if (waterOpenedAt > 0 && ((!windowConfirmed && now - windowRequestedAt > 2500) ||
                 now - maxOf(waterOpenedAt, lastWaterAt) > 10_000)) recoverWater("Waterfall stream stalled")
-            val elapsed = now - fpsAt
-            if (elapsed >= 1000) { visualFps = (framesInWindow * 1000.0 / elapsed.coerceAtLeast(1)).roundToInt(); framesInWindow = 0; fpsAt = now }
             if (now - lastMetricsAt >= 5000) {
                 val cache = RenderTimings.cache
                 val cacheMs = (cache.totalNs - lastCacheNs) / (cache.count - lastCacheCount).coerceAtLeast(1) / 1_000_000.0
                 lastCacheNs = cache.totalNs; lastCacheCount = cache.count
-                Log.i("WebSdrMetrics", "visual_fps=$visualFps ${water?.takeDiagnostics()} rendered=$renderedFrames " +
+                Log.i("WebSdrMetrics", "${water?.takeDiagnostics()} published=$publishedFrames " +
                     "dropped=${pendingFrames.takeDropped()} cacheMeanMs=$cacheMs audio=$audioMetrics water_retry=$waterAttempt")
-                renderedFrames = 0
+                publishedFrames = 0
                 lastMetricsAt = now
             }
             handler.postDelayed(this, 1000)
@@ -413,7 +406,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
         frame = null; waterfallHistory.clear()
         viewportCenterHz = null; viewportSpanHz = null; frameGeneration = 0
         reconnectAttempt = 0; audioAttempt = 0; waterAttempt = 0
-        visualFps = 0; framesInWindow = 0; fpsAt = SystemClock.elapsedRealtime()
+        publishedFrames = 0
         signalDbm = null; error = null; waterfallWarning = null
         if (focusHeld) { audioManager.abandonAudioFocusRequest(focus); focusHeld = false }
         state = ReceiverConnectionState.Idle

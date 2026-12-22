@@ -4,11 +4,14 @@ package com.example.sdr.sources.websdr
 internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
     private var row = IntArray(width) { -100 }
     // Both headers use format 12. Keep independent predictors only until a
-    // packet distinguishes them, then reuse the winner for the socket lifetime.
+    // key row distinguishes them, then reuse the winner for the socket lifetime.
     private var alternate: IntArray? = IntArray(width) { -100 }
     private var hasRunFlag = false
     private var waitingForIntra = false
-    private var decodedRow = false
+    private var decodedIntra = false
+    // A dependent packet can rule out a predictor only for the current chain.
+    private var classicReady = true
+    private var flaggedReady = true
     var unsupportedHeader = false
         private set
 
@@ -21,6 +24,9 @@ internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
         row.fill(-100)
         alternate?.fill(-100)
         waitingForIntra = false
+        classicReady = true
+        flaggedReady = true
+        unsupportedHeader = false
     }
 
     override fun writeDb(levels: IntArray, dest: FloatArray, offset: Int) {
@@ -30,27 +36,32 @@ internal class Wfc4Decoder(private val width: Int) : WaterfallRowDecoder {
     override fun decode(data: ByteArray): IntArray? {
         val intra = data[0].toInt() < 0
         if (waitingForIntra && !intra) return null
-        val result = tryDecode(data, intra, row, hasRunFlag)
-        val valid = result == Result.VALID
         val candidate = alternate
-        if (candidate != null) {
-            val flagged = tryDecode(data, intra, candidate, true)
-            val flaggedValid = flagged == Result.VALID
-            // A short packet may still belong to either supported layout.
-            unsupportedHeader = !decodedRow && intra && result == Result.INVALID && flagged == Result.INVALID
-            if (valid != flaggedValid) {
-                hasRunFlag = flaggedValid
-                if (flaggedValid) row = candidate
+        if (candidate == null) {
+            waitingForIntra = tryDecode(data, intra, row, hasRunFlag) != Result.VALID
+            return if (waitingForIntra) null else row
+        }
+
+        val classic = if (intra || classicReady) tryDecode(data, intra, row, false) else null
+        val flagged = if (intra || flaggedReady) tryDecode(data, intra, candidate, true) else null
+        classicReady = classic == Result.VALID
+        flaggedReady = flagged == Result.VALID
+        waitingForIntra = !classicReady && !flaggedReady
+        if (intra) {
+            // Truncation is not evidence of an unsupported format.
+            unsupportedHeader = !decodedIntra && classic == Result.INVALID && flagged == Result.INVALID
+            if (!waitingForIntra) decodedIntra = true
+            if (classicReady != flaggedReady) {
+                hasRunFlag = flaggedReady
+                if (flaggedReady) row = candidate
                 alternate = null
             }
-            waitingForIntra = !valid && !flaggedValid
-        } else {
-            waitingForIntra = !valid
         }
-        if (!waitingForIntra) decodedRow = true
-        // Prefer classic rows while ambiguous. After corruption, only an
-        // independent row or position reset can restore the predictor.
-        return if (waitingForIntra) null else row
+        return when {
+            classicReady -> row
+            flaggedReady -> candidate
+            else -> null
+        }
     }
 
     private fun tryDecode(data: ByteArray, intra: Boolean, row: IntArray, flagged: Boolean): Result = try {

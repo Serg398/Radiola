@@ -6,7 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastFirstOrNull
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.areAnyPressed
@@ -51,29 +53,40 @@ internal fun Modifier.plotNavigation(
             var pinched = false
             var pendingHz = 0.0
             var previousDistance = 0f
-            var previousIds: List<PointerId> = emptyList()
+            var previousFirst = 0L
+            var previousSecond = 0L
             do {
                 val event = awaitPointerEvent()
-                val fingers = event.changes.filter { it.pressed }
-                if (fingers.size >= 2) {
+                var first: PointerInputChange? = null
+                var second: PointerInputChange? = null
+                var count = 0
+                for (i in event.changes.indices) {
+                    val change = event.changes[i]
+                    if (!change.pressed) continue
+                    when (++count) {
+                        1 -> first = change
+                        2 -> second = change
+                    }
+                }
+                if (count >= 2) {
                     pinched = true
-                    if (fingers.size == 2) {
-                        val ids = fingers.map { it.id }
-                        val distance = abs(fingers[0].position.x - fingers[1].position.x)
-                        if (ids == previousIds && distance >= minimumDistance && previousDistance >= minimumDistance) {
+                    if (count == 2 && first != null && second != null) {
+                        val distance = abs(first.position.x - second.position.x)
+                        if (first.id.value == previousFirst && second.id.value == previousSecond &&
+                            distance >= minimumDistance && previousDistance >= minimumDistance) {
                             currentZoomChange(distance / previousDistance)
                         }
                         previousDistance = distance
-                        previousIds = ids
+                        previousFirst = first.id.value
+                        previousSecond = second.id.value
                     } else {
                         previousDistance = 0f
-                        previousIds = emptyList()
                     }
-                    fingers.forEach { it.consume() }
-                } else if (fingers.size <= 1 && !pinched && down.position.x >= plotInset) {
+                    event.changes.fastForEach { if (it.pressed) it.consume() }
+                } else if (!pinched && down.position.x >= plotInset) {
                     // Include the release position: Android can coalesce the last
                     // movement into UP, especially during a fast tuning swipe.
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
+                    val change = event.changes.fastFirstOrNull { it.id == down.id } ?: continue
                     var deltaX = change.position.x - lastPosition.x
                     accumulatedX += deltaX
                     accumulatedY += change.position.y - lastPosition.y
@@ -94,7 +107,7 @@ internal fun Modifier.plotNavigation(
                         change.consume()
                     }
                 }
-            } while (event.changes.any { it.pressed })
+            } while (count > 0)
         }
     }
 }

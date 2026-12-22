@@ -71,7 +71,8 @@ internal data class ReceiverPlotState(
     val centerHz: Double, val spanHz: Int, val bandwidthHz: Int,
     val channelOffsetHz: Long, val passbandOffsetHz: Long,
     val remote: Boolean,
-    val showSpectrum: Boolean, val showWaterfall: Boolean, val fps: Int,
+    val showSpectrum: Boolean, val showWaterfall: Boolean,
+    val receiving: Boolean,
     val spectrumSmoothing: SpectrumSmoothing,
     val automatic: Boolean,
     val waterfallPalette: com.example.sdr.platform.WaterfallTheme = com.example.sdr.platform.WaterfallTheme.CLASSIC,
@@ -94,7 +95,7 @@ internal fun ReceiverPlots(
     rds: com.example.sdr.RdsInformation?,
     modifier: Modifier = Modifier,
 ) {
-    // Observe frames only while plots are on screen. Read levels in draw / AndroidView.update.
+    // Observe frames only while plots are on screen.
     val levels = remember(automaticLevels) { mutableStateOf(automaticLevels?.levels) }
     if (automaticLevels != null) {
         val viewport by rememberUpdatedState(state)
@@ -144,17 +145,21 @@ internal fun ReceiverPlots(
                 }
                 if (state.showWaterfall) {
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        androidx.compose.runtime.key(history) {
-                        AndroidView(
-                            factory = { WaterfallView(it, history, minimumRenderWidth = if (state.remote) history.binCount else 1024) },
-                            update = { view ->
-                                view.setPalette(state.waterfallPalette)
-                                view.setDisplayRange(levels.value?.waterfall)
-                                view.setTuning(state.centerHz.toLong(), state.spanHz)
-                                view.updateHistory()
-                            },
-                            modifier = Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset)
-                        )
+                        val draws = remember(history) { WaterfallDrawCounter() }
+                        androidx.compose.runtime.key(history, state.remote) {
+                            AndroidView(
+                                factory = {
+                                    WaterfallView(it, history,
+                                        minimumRenderWidth = if (state.remote) history.binCount else 1024,
+                                        draws = draws)
+                                },
+                                update = { view ->
+                                    view.setPalette(state.waterfallPalette)
+                                    view.setDisplayRange(levels.value?.waterfall)
+                                    view.setTuning(state.centerHz.toLong(), state.spanHz)
+                                },
+                                modifier = Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset)
+                            )
                         }
                         Canvas(Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset).clipToBounds()) {
                             val center = size.width * (0.5f + state.channelOffsetHz.toFloat() / state.spanHz)
@@ -173,7 +178,7 @@ internal fun ReceiverPlots(
                             drawLine(RadiolaColors.receiveChannel.copy(alpha = if (state.passbandOffsetHz < 0) .08f else .22f), Offset(channelRight, 0f), Offset(channelRight, size.height), .65.dp.toPx())
                             drawLine(RadiolaColors.receiveChannel.copy(alpha = 201f / 255f), Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
                         }
-                        WaterfallBadges(state.fps, rds)
+                        WaterfallBadges(if (state.receiving) draws else null, rds)
                     }
                 }
             }

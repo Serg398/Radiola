@@ -110,6 +110,21 @@ class WebSdrProtocolTest {
         assertArrayEquals(intArrayOf(-100, -99, -100, -100), decoder.decode(byteArrayOf(4, 0x40)))
     }
 
+    @Test fun dependentRowCannotLockHeaderOrSuppressFallback() {
+        val decoder = WebSdrWaterfallDecoder(width = 4, format = WaterfallFormat.WFC4)
+        val flaggedRepeat = byteArrayOf(4, 0x40)
+        assertNotNull(decoder.decode(flaggedRepeat))
+        assertNull(decoder.decode(byteArrayOf(-2, 0x7f, -1)))
+        assertTrue(decoder.unsupportedWfc4)
+    }
+
+    @Test fun independentClassicRowCanReplaceTentativeFlaggedPredictor() {
+        val decoder = WebSdrWaterfallDecoder(width = 4, format = WaterfallFormat.WFC4)
+        assertNotNull(decoder.decode(byteArrayOf(4, 0x40)))
+        // Classic intra, k=15, run of four. The flagged layout needs more bits.
+        assertArrayEquals(IntArray(4) { -100 }, decoder.decode(byteArrayOf(-8, 0x80.toByte())))
+    }
+
     @Test fun wfc4RunFlagCanChangeBetweenRows() {
         val decoder = WebSdrWaterfallDecoder(width = 4, format = WaterfallFormat.WFC4)
         val expected = intArrayOf(-99, -99, -100, -100)

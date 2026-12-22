@@ -433,7 +433,7 @@ internal fun ReceiverScreen(
                             if (!loraExpanded && (showSpectrum || showWaterfall)) ReceiverPlots(
                                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
                                     passbandOffsetHz, remote, showSpectrum, showWaterfall,
-                                    if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
+                                    receiving = receiving,
                                     spectrumSmoothing = display.spectrumSmoothing, automatic = display.automaticDisplay,
                                     waterfallPalette = display.waterfallTheme.resolved(RadiolaColors.dark,
                                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,

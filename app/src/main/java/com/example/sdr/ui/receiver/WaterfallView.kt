@@ -1,6 +1,5 @@
 package com.example.sdr.ui.receiver
 
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
 import android.content.Context
@@ -17,19 +16,14 @@ import com.example.sdr.telemetry.RenderTimings
 
 /** Full-band color cache: each historical row is positioned by its own RF coordinates. */
 @android.annotation.SuppressLint("ViewConstructor") // Requires the session-owned history; created by AndroidView.
-class WaterfallView(
+internal class WaterfallView(
     context: Context,
     private val history: WaterfallHistory,
     private val minimumRenderWidth: Int = 1024,
+    val draws: WaterfallDrawCounter = WaterfallDrawCounter(),
 ) : View(context) {
-    // Observe history in AndroidView.update so Compose schedules the spectrum and
-    // waterfall together, without a second traversal for the same FFT frame.
-    private val revision = mutableLongStateOf(history.revision)
-    private val historyListener: () -> Unit = { revision.longValue = history.revision }
-
-    internal fun updateHistory() {
-        if (revision.longValue != cachedRevision) invalidate()
-    }
+    // Both publishers append on the UI thread during VSync. Invalidate in this frame.
+    private val historyListener: () -> Unit = { invalidate() }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -224,6 +218,7 @@ class WaterfallView(
                 age += rows
             }
         }
+        if (history.size > 0) draws.record(history.revision)
         RenderTimings.waterfall.record(System.nanoTime() - started)
     }
 }

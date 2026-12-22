@@ -95,8 +95,6 @@ class MainActivity : ComponentActivity() {
         meterOnly = enabled
         NativeSdr.setMeterOnly(enabled)
         visualFrames.clear()
-        fpsWindowStartNanos = 0L
-        waterfallFramesInWindow = 0
     }
     private val encoderHaptics by lazy { EncoderHaptics(this) }
     private var encoderFeedback
@@ -115,9 +113,6 @@ class MainActivity : ComponentActivity() {
         get() = model.gainSteps
         set(value) { model.gainSteps = value }
 
-    private var actualWaterfallFps
-        get() = model.actualWaterfallFps
-        set(value) { model.actualWaterfallFps = value }
     private var wfmStereoEnabled
         get() = model.wfmStereoEnabled
         set(value) { model.wfmStereoEnabled = value }
@@ -148,8 +143,6 @@ class MainActivity : ComponentActivity() {
             batteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         }
     }
-    private var fpsWindowStartNanos = 0L
-    private var waterfallFramesInWindow = 0
     private val receiverSession get() = runtime.session
     private val displaySettings by lazy { DisplaySettings(this) }
     private var signalMeterInertia by mutableStateOf(SignalMeterInertia.MEDIUM)
@@ -180,13 +173,6 @@ class MainActivity : ComponentActivity() {
             if (generation != visualFrames.lastGeneration)
                 visualFrames.offer(receiverSession.spectrum())
             visualFrames.poll(frameTimeNanos)?.let(::publishVisualFrame)
-            if (fpsWindowStartNanos == 0L) fpsWindowStartNanos = frameTimeNanos
-            val windowDuration = frameTimeNanos - fpsWindowStartNanos
-            if (windowDuration >= 1_000_000_000L) {
-                actualWaterfallFps = (waterfallFramesInWindow * 1_000_000_000.0 / windowDuration).roundToInt()
-                fpsWindowStartNanos = frameTimeNanos
-                waterfallFramesInWindow = 0
-            }
             choreographer.postFrameCallback(this)
         }
     }
@@ -200,7 +186,6 @@ class MainActivity : ComponentActivity() {
         wfmStereoLocked = NativeSdr.wfmStereoLocked()
         spectrumState.value = frame
         model.waterfallHistory.append(frame)
-        waterfallFramesInWindow++
     }
 
     private val usbReceiver = object : BroadcastReceiver() {
@@ -270,7 +255,6 @@ class MainActivity : ComponentActivity() {
                         },
                         spectrumState = spectrumState,
                         waterfallHistory = model.waterfallHistory,
-                        actualWaterfallFps = actualWaterfallFps,
                         signalDbfs = model.signalDbfsState,
                         setMeterOnly = ::setMeterOnlyMode,
                     ),
@@ -411,14 +395,14 @@ class MainActivity : ComponentActivity() {
         runtime.removeObserver(receiverObserver)
         runtime.visible(false)
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        resetFrameTiming()
+        visualFrames.clear()
         unregisterReceiver(usbReceiver)
         super.onStop()
     }
 
     override fun onDestroy() {
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        resetFrameTiming()
+        visualFrames.clear()
         destroyed = true
         runtime.removeObserver(receiverObserver)
         super.onDestroy()
@@ -456,9 +440,7 @@ class MainActivity : ComponentActivity() {
             startVisualFrames()
         } else if (!streaming) {
             choreographer.removeFrameCallback(spectrumFrameCallback)
-            resetFrameTiming()
-
-            actualWaterfallFps = 0
+            visualFrames.clear()
         }
     }
 
@@ -483,19 +465,13 @@ class MainActivity : ComponentActivity() {
     private fun stopStream() {
         runtime.stop()
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        resetFrameTiming()
+        visualFrames.clear()
     }
 
     private fun startVisualFrames() {
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        resetFrameTiming()
-        choreographer.postFrameCallback(spectrumFrameCallback)
-    }
-
-    private fun resetFrameTiming() {
         visualFrames.clear()
-        fpsWindowStartNanos = 0L
-        waterfallFramesInWindow = 0
+        choreographer.postFrameCallback(spectrumFrameCallback)
     }
 
 }

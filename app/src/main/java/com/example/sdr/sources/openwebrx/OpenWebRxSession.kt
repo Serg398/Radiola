@@ -28,7 +28,6 @@ import com.example.sdr.sources.websdr.WebSdrBandwidth
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.roundToInt
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
@@ -79,7 +78,6 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     override var signalDbm by mutableStateOf<Float?>(null); private set
     override var frame by mutableStateOf<SpectrumFrame?>(null); private set
     override var waterfallHistory by mutableStateOf(WaterfallHistory(1024)); private set
-    override var visualFps by mutableIntStateOf(0); private set
     override val active get() = state == ReceiverConnectionState.Connecting || state == ReceiverConnectionState.Connected
     override val audioMetrics get() = output?.metrics ?: ReceiverAudioMetrics()
     override val bandwidthLimit get() = maxOf(if (mode == DemodulationMode.WFM) 250000 else 24000,
@@ -134,7 +132,6 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     }
     private var initialized = false
     private var changingProfile = false
-    private var frames = 0
     private var frameId = 0L
     private var retry by mutableIntStateOf(0)
     override val reconnecting get() = active && retry > 0
@@ -143,17 +140,16 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     @Volatile private var lastFftAt = 0L
     private var fftExpectedAt = 0L
     private var openedAt = 0L
-    private var fpsAt = 0L
     private val receivedFft = AtomicInteger()
     private val receivedAudio = AtomicInteger()
     private var diagnosticsAt = 0L
-    private var renderedFft = 0
+    private var publishedFft = 0
     private data class Row(val token: Long, val bins: FloatArray, val center: Long, val span: Int, val timestampNanos: Long)
     private val pendingRows = VsyncFramePublisher<Row> { row ->
         if (active && initialized && !changingProfile && row.token == generation && row.center == centerHz && row.span == spanHz) {
             val captured = SpectrumFrame(row.bins, row.center, ++frameId, row.timestampNanos, row.token, row.span)
             if (waterfallHistory.binCount != row.bins.size) waterfallHistory = WaterfallHistory(row.bins.size)
-            waterfallHistory.append(captured); frame = captured; frames++; renderedFft++; spectrumWarning = null
+            waterfallHistory.append(captured); frame = captured; publishedFft++; spectrumWarning = null
         }
     }
     private fun clearPendingFrames() = pendingRows.clear()
@@ -180,11 +176,11 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             if (now - diagnosticsAt >= 10_000) {
                 val seconds = (now - diagnosticsAt).coerceAtLeast(1) / 1000.0
                 Log.i("OpenWebRx", "Stream ${url.toHttpUrlOrNull()?.host}: window=${seconds}s " +
-                    "fft=${receivedFft.getAndSet(0)} rendered=$renderedFft dropped=${pendingRows.takeDropped()} " +
+                    "fft=${receivedFft.getAndSet(0)} published=$publishedFft dropped=${pendingRows.takeDropped()} " +
                     "audio=${receivedAudio.getAndSet(0)} audioAge=${now - lastAudioAt}ms " +
                     "fftAge=${if (lastFftAt > 0) now - lastFftAt else -1}ms packetAge=${now - lastPacketAt}ms " +
                     "audioMetrics=$audioMetrics state=$state profileChange=$changingProfile")
-                renderedFft = 0; diagnosticsAt = now
+                publishedFft = 0; diagnosticsAt = now
             }
             if (changingProfile && now - openedAt > 15_000) {
                 recover("Profile change timed out")
@@ -195,10 +191,6 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
                 now - maxOf(fftExpectedAt, lastFftAt) > 10_000 && spectrumWarning == null) {
                 spectrumWarning = "Spectrum stream stalled"
                 Log.w("OpenWebRx", "FFT stalled while transport remains active; keeping audio connected")
-            }
-            if (now - fpsAt >= 1000) {
-                visualFps = (frames * 1000.0 / (now - fpsAt).coerceAtLeast(1)).roundToInt()
-                frames = 0; fpsAt = now
             }
             handler.postDelayed(this, 1000)
         }
@@ -231,7 +223,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     private fun open() {
         val token = generation
         openedAt = SystemClock.elapsedRealtime()
-        diagnosticsAt = openedAt; renderedFft = 0
+        diagnosticsAt = openedAt; publishedFft = 0
         receivedFft.set(0); receivedAudio.set(0); pendingRows.takeDropped()
         val request = Request.Builder().url(url).build()
         landing = client.newCall(request).also { call ->
@@ -536,7 +528,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         landing?.cancel(); landing = null
         socket?.cancel(); socket = null; output?.close(); output = null
         initialized = false; changingProfile = false; openedAt = 0; lastAudioAt = 0; lastPacketAt = 0; lastFftAt = 0; fftExpectedAt = 0
-        signalDbm = null; visualFps = 0
+        signalDbm = null
         decoders.stop()
     }
     private fun recover(message: String) {
@@ -559,7 +551,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         modeDescriptors = emptyList(); features = emptyMap(); selectedMode = null; modesReceived = false
         resume = null; requestedProfile = null
         centerHz = 0; spanHz = 0; frame = null; waterfallHistory.clear()
-        frames = 0; frameId = 0; retry = 0; fpsAt = SystemClock.elapsedRealtime()
+        frameId = 0; retry = 0
         error = null; spectrumWarning = null; serverNotice = null; state = ReceiverConnectionState.Idle
         if (focusHeld) { audioManager.abandonAudioFocusRequest(focus); focusHeld = false }
     }
