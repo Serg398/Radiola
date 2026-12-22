@@ -365,9 +365,7 @@ internal fun ReceiverScreen(
                         controls.onWfmStereoChange
                     )
                     Spacer(Modifier.weight(1f))
-                    com.example.sdr.ui.components.NoiseReductionControl(
-                        available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0,
-                        cw = activeMode == DemodulationMode.CW)
+                    com.example.sdr.ui.components.NoiseReductionControl(activeMode)
                     Row(Modifier.width(meterWidth).fillMaxHeight(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
