@@ -7,34 +7,42 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.areAnyPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.example.sdr.ui.theme.LocalSystemDensity
+import com.example.sdr.ui.wheelZoom
 import kotlin.math.abs
 import kotlin.math.sign
 
-/** Drag the RF image under the fixed tuning cursor; two fingers exclusively zoom. */
+/** Drag the RF image under the fixed tuning cursor; pinch or scroll to zoom around it. */
 @Composable
 internal fun Modifier.plotNavigation(
     visibleSpanHz: Int,
-    zoom: Float,
-    maxZoom: Float = 16f,
     onStep: (Long) -> Unit,
-    onZoom: (Float) -> Unit,
+    onZoomBy: (Float) -> Unit,
     onContact: () -> Unit,
 ): Modifier {
     val currentSpan by rememberUpdatedState(visibleSpanHz)
-    val currentZoom by rememberUpdatedState(zoom)
-    val currentMaxZoom by rememberUpdatedState(maxZoom)
     val currentStep by rememberUpdatedState(onStep)
-    val currentZoomChange by rememberUpdatedState(onZoom)
+    val currentZoomChange by rememberUpdatedState(onZoomBy)
     val currentContact by rememberUpdatedState(onContact)
     val minimumDistance = with(LocalSystemDensity.current) { 24.dp.toPx() }
-    return this.pointerInput(minimumDistance) {
+    return wheelZoom(factorPerTick = 1.06f) { _, scale, _ ->
+        currentContact()
+        currentZoomChange(scale)
+    }.pointerInput(minimumDistance) {
         val plotInset = ReceiverPlotGeometry.frequencyInset.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            currentContact()
+            val mouse = down.type == PointerType.Mouse
+            // Some Android bridges send mouse DOWN without a button mask.
+            val buttons = currentEvent.buttons
+            if (mouse && buttons.areAnyPressed && !buttons.isPrimaryPressed) return@awaitEachGesture
+            if (!mouse) currentContact()
+            val slop = if (mouse) 2.dp.toPx() else viewConfiguration.touchSlop
             val hzPerPixel = currentSpan.toDouble() / (size.width - plotInset).coerceAtLeast(1f)
             var lastPosition = down.position
             var accumulatedX = 0f
@@ -53,7 +61,7 @@ internal fun Modifier.plotNavigation(
                         val ids = fingers.map { it.id }
                         val distance = abs(fingers[0].position.x - fingers[1].position.x)
                         if (ids == previousIds && distance >= minimumDistance && previousDistance >= minimumDistance) {
-                            currentZoomChange((currentZoom * distance / previousDistance).coerceIn(1f, currentMaxZoom))
+                            currentZoomChange(distance / previousDistance)
                         }
                         previousDistance = distance
                         previousIds = ids
@@ -70,9 +78,10 @@ internal fun Modifier.plotNavigation(
                     accumulatedX += deltaX
                     accumulatedY += change.position.y - lastPosition.y
                     lastPosition = change.position
-                    if (!dragging && abs(accumulatedX) > viewConfiguration.touchSlop && abs(accumulatedX) > abs(accumulatedY)) {
+                    if (!dragging && abs(accumulatedX) > slop && abs(accumulatedX) > abs(accumulatedY)) {
+                        if (mouse) currentContact()
                         dragging = true
-                        deltaX = accumulatedX - sign(accumulatedX) * viewConfiguration.touchSlop
+                        deltaX = accumulatedX - sign(accumulatedX) * slop
                     }
                     if (dragging) {
                         // Leftward image movement exposes higher RF frequencies.

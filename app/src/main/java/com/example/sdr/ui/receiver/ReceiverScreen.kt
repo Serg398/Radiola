@@ -447,8 +447,10 @@ internal fun ReceiverScreen(
                                     encoderRotating = false
                                     presentation.activateFavorite(station) { selected = "Receiver" }
                                 },
-                                navigation = ReceiverPlotNavigation(effectiveZoom, maxWaterfallZoom,
-                                    onStep = step, onZoom = { zoom = it }, onContact = {
+                                navigation = ReceiverPlotNavigation(
+                                    onStep = step,
+                                    onZoomBy = { factor -> zoom = (zoom * factor).coerceIn(1f, maxWaterfallZoom) },
+                                    onContact = {
                                         encoderBrakeRequest++
                                         encoderRotating = false
                                         frequencyMotion.snapTo(latestFrequencyHz.toDouble())

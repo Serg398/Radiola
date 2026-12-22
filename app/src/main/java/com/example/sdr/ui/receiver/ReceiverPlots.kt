@@ -78,8 +78,7 @@ internal data class ReceiverPlotState(
 )
 
 internal data class ReceiverPlotNavigation(
-    val zoom: Float, val maximumZoom: Float,
-    val onStep: (Long) -> Unit, val onZoom: (Float) -> Unit, val onContact: () -> Unit,
+    val onStep: (Long) -> Unit, val onZoomBy: (Float) -> Unit, val onContact: () -> Unit,
 )
 
 @Composable
@@ -130,8 +129,7 @@ internal fun ReceiverPlots(
             )
             Column(
                 Modifier.fillMaxWidth().weight(1f).plotNavigation(
-                    state.spanHz, navigation.zoom, navigation.maximumZoom,
-                    navigation.onStep, navigation.onZoom, navigation.onContact
+                    state.spanHz, navigation.onStep, navigation.onZoomBy, navigation.onContact
                 )
             ) {
                 if (state.showSpectrum) {

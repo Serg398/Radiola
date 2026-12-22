@@ -5,7 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import com.example.sdr.ui.panAndZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -119,17 +118,15 @@ private fun SstvPicture(image: SstvImage) {
     var zoom by remember(width, height) { mutableFloatStateOf(1f) }
     var pan by remember(width, height) { mutableStateOf(Offset.Zero) }
     Image(image.bitmap.asImageBitmap(), stringResource(R.string.ui_sstv_image),
-        modifier = Modifier.fillMaxSize().pointerInput(width, height) {
-            detectTransformGestures { centroid, movement, factor, _ ->
-                val fit = minOf(size.width.toFloat() / width, size.height.toFloat() / height)
-                val next = (zoom * factor).coerceIn(1f, 12f)
-                val focus = centroid - Offset(size.width / 2f, size.height / 2f)
-                val candidate = (pan - focus) * (next / zoom) + focus + movement
-                val limitX = maxOf(0f, (width * fit * next - size.width) / 2)
-                val limitY = maxOf(0f, (height * fit * next - size.height) / 2)
-                pan = Offset(candidate.x.coerceIn(-limitX, limitX), candidate.y.coerceIn(-limitY, limitY))
-                zoom = next
-            }
+        modifier = Modifier.fillMaxSize().panAndZoom { size, centroid, movement, factor ->
+            val fit = minOf(size.width.toFloat() / width, size.height.toFloat() / height)
+            val next = (zoom * factor).coerceIn(1f, 12f)
+            val focus = centroid - Offset(size.width / 2f, size.height / 2f)
+            val candidate = (pan - focus) * (next / zoom) + focus + movement
+            val limitX = maxOf(0f, (width * fit * next - size.width) / 2)
+            val limitY = maxOf(0f, (height * fit * next - size.height) / 2)
+            pan = Offset(candidate.x.coerceIn(-limitX, limitX), candidate.y.coerceIn(-limitY, limitY))
+            zoom = next
         }.graphicsLayer {
             scaleX = zoom
             scaleY = zoom

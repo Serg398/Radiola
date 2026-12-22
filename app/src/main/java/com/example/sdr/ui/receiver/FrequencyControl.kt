@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
+import com.example.sdr.ui.tuningWheel
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -128,9 +130,15 @@ internal fun FrequencyControl(
                 }
                 Text("✓", Modifier.clickable { if (applyInput()) onEditingChange(false) }, color = RadiolaColors.primary, fontSize = 36.sp)
             } else {
-                var digitLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                var digitLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 var pressedDigit by remember { mutableStateOf<Rect?>(null) }
                 val digitStep by rememberUpdatedState(step)
+                fun TextLayoutResult.digitAt(x: Float): Int? {
+                    return paddedFrequency.indices.firstOrNull { index ->
+                        val bounds = getBoundingBox(index)
+                        x >= bounds.left && x < bounds.right
+                    }
+                }
                 Text(
                     frequencyLabel,
                     Modifier.drawBehind {
@@ -138,16 +146,13 @@ internal fun FrequencyControl(
                             drawRoundRect(RadiolaColors.primary.copy(alpha = .12f), bounds.topLeft, bounds.size,
                                 CornerRadius(4.dp.toPx()))
                         }
-                    }.pointerInput(paddedFrequency) {
+                    }.tuningWheel(stepAt = { point ->
+                        digitLayout?.digitAt(point.x)?.let { frequencyDigitStep(paddedFrequency, it) }
+                    }, onStep = step).pointerInput(paddedFrequency) {
                         detectTapGestures(
                             onPress = { point ->
                                 val layout = digitLayout
-                                val index = layout?.let {
-                                    paddedFrequency.indices.firstOrNull { i ->
-                                        val bounds = it.getBoundingBox(i)
-                                        point.x >= bounds.left && point.x < bounds.right
-                                    }
-                                }
+                                val index = layout?.digitAt(point.x)
                                 if (index != null && frequencyDigitStep(paddedFrequency, index) != null) {
                                     val bounds = layout.getBoundingBox(index)
                                     val top = if (point.y < size.height / 2f) 0f else size.height / 2f
@@ -157,11 +162,7 @@ internal fun FrequencyControl(
                             },
                             onLongPress = { onEditingChange(true) },
                             onTap = { point ->
-                                val layout = digitLayout ?: return@detectTapGestures
-                                val index = paddedFrequency.indices.firstOrNull { index ->
-                                    val bounds = layout.getBoundingBox(index)
-                                    point.x >= bounds.left && point.x < bounds.right
-                                } ?: return@detectTapGestures
+                                val index = digitLayout?.digitAt(point.x) ?: return@detectTapGestures
                                 val delta = frequencyDigitStep(paddedFrequency, index) ?: return@detectTapGestures
                                 digitStep(if (point.y < size.height / 2f) delta else -delta)
                             },

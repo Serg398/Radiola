@@ -9,7 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import com.example.sdr.ui.panAndZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -188,7 +188,7 @@ internal fun WebSdrMap(
     Box(modifier.clipToBounds().background(Brush.verticalGradient(listOf(RadiolaColors.adaptive(Color(0xFFEAF2FC), Color(0xFF111D24)), RadiolaColors.adaptive(Color(0xFFDFEBFA), Color(0xFF080F15)))))
         .border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))) {
         if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { viewport = it }
-            .pointerInput(Unit) { detectTransformGestures { centroid, pan, scale, _ -> transform(scale, pan, centroid) } }
+            .panAndZoom { _, centroid, pan, scale -> transform(scale, pan, centroid) }
             .pointerInput(tapRadius) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
                 onTap = { tap ->
