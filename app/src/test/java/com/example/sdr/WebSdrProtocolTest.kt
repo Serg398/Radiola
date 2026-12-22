@@ -103,6 +103,20 @@ class WebSdrProtocolTest {
         assertArrayEquals(ShortArray(128), blocks[1])
     }
 
+    @Test fun bandSwitchSilenceAllowsOnlyOneTrailingZeroAndResumesAudio() {
+        val decoder = WebSdrAudioDecoder()
+        val silence = ByteArray(3) { 0x84.toByte() }
+        val blocks = mutableListOf<ShortArray>()
+        decoder.decode(silence + byteArrayOf(0)) { _, samples -> blocks += samples }
+        assertEquals(3, blocks.size)
+        blocks.forEach { assertArrayEquals(ShortArray(128), it) }
+        decoder.decode(byteArrayOf(0x80.toByte()) + ByteArray(128) { 0xd5.toByte() }) { _, samples -> blocks += samples }
+        assertArrayEquals(ShortArray(128) { 8 }, blocks.last())
+        for (tail in listOf(byteArrayOf(1), byteArrayOf(0, 0))) {
+            assertThrows(IllegalArgumentException::class.java) { decoder.decode(silence + tail) { _, _ -> } }
+        }
+    }
+
     @Test fun malformedPacketsFailWithoutReadingPastTheBuffer() {
         assertThrows(IllegalArgumentException::class.java) { WebSdrAudioDecoder().decode(byteArrayOf(0x81.toByte())) { _, _ -> } }
         assertThrows(IllegalArgumentException::class.java) { WebSdrWaterfallDecoder().decode(byteArrayOf(0xff.toByte())) }

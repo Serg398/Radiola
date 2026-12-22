@@ -58,7 +58,13 @@ internal class WebSdrAudioDecoder {
                 }
                 tag == 0x82 -> { available(3); quantizer = (byte(offset + 1) shl 8) or byte(offset + 2); offset += 3 }
                 tag == 0x83 -> { available(2); flags = byte(offset + 1); offset += 2 }
-                tag == 0x84 -> { output(sampleRate, ShortArray(128)); reset(); offset++ }
+                tag == 0x84 -> {
+                    output(sampleRate, ShortArray(128))
+                    reset()
+                    offset++
+                    // A band change can end the silence sequence with a single NUL padding byte.
+                    if (offset == data.lastIndex && byte(offset) == 0) return
+                }
                 tag == 0x85 || tag == 0x87 -> { available(7); offset += 7 }
                 tag == 0x86 -> offset++
                 tag < 0x80 || tag in 0x90..0xdf -> {

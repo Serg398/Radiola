@@ -33,7 +33,19 @@ class WebSdrLifecycleTest {
         fail(label)
     }
 
-    @Test fun streamsSurviveViewportChangesWaterFailureAndActivityRecreation() {
+    @Test fun streamsSurviveViewportChangesWaterFailureAndActivityRecreation() =
+        checkStreams()
+
+    @Test fun retriesWithoutVersionOnlyForRejectedRequestsAndDoesNotRememberIt() =
+        checkStreams(rejection = 422)
+
+    @Test fun temporaryServerFailureKeepsVersionOnRetry() =
+        checkStreams(rejection = 503)
+
+    private fun checkStreams(rejection: Int? = null) {
+        val audioPaths = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val versioned = "/~~stream?v=11"
+        val plain = "/~~stream"
         val server = MockWebServer()
         val timer = Executors.newSingleThreadScheduledExecutor()
         val waterSockets = ConcurrentHashMap<WebSocket, Pair<Int, Int>>()
@@ -65,7 +77,15 @@ class WebSdrLifecycleTest {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
                 request.path!!.endsWith("bandinfo.js") -> MockResponse().setBody(
                     "var bandinfo=[{centerfreq:50000,samplerate:100000,vfo:7100,maxzoom:5,maxlinbw:12,name:'Test'}];")
-                request.path!!.startsWith("/~~stream") -> MockResponse().withWebSocketUpgrade(audioListener())
+                request.path!!.startsWith("/~~stream") -> {
+                    val path = requireNotNull(request.path)
+                    audioPaths.add(path)
+                    when {
+                        rejection == 422 && path == versioned -> MockResponse().setResponseCode(422)
+                        rejection == 503 && audioPaths.size == 1 -> MockResponse().setResponseCode(503)
+                        else -> MockResponse().withWebSocketUpgrade(audioListener())
+                    }
+                }
                 else -> MockResponse().withWebSocketUpgrade(waterListener())
             }
         }
@@ -113,6 +133,12 @@ class WebSdrLifecycleTest {
                 val audioCount = audioConnections.get()
                 soundSockets.toList().forEach { it.close(1011, "test audio failure") }
                 await("Audio did not reconnect") { audioConnections.get() > audioCount && owned.state == ReceiverConnectionState.Connected }
+                val expected = when (rejection) {
+                    422 -> listOf(versioned, plain, versioned, plain)
+                    503 -> listOf(versioned, versioned, versioned)
+                    else -> listOf(versioned, versioned)
+                }
+                assertEquals(expected, audioPaths.toList())
                 main { owned.tune(oldFrequency); owned.requestMode(oldMode) }
                 soundSockets.toList().forEach { it.close(1011, "test cancel retry") }
                 await("Audio retry was not scheduled") { owned.state == ReceiverConnectionState.Connecting }

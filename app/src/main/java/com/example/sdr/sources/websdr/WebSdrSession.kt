@@ -207,12 +207,15 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
             .header("Origin", "${host.scheme}://${host.host}${if (host.port == 80 || host.port == 443) "" else ":${host.port}"}")
             .build()
     }
-    private fun openAudio() {
+    private fun openAudio(versioned: Boolean = true) {
         val epoch = ++audioGeneration; val token = generation
         sound?.cancel(); output?.close(); tuning.clear()
         audioPlaying = false; lastAudioAt = 0; audioOpenedAt = SystemClock.elapsedRealtime()
-        fun reportFailure(message: String) = publish(token) {
-            if (epoch == audioGeneration) recoverAudio(message)
+        fun reportFailure(message: String, httpStatus: Int? = null) = publish(token) {
+            if (epoch != audioGeneration) return@publish
+            // Only a rejected handshake can trigger one immediate attempt without the version.
+            if (versioned && (httpStatus == 400 || httpStatus == 422)) openAudio(versioned = false)
+            else recoverAudio(message)
         }
         val ownedOutput = WebSdrAudioOutput(
             plugins = plugins,
@@ -222,7 +225,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                     audioAttempt = 0; reconnectAttempt = 0
                     Log.i("WebSdrConnection", "Audio playing; waterfall recovery is independent")
                 }
-            } }, onError = ::reportFailure,
+            } }, onError = { reportFailure(it) },
             onSignal = { value -> publish(token) { if (epoch == audioGeneration) signalDbm = value } },
             squelchSetting = { squelchSetting },
             onSquelchOpen = { value -> if (value != squelchOpen) publish(token) {
@@ -236,7 +239,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                 }
             })
         output = ownedOutput
-        sound = WebSdrAudioStream(client, socketRequest("/~~stream"),
+        sound = WebSdrAudioStream(client, socketRequest(if (versioned) "/~~stream?v=11" else "/~~stream"),
             onOpen = { publish(token) { if (epoch == audioGeneration) { sendTuning(); tuning.flush() } } },
             onAudio = { rate, samples, signal ->
                 if (generation == token && audioGeneration == epoch) {

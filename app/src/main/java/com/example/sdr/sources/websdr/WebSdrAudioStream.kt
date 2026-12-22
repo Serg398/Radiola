@@ -12,7 +12,7 @@ internal class WebSdrAudioStream(client: OkHttpClient, request: Request,
     private val onOpen: () -> Unit,
     private val onAudio: (Int, ShortArray, Float?) -> Unit,
     private val onRate: (Int) -> Unit,
-    private val onFailure: (String) -> Unit,
+    private val onFailure: (message: String, httpStatus: Int?) -> Unit,
 ) {
     @Volatile private var closed = false
     private val decoder = WebSdrAudioDecoder()
@@ -32,13 +32,13 @@ internal class WebSdrAudioStream(client: OkHttpClient, request: Request,
                     meterAt = now
                     onRate(decoder.sampleRate)
                 }
-            } catch (error: Exception) { if (!closed) onFailure("Invalid server audio: ${error.message}") }
+            } catch (error: Exception) { if (!closed) onFailure("Invalid server audio: ${error.message}", null) }
         }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            if (!closed) onFailure("Audio connection lost")
+            if (!closed) onFailure("Audio connection lost", response?.code)
         }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            if (!closed) onFailure("Audio connection closed")
+            if (!closed) onFailure("Audio connection closed", null)
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, null) }
     })

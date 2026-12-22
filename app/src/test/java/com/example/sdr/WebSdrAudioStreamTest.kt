@@ -30,7 +30,7 @@ class WebSdrAudioStreamTest {
         val stream = WebSdrAudioStream(client, Request.Builder().url(server.url("/")).build(),
             onOpen = {}, onAudio = { rate, samples, _ ->
                 if (rate == 8000 && samples.isNotEmpty()) received.countDown()
-            }, onRate = {}, onFailure = { failures.incrementAndGet() })
+            }, onRate = {}, onFailure = { _, _ -> failures.incrementAndGet() })
         try {
             assertTrue(received.await(3, TimeUnit.SECONDS))
             stream.cancel()
