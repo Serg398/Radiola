@@ -169,8 +169,9 @@ internal fun WebSdrMap(
         val ratio = next / zoom
         val offset = anchor - Offset(viewport.width / 2f, viewport.height / 2f)
         val unit = min(viewport.width / 360f, viewport.height / 180f) * next
-        val limitX = (unit * 180f - viewport.width / 2f).coerceAtLeast(0f)
-        val limitY = (unit * 90f - viewport.height / 2f).coerceAtLeast(0f)
+        // Keep the viewport center on the world, even when the whole map fits.
+        val limitX = unit * 180f
+        val limitY = unit * 90f
         panX = ((panX - offset.x) * ratio + offset.x + delta.x)
             .coerceIn(-limitX, limitX)
         panY = ((panY - offset.y) * ratio + offset.y + delta.y)
