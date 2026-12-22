@@ -80,6 +80,51 @@ class WebSdrProtocolTest {
         assertFalse(capture.hasRemaining())
     }
 
+    @Test fun wfc4FallbackOnFirstUnsupportedIndependentRowOnly() {
+        val decoder = WebSdrWaterfallDecoder(width = 4, format = WaterfallFormat.WFC4)
+        // k=15 and a first residual outside the level range in both layouts.
+        assertNull(decoder.decode(byteArrayOf(0x7e, 0x7f, -1))) // dependent
+        repeat(5) {
+            assertNull(decoder.decode(byteArrayOf(0x80.toByte()))) // truncated
+            assertNull(decoder.decode(byteArrayOf(-1, 2, 4, 0))) // metadata
+            assertFalse(decoder.unsupportedWfc4)
+        }
+        assertNull(decoder.decode(byteArrayOf(-2, 0x7f, -1)))
+        assertTrue(decoder.unsupportedWfc4)
+    }
+
+    @Test fun validWfc4RowRulesOutFallbackEvenAfterPositionReset() {
+        val decoder = WebSdrWaterfallDecoder(width = 4, format = WaterfallFormat.WFC4)
+        val malformed = byteArrayOf(-2, 0x7f, -1)
+        assertNotNull(decoder.decode(byteArrayOf(0x8a.toByte(), 8)))
+        decoder.decode(byteArrayOf(-1, 1, 2, 0, 0, 0, 0, 0))
+        repeat(5) { assertNull(decoder.decode(malformed)) }
+        assertFalse(decoder.unsupportedWfc4)
+    }
+
+    @Test fun ambiguousWfc4HeaderKeepsBothPredictorsUntilNextRow() {
+        val decoder = WebSdrWaterfallDecoder(width = 4, format = WaterfallFormat.WFC4)
+        // Classic reads one run of four. Flagged reads residuals 0, +1, -1, 0.
+        assertArrayEquals(IntArray(4) { -100 }, decoder.decode(byteArrayOf(-120, -120)))
+        // Only flagged can repeat the complete row with this packet.
+        assertArrayEquals(intArrayOf(-100, -99, -100, -100), decoder.decode(byteArrayOf(4, 0x40)))
+    }
+
+    @Test fun wfc4RunFlagCanChangeBetweenRows() {
+        val decoder = WebSdrWaterfallDecoder(width = 4, format = WaterfallFormat.WFC4)
+        val expected = intArrayOf(-99, -99, -100, -100)
+        // Intra, k=1, no runs, residuals +1, 0, -1, 0.
+        val intra = byteArrayOf(0x8a.toByte(), 8)
+        val repeatRow = byteArrayOf(4, 0x40) // Inter, k=0, one run of four.
+        assertArrayEquals(expected, decoder.decode(intra))
+        assertArrayEquals(expected, decoder.decode(repeatRow))
+        assertNull(decoder.decode(intra + 0.toByte()))
+        assertNull(decoder.decode(repeatRow))
+        assertArrayEquals(expected, decoder.decode(intra))
+        decoder.decode(byteArrayOf(-1, 1, 2, 0, 0, 0, 0, 0))
+        assertArrayEquals(IntArray(4) { -100 }, decoder.decode(repeatRow))
+    }
+
     @Test fun wfc4RejectsInvalidRunsAndTruncationAndResetsPrediction() {
         val decoder = WebSdrWaterfallDecoder(width = 1, format = WaterfallFormat.WFC4)
         // Inter, k=0, residual +1. A zero run then repeats the previous level.
