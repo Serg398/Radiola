@@ -125,13 +125,36 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
     fun heading(label: String, column: FavoriteSort) = label + if (sort == column) {
         if (descending) " \u2193" else " \u2191"
     } else ""
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.ui_favorites), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
-            listOf<ReceiverSource?>(null, *ReceiverSource.entries.toTypedArray()).forEach { source ->
-                Text(source?.storedValue ?: stringResource(R.string.ui_all), color = if (source == ReceiverSource.USB && !usbConnected) C.secondaryText.copy(alpha = .38f)
-                    else if (filter == source) C.primary else C.secondaryText,
-                    fontSize = 12.sp, modifier = Modifier.clickable { filter = source }.padding(horizontal = 10.dp, vertical = 10.dp))
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.ui_favorites),
+                modifier = Modifier.weight(1f),
+                color = C.text, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            val sources = remember { listOf(null) + ReceiverSource.entries }
+            sources.forEach { source ->
+                val active = filter == source
+                Text(
+                    source?.storedValue ?: stringResource(R.string.ui_all),
+                    modifier = Modifier.clickable { filter = source }
+                        .padding(vertical = 4.dp)
+                        .background(if (active) C.primaryTint else Color.Transparent, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    color = when {
+                        active -> C.primary
+                        source == ReceiverSource.USB && !usbConnected -> C.secondaryText.copy(alpha = .38f)
+                        else -> C.secondaryText
+                    },
+                    fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1,
+                )
             }
         }
         presentation.favoriteError?.let { Text(receiverMessage(it), color = C.warning, fontSize = 12.sp) }
@@ -140,7 +163,7 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
             val tableWidth = maxOf(maxWidth, 680.dp)
             Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                 Column(Modifier.width(tableWidth).fillMaxHeight()) {
-                    Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
                         FavoriteCell(heading(stringResource(R.string.ui_name), FavoriteSort.NAME), Modifier.weight(FavoriteColumns.nameWeight).clickable { sortBy(FavoriteSort.NAME) }, header = true, active = sort == FavoriteSort.NAME)
                         FavoriteCell(heading(stringResource(R.string.ui_frequency), FavoriteSort.FREQUENCY), Modifier.width(FavoriteColumns.frequency).clickable { sortBy(FavoriteSort.FREQUENCY) }, header = true,
                             active = sort == FavoriteSort.FREQUENCY, right = true)
@@ -159,10 +182,10 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
                             val loading = presentation.applyingFavorite == value.id
                             val enabled = presentation.applyingFavorite == null
                             val actionDescription = stringResource(R.string.ui_actions_for, value.name)
-                            Row(Modifier.fillMaxWidth().height(44.dp)
+                            Row(Modifier.fillMaxWidth().height(40.dp)
                                 .background(if (loading) C.primary.copy(alpha = .07f) else Color.Transparent)
-                                .clickable(enabled = enabled) { onActivate(); presentation.activateFavorite(value, onClose) }
-                                .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                .clickable(enabled = enabled) { onActivate(); presentation.activateFavorite(value, onClose) },
+                                verticalAlignment = Alignment.CenterVertically) {
                                 FavoriteCell(value.name, Modifier.weight(FavoriteColumns.nameWeight), color = C.text)
                                 FavoriteCell(String.format(Locale.US, "%.6f", value.frequencyHz / 1e6) + " " + stringResource(R.string.ui_mhz),
                                     Modifier.width(FavoriteColumns.frequency), color = C.primary, right = true, numeric = true)
@@ -183,7 +206,7 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
                                     contentAlignment = Alignment.Center) {
                                     if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = C.primary, strokeWidth = 1.5.dp)
                                     else {
-                                        Text("\u22ee", color = if (menu) C.primary else C.secondaryText, fontSize = 21.sp,
+                                        Text("\u22ee", color = if (menu) C.primary else C.secondaryText, fontSize = 18.sp, lineHeight = 20.sp,
                                             modifier = Modifier.fillMaxSize().semantics { contentDescription = actionDescription }
                                                 .clickable(enabled = enabled) { menu = true }.wrapContentSize())
                                         DropdownMenu(menu, onDismissRequest = { menu = false },
