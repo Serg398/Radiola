@@ -83,7 +83,9 @@ internal fun WebSdrMap(
 
     val openWebRx = source == ReceiverSource.OPEN_WEB_RX
     val directory = remember { WebSdrDirectory(context.applicationContext) }
-    var mapReceivers by remember { mutableStateOf<List<WebSdrReceiver>>(emptyList()) }
+    var mapReceivers by remember(source) {
+        mutableStateOf(if (openWebRx) listOf(OpenWebRxDirectory.defaultReceiver) else emptyList())
+    }
     var loading by remember { mutableStateOf(true) }
     var directoryFailed by remember { mutableStateOf(false) }
     var cached by remember { mutableStateOf(false) }
@@ -94,7 +96,7 @@ internal fun WebSdrMap(
         directoryFailed = false
         try {
             val saved = withContext(Dispatchers.IO) { if (openWebRx) OpenWebRxDirectory.snapshot else directory.cached() }
-            if (saved != null && mapReceivers.isEmpty()) {
+            if (saved != null && updatedAt == 0L) {
                 mapReceivers = saved.receivers; updatedAt = saved.updatedAt; cached = !openWebRx
             }
             if (refresh > 0 || saved == null || (!openWebRx && System.currentTimeMillis() - saved.updatedAt !in 0L..120_000L)) {
@@ -102,7 +104,7 @@ internal fun WebSdrMap(
                 mapReceivers = live.receivers; updatedAt = live.updatedAt; cached = false
             }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { directoryFailed = true; cached = mapReceivers.isNotEmpty() }
+        catch (_: Exception) { directoryFailed = true; cached = updatedAt != 0L }
         finally { loading = false }
     }
     var land by remember { mutableStateOf<List<Path>>(emptyList()) }
@@ -119,6 +121,12 @@ internal fun WebSdrMap(
     var panX by rememberSaveable { mutableFloatStateOf(0f) }
     var panY by rememberSaveable { mutableFloatStateOf(0f) }
     var selectedUrl by rememberSaveable { mutableStateOf(selectedReceiverUrl) }
+    LaunchedEffect(selectedReceiverUrl) {
+        if (openWebRx) selectedUrl = selectedReceiverUrl
+    }
+    var focusDefault by rememberSaveable {
+        mutableStateOf(openWebRx && selectedReceiverUrl == OpenWebRxDirectory.defaultReceiver.url)
+    }
     val currentSelectionCallback by rememberUpdatedState(onReceiverSelected)
     fun selectReceiver(receiver: WebSdrReceiver?) {
         selectedUrl = receiver?.url
@@ -172,7 +180,16 @@ internal fun WebSdrMap(
     }
     Box(modifier.clipToBounds().background(Brush.verticalGradient(listOf(RadiolaColors.adaptive(Color(0xFFEAF2FC), Color(0xFF111D24)), RadiolaColors.adaptive(Color(0xFFDFEBFA), Color(0xFF080F15)))))
         .border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))) {
-        if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { viewport = it }
+        if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { size ->
+            viewport = size
+            if (focusDefault && size.width > 0 && size.height > 0) {
+                focusDefault = false
+                val site = OpenWebRxDirectory.defaultReceiver
+                val initialZoom = 8f
+                val unit = min(size.width / 360f, size.height / 180f) * initialZoom
+                transform(initialZoom, Offset(-site.lon * unit, site.lat * unit))
+            }
+        }
             .pointerInput(Unit) { detectTransformGestures { centroid, pan, scale, _ -> transform(scale, pan, centroid) } }
             .pointerInput(tapRadius) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
@@ -285,6 +302,7 @@ internal fun WebSdrMap(
                     Text(when {
                         loadFailed -> stringResource(R.string.ui_map_unavailable)
                         loading -> stringResource(R.string.ui_loading_receivers)
+                        directoryFailed && openWebRx && !cached -> stringResource(R.string.ui_directory_unavailable)
                         directoryFailed && mapReceivers.isEmpty() -> stringResource(R.string.ui_load_receivers_failed)
                         directoryFailed -> stringResource(R.string.ui_update_failed_saved, mapReceivers.size)
                         else -> listOfNotNull(stringResource(R.string.ui_receiver_count, mapReceivers.size), time).joinToString(" · ")

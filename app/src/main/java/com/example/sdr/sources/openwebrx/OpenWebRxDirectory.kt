@@ -10,6 +10,29 @@ import org.json.JSONTokener
 
 /** Receiverbook embeds map data as JSON. Keep the snapshot in memory only. */
 internal object OpenWebRxDirectory {
+    // Available before Receiverbook loads, including when the directory is offline.
+    val defaultReceiver = WebSdrReceiver(
+        "https://sdr-serpuhov.ru/", "Серпуховский WEB SDR", "RUSSIA, Serpuhov",
+        37.42725f, 54.91773f, null, emptyList(),
+    )
+
+    fun initialReceiver(url: String?, name: String?): WebSdrReceiver {
+        if (url.isNullOrBlank() || isDefault(url)) return defaultReceiver
+        return WebSdrReceiver(url, name.orEmpty(), "", 0f, 0f, null, emptyList())
+    }
+
+    private val defaultAddress = defaultReceiver.url.trimEnd('/')
+    private fun isDefault(url: String) = url.trimEnd('/').equals(defaultAddress, ignoreCase = true)
+
+    fun withDefault(receivers: List<WebSdrReceiver>): List<WebSdrReceiver> = buildList {
+        var site = defaultReceiver
+        for (receiver in receivers) {
+            if (isDefault(receiver.url)) site = receiver.copy(url = defaultReceiver.url)
+            else add(receiver)
+        }
+        add(site)
+    }
+
     @Volatile var snapshot: WebSdrDirectorySnapshot? = null
         private set
 
@@ -31,7 +54,7 @@ internal object OpenWebRxDirectory {
                 result.toString()
             }
         } finally { connection.disconnect() }
-        return WebSdrDirectorySnapshot(parse(text), System.currentTimeMillis()).also { snapshot = it }
+        return WebSdrDirectorySnapshot(withDefault(parse(text)), System.currentTimeMillis()).also { snapshot = it }
     }
 
     fun parse(html: String): List<WebSdrReceiver> {

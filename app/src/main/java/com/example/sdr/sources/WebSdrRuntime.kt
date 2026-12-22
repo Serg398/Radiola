@@ -8,6 +8,7 @@ import com.example.sdr.RadiolaApplication
 import com.example.sdr.WebSdrService
 import com.example.sdr.receiver.OnlineReceiverSession
 import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.sources.openwebrx.OpenWebRxDirectory
 import com.example.sdr.sources.openwebrx.OpenWebRxSession
 import com.example.sdr.sources.websdr.WebSdrReceiver
 import com.example.sdr.sources.websdr.WebSdrSession
@@ -30,9 +31,9 @@ internal class WebSdrRuntime(private val context: Context) {
         private set
     var startError by mutableStateOf<String?>(null)
         private set
-    var openWebRxReceiver by mutableStateOf(preferences.getString("openwebrx_url", null)?.let {
-        WebSdrReceiver(it, preferences.getString("openwebrx_name", "").orEmpty(), "", 0f, 0f, null, emptyList())
-    })
+    var openWebRxReceiver by mutableStateOf(OpenWebRxDirectory.initialReceiver(
+        preferences.getString("openwebrx_url", null), preferences.getString("openwebrx_name", null)
+    ))
         private set
     internal var serviceOwner: Any? = null
     fun selectSource(value: ReceiverSource) {
@@ -43,8 +44,9 @@ internal class WebSdrRuntime(private val context: Context) {
     }
     fun selectPage(value: String) { page = value }
     fun selectOpenWebRx(receiver: WebSdrReceiver?) {
-        if (source == ReceiverSource.OPEN_WEB_RX && openWebRxReceiver?.url != receiver?.url) disconnect()
-        openWebRxReceiver = receiver
+        val next = receiver ?: OpenWebRxDirectory.defaultReceiver
+        if (source == ReceiverSource.OPEN_WEB_RX && openWebRxReceiver.url != next.url) disconnect()
+        openWebRxReceiver = next
         preferences.edit {
             putString("openwebrx_url", receiver?.url)
             putString("openwebrx_name", receiver?.name)
@@ -59,8 +61,8 @@ internal class WebSdrRuntime(private val context: Context) {
         receiverUrl = url; receiverName = name
         preferences.edit { putString("server_url", receiverUrl).putString("server_name", receiverName) }
     }
-    private val selectedUrl get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver?.url else receiverUrl
-    val selectedName get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver?.name.orEmpty() else receiverName
+    private val selectedUrl get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver.url else receiverUrl
+    val selectedName get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver.name else receiverName
     fun connect() {
         if (selectedUrl == null || pending || session.active) return
         pending = true; startError = null; page = "Radio"
