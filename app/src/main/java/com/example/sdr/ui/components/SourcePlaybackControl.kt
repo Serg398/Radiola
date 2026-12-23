@@ -51,6 +51,7 @@ internal fun AdaptiveButtonLabel(
 internal fun SourcePlaybackControl(
     source: ReceiverSource,
     onSourceChange: (ReceiverSource) -> Unit,
+    onInternetSelect: () -> Unit,
     connected: Boolean,
     action: String,
     enabled: Boolean,
@@ -112,11 +113,9 @@ internal fun SourcePlaybackControl(
                 }
                 val selected = source.takeUnless { serverSelected }
                 CompactMenuEntry(rtlSdrLabel, selected == ReceiverSource.USB) { select(ReceiverSource.USB) }
-                CompactMenuEntry(ReceiverSource.WEB_SDR.storedValue, selected == ReceiverSource.WEB_SDR) {
-                    select(ReceiverSource.WEB_SDR)
-                }
-                CompactMenuEntry(ReceiverSource.OPEN_WEB_RX.storedValue, selected == ReceiverSource.OPEN_WEB_RX) {
-                    select(ReceiverSource.OPEN_WEB_RX)
+                CompactMenuEntry(stringResource(R.string.internet_sdr), selected?.online == true) {
+                    expanded = false
+                    onInternetSelect()
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), color = RadiolaColors.border)
                 CompactMenuEntry(clientLabel, selected == ReceiverSource.RTL_TCP) { select(ReceiverSource.RTL_TCP) }

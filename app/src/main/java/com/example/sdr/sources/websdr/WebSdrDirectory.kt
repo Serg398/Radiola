@@ -1,5 +1,6 @@
 package com.example.sdr.sources.websdr
 
+import com.example.sdr.receiver.ReceiverSource
 import android.content.Context
 import android.util.AtomicFile
 import java.io.File
@@ -12,7 +13,11 @@ internal data class WebSdrBand(val lowMHz: Double, val highMHz: Double, val ante
 internal data class WebSdrReceiver(
     val url: String, val name: String, val location: String,
     val lon: Float, val lat: Float, val users: Int?, val bands: List<WebSdrBand>,
-)
+    val source: ReceiverSource = ReceiverSource.WEB_SDR,
+) {
+    val located get() = lat.isFinite() && lon.isFinite()
+    val key = "${source.storedValue}:$url"
+}
 internal data class WebSdrDirectorySnapshot(val receivers: List<WebSdrReceiver>, val updatedAt: Long)
 
 /** Network/cache operations run on Dispatchers.IO. Only validated responses replace the cache. */

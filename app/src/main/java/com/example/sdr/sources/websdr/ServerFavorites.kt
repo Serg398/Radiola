@@ -39,16 +39,16 @@ internal class ServerFavorites(context: Context, source: ReceiverSource) {
     }
 }
 
-internal class ServerGroups(receivers: List<WebSdrReceiver>, urls: Set<String>) {
+internal class ServerGroups(receivers: List<WebSdrReceiver>, keys: Set<String>) {
     val favorites: List<WebSdrReceiver>
     val ordered: List<WebSdrReceiver>
 
     init {
-        if (urls.isEmpty()) {
+        if (keys.isEmpty()) {
             favorites = emptyList()
             ordered = receivers
         } else {
-            val (pinned, others) = receivers.partition { it.url in urls }
+            val (pinned, others) = receivers.partition { it.key in keys }
             favorites = pinned
             ordered = pinned + others
         }

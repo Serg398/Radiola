@@ -167,15 +167,17 @@ internal fun ReceiverScreen(
     LaunchedEffect(tunedHz, editingFrequency) {
         if (!editingFrequency) remoteInput = "%.6f".format(Locale.US, tunedHz / 1_000_000.0)
     }
-    var zoom by remember { mutableFloatStateOf(1f) }
+    val remoteBand = if (remote) webSession.bands.getOrNull(webSession.currentBand) else null
+    val localZoom = remember { mutableFloatStateOf(1f) }
+    var zoom by if (remote) {
+        remember(webSession, webSession.active, remoteBand) { mutableFloatStateOf(1f) }
+    } else localZoom
     val onlineFrame = remember(webSession) { androidx.compose.runtime.derivedStateOf { webSession.frame } }
     val activeSpectrum = if (remote) onlineFrame else plots.spectrumState
     val activeHistory = if (remote) webSession.waterfallHistory else plots.waterfallHistory
-    val captureSpanHz = if (remote) webSession.bands.getOrNull(webSession.currentBand)?.spanHz
-        ?: plots.spectrumSpanHz else plots.spectrumSpanHz
+    val captureSpanHz = remoteBand?.spanHz ?: plots.spectrumSpanHz
     val maxWaterfallZoom = if (remote) maxOf(1f, captureSpanHz / 10_000f) else 16f
     val effectiveZoom = zoom.coerceIn(1f, maxWaterfallZoom)
-    LaunchedEffect(maxWaterfallZoom) { zoom = zoom.coerceIn(1f, maxWaterfallZoom) }
     val visibleSpanHz = (captureSpanHz / effectiveZoom).roundToInt().coerceAtLeast(1)
     LaunchedEffect(webSession, radio.receiverSquelch) { webSession.squelchSetting = radio.receiverSquelch }
     val receiving = uiState.receiving
@@ -217,7 +219,6 @@ internal fun ReceiverScreen(
     // Both sources move the RF image under the same fixed tuning cursor.
     val visibleCenterHz = if (encoderRotating) displayFrequencyHz else tunedHz.toDouble()
     // The history survives navigation, but is replaced on a new WebSDR band or OpenWebRX profile.
-    val remoteBand = webSession.bands.getOrNull(webSession.currentBand)
     val needsLevels = display.automaticDisplay || (remote && remoteBand?.waterfallFormat == WaterfallFormat.WFC4)
     val automaticLevels = remember(activeHistory, needsLevels) {
         if (needsLevels) AutomaticDisplayLevels() else null
@@ -232,6 +233,21 @@ internal fun ReceiverScreen(
     }
     val channelOffsetHz = 0L
     val passbandOffsetHz = (if (remote) webSession.passbandOffsetHz else activeMode.offsetForBandwidth(activeBandwidth)).toLong()
+    fun changeSource(target: ReceiverSource) {
+        if (target != source || serverMode) {
+            if (usbServer.active) usbServer.stop()
+            serverMode = false
+            presentation.cancelFavorite()
+            presentation.clearSelection()
+            webSession.disconnect()
+            if (streaming || starting || rtlTcpReconnecting) controls.onStopStream()
+            encoderBrakeRequest++
+            encoderRotating = false
+            online.selectSource(target)
+            selected = "Receiver"
+        }
+    }
+
     Row(Modifier.fillMaxSize().background(backdrop)) {
         Sidebar(selected, onSelect = {
                 encoderBrakeRequest++
@@ -276,20 +292,11 @@ internal fun ReceiverScreen(
                             serverMode = true
                             selected = "Receiver"
                         },
-                        onSourceChange = {
-                            if (it != source || serverMode) {
-                                if (usbServer.active) usbServer.stop()
-                                serverMode = false
-                                presentation.cancelFavorite()
-                                presentation.clearSelection()
-                                webSession.disconnect()
-                                if (streaming || starting || rtlTcpReconnecting) controls.onStopStream()
-                                encoderBrakeRequest++
-                                encoderRotating = false
-                                if (it == ReceiverSource.OPEN_WEB_RX) mapState.removeState("server-map-$it")
-                                online.selectSource(it)
-                                selected = "Receiver"
-                            }
+                        onSourceChange = ::changeSource,
+                        onInternetSelect = {
+                            if (!remote || serverMode) changeSource(online.lastOnlineSource)
+                            online.selectPage("MAP")
+                            selected = "Receiver"
                         },
                         connected = if (serverMode) usbServer.state.phase in listOf(com.example.sdr.sources.rtltcp.UsbServerPhase.LISTENING, com.example.sdr.sources.rtltcp.UsbServerPhase.CONNECTED)
                             else if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else device.connected && device.permitted,
@@ -401,17 +408,22 @@ internal fun ReceiverScreen(
                 } else if (serverMode) {
                     RtlTcpServerPanel()
                 } else if (remote && webSdrPage == "MAP") {
-                    mapState.SaveableStateProvider("server-map-$source") {
-                    androidx.compose.runtime.key(source) {
-                    WebSdrMap(
-                        source = source,
-                        modifier = Modifier.fillMaxSize(),
-                        selectedReceiverUrl = webSdrReceiverUrl,
-                        onReceiverSelected = {
-                            online.select(it)
-                        },
-                    )
-                    }
+                    mapState.SaveableStateProvider("internet-map") {
+                        WebSdrMap(
+                            source = source,
+                            modifier = Modifier.fillMaxSize(),
+                            selectedReceiverUrl = webSdrReceiverUrl,
+                            onSelectedServerRemoved = {
+                                if (!webSession.active && !online.pending) {
+                                    if (openWebRx) online.selectOpenWebRx(com.example.sdr.sources.openwebrx.OpenWebRxDirectory.defaultReceiver)
+                                    else online.selectServer(null, "")
+                                }
+                            },
+                            onReceiverSelected = { receiver ->
+                                changeSource(receiver.source)
+                                online.select(receiver)
+                            },
+                        )
                     }
                 } else {
                     if (plotsCovered && !remote) {

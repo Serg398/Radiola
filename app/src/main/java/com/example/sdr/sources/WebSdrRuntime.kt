@@ -34,13 +34,25 @@ internal class WebSdrRuntime(private val context: Context) {
     var openWebRxReceiver by mutableStateOf(OpenWebRxDirectory.defaultReceiver)
         private set
     internal var serviceOwner: Any? = null
+    val lastOnlineSource get() = ReceiverSource.fromStored(preferences.getString("last_online", null))
+        .takeIf { it.online } ?: if (receiverUrl != null) ReceiverSource.WEB_SDR else ReceiverSource.OPEN_WEB_RX
+
     fun selectSource(value: ReceiverSource) {
         if (value != source) {
             disconnect()
             if (value == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver = OpenWebRxDirectory.defaultReceiver
         }
         page = "MAP"
-        source = value; preferences.edit { putString("source", value.storedValue) }
+        val last = when {
+            value.online -> value
+            source.online -> source
+            else -> null
+        }
+        source = value
+        preferences.edit {
+            putString("source", value.storedValue)
+            if (last != null) putString("last_online", last.storedValue)
+        }
         (context.applicationContext as? RadiolaApplication)?.receiver?.updateAudioWarmup()
     }
     fun selectPage(value: String) { page = value }

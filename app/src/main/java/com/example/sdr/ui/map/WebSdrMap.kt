@@ -20,7 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.example.sdr.sources.websdr.PersonalServers
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -68,10 +73,50 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+private enum class ServerFilter { ALL, WEB_SDR, OPEN_WEB_RX, FAVORITES, PERSONAL }
+
 private val MapBarHeight = 26.dp
 private val mapPanelColor get() = RadiolaColors.surface.copy(alpha = .78f)
 private val MapInfoCardWidth = 210.dp
 private const val ReceiverFocusZoom = 8f
+
+private class DirectoryState(initial: List<WebSdrReceiver>) {
+    var receivers by mutableStateOf(initial)
+    var loading by mutableStateOf(true)
+    var failed by mutableStateOf(false)
+}
+
+@Composable
+private fun rememberDirectory(source: ReceiverSource, refresh: Int): DirectoryState {
+    val context = LocalContext.current.applicationContext
+    val openRx = source == ReceiverSource.OPEN_WEB_RX
+    val state = remember(source) {
+        DirectoryState(if (openRx) listOf(OpenWebRxDirectory.defaultReceiver) else emptyList())
+    }
+    LaunchedEffect(source, refresh) {
+        state.loading = true
+        state.failed = false
+        try {
+            val directory = if (openRx) null else WebSdrDirectory(context)
+            val saved = withContext(Dispatchers.IO) {
+                if (directory == null) OpenWebRxDirectory.snapshot else directory.cached()
+            }
+            if (saved != null) state.receivers = saved.receivers
+            if (refresh > 0 || saved == null || (!openRx && System.currentTimeMillis() - saved.updatedAt !in 0L..120_000L)) {
+                state.receivers = withContext(Dispatchers.IO) {
+                    (directory?.fetch() ?: OpenWebRxDirectory.fetch()).receivers
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            state.failed = true
+        } finally {
+            state.loading = false
+        }
+    }
+    return state
+}
 
 /** Offline map rendered by the app from public-domain Natural Earth geometry. */
 @Composable
@@ -80,15 +125,20 @@ internal fun WebSdrMap(
     selectedReceiverUrl: String? = null,
     source: ReceiverSource = ReceiverSource.WEB_SDR,
     onReceiverSelected: (WebSdrReceiver) -> Unit = {},
+    onSelectedServerRemoved: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val favorites = remember(source) { ServerFavorites(context.applicationContext, source) }
-    var favoritesOnly by rememberSaveable(source) { mutableStateOf(false) }
+    val webStars = remember { ServerFavorites(context.applicationContext, ReceiverSource.WEB_SDR) }
+    val rxStars = remember { ServerFavorites(context.applicationContext, ReceiverSource.OPEN_WEB_RX) }
+    var filter by rememberSaveable { mutableStateOf(ServerFilter.ALL) }
+    val favoritesOnly = filter == ServerFilter.FAVORITES
+    val personalListState = rememberLazyListState()
     val allListState = rememberLazyListState()
-    fun toggleFavorite(url: String) {
+    fun toggleFavorite(receiver: WebSdrReceiver) {
         // Keep the pinned group visible at the top, but preserve the anchor further down.
         if (allListState.firstVisibleItemIndex == 0) allListState.requestScrollToItem(0)
-        favorites.toggle(url)
+        val store = if (receiver.source == ReceiverSource.OPEN_WEB_RX) rxStars else webStars
+        store.toggle(receiver.url)
     }
     val favoriteListState = rememberLazyListState()
     var listMode by rememberSaveable { mutableStateOf(false) }
@@ -104,31 +154,25 @@ internal fun WebSdrMap(
         cities = WebSdrMapAssets.cities(context)
     }
 
-    val openWebRx = source == ReceiverSource.OPEN_WEB_RX
-    val directory = remember { WebSdrDirectory(context.applicationContext) }
-    var directoryReceivers by remember(source) {
-        mutableStateOf(if (openWebRx) listOf(OpenWebRxDirectory.defaultReceiver) else emptyList())
-    }
-    var loading by remember { mutableStateOf(true) }
-    var directoryFailed by remember { mutableStateOf(false) }
-    var updatedAt by remember { mutableLongStateOf(0L) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(refresh, source) {
-        loading = true
-        directoryFailed = false
-        try {
-            val saved = withContext(Dispatchers.IO) { if (openWebRx) OpenWebRxDirectory.snapshot else directory.cached() }
-            if (saved != null && updatedAt == 0L) {
-                directoryReceivers = saved.receivers; updatedAt = saved.updatedAt
-            }
-            if (refresh > 0 || saved == null || (!openWebRx && System.currentTimeMillis() - saved.updatedAt !in 0L..120_000L)) {
-                val live = withContext(Dispatchers.IO) { if (openWebRx) OpenWebRxDirectory.fetch() else directory.fetch() }
-                directoryReceivers = live.receivers; updatedAt = live.updatedAt
-            }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { directoryFailed = true }
-        finally { loading = false }
+    val web = rememberDirectory(ReceiverSource.WEB_SDR, refresh)
+    val rx = rememberDirectory(ReceiverSource.OPEN_WEB_RX, refresh)
+    val personal = remember { PersonalServers(context.applicationContext) }
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<WebSdrReceiver?>(null) }
+    val catalog = remember(web.receivers, rx.receivers, personal.entries) {
+        val public = web.receivers + rx.receivers
+        if (personal.entries.isEmpty()) public else {
+            val keys = public.mapTo(hashSetOf()) { it.key }
+            personal.entries.filterNot { it.key in keys } + public
+        }
     }
+    val personalKeys = remember(personal.entries) { personal.entries.mapTo(hashSetOf()) { it.key } }
+    val personalOnly = filter == ServerFilter.PERSONAL && personalKeys.isNotEmpty()
+    LaunchedEffect(personalKeys.isEmpty()) {
+        if (personalKeys.isEmpty() && filter == ServerFilter.PERSONAL) filter = ServerFilter.ALL
+    }
+    val loading = web.loading || rx.loading
     var land by remember { mutableStateOf<List<Path>>(emptyList()) }
     var borders by remember { mutableStateOf<List<Path>>(emptyList()) }
     var loadFailed by remember { mutableStateOf(false) }
@@ -143,16 +187,35 @@ internal fun WebSdrMap(
     var panX by rememberSaveable { mutableFloatStateOf(0f) }
     var panY by rememberSaveable { mutableFloatStateOf(0f) }
     var showDetails by rememberSaveable { mutableStateOf(true) }
-    var focusPending by rememberSaveable { mutableStateOf(openWebRx && selectedReceiverUrl != null) }
+    var focusPending by rememberSaveable { mutableStateOf(false) }
     val currentSelectionCallback by rememberUpdatedState(onReceiverSelected)
     fun selectReceiver(receiver: WebSdrReceiver?) {
         showDetails = receiver != null
         receiver?.let(currentSelectionCallback)
     }
-    val groups = remember(directoryReceivers, favorites.urls) { ServerGroups(directoryReceivers, favorites.urls) }
-    val mapReceivers = if (favoritesOnly) groups.favorites else groups.ordered
-    val selectedReceiver = remember(mapReceivers, selectedReceiverUrl) {
-        mapReceivers.firstOrNull { it.url == selectedReceiverUrl }
+    val favoriteKeys = remember(webStars.urls, rxStars.urls, catalog) {
+        buildSet {
+            for (receiver in catalog) {
+                val store = if (receiver.source == ReceiverSource.OPEN_WEB_RX) rxStars else webStars
+                if (receiver.url in store.urls) add(receiver.key)
+            }
+        }
+    }
+    val groups = remember(catalog, favoriteKeys) { ServerGroups(catalog, favoriteKeys) }
+    val ownServers = remember(groups, personalKeys) {
+        if (personalKeys.isEmpty()) emptyList() else groups.ordered.filter { it.key in personalKeys }
+    }
+    val mapReceivers = remember(groups, filter, ownServers) {
+        when (filter) {
+            ServerFilter.ALL -> groups.ordered
+            ServerFilter.WEB_SDR -> groups.ordered.filter { it.source == ReceiverSource.WEB_SDR }
+            ServerFilter.OPEN_WEB_RX -> groups.ordered.filter { it.source == ReceiverSource.OPEN_WEB_RX }
+            ServerFilter.FAVORITES -> groups.favorites
+            ServerFilter.PERSONAL -> ownServers
+        }
+    }
+    val selectedReceiver = remember(mapReceivers, source, selectedReceiverUrl) {
+        mapReceivers.firstOrNull { it.source == source && it.url == selectedReceiverUrl }
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val warm = RadiolaColors.primary
@@ -203,38 +266,79 @@ internal fun WebSdrMap(
     // A saved receiver may only acquire coordinates after the directory has loaded.
     LaunchedEffect(focusPending, selectedReceiver, viewport, listMode) {
         val site = selectedReceiver ?: return@LaunchedEffect
-        if (!focusPending || listMode || viewport.width == 0 || viewport.height == 0) return@LaunchedEffect
+        if (!site.located || !focusPending || listMode || viewport.width == 0 || viewport.height == 0) return@LaunchedEffect
         val unit = min(viewport.width / 360f, viewport.height / 180f) * ReceiverFocusZoom
         val scale = ReceiverFocusZoom / zoom
         transform(scale, Offset(-site.lon * unit - panX * scale, site.lat * unit - panY * scale))
     }
-    val status = when {
-        loadFailed && !listMode -> stringResource(R.string.ui_map_unavailable)
-        loading && updatedAt == 0L -> stringResource(R.string.ui_loading_receivers)
-        directoryFailed && openWebRx && updatedAt == 0L -> stringResource(R.string.ui_directory_unavailable)
-        directoryFailed && directoryReceivers.isEmpty() -> stringResource(R.string.ui_load_receivers_failed)
-        directoryFailed -> stringResource(R.string.ui_update_failed_saved, directoryReceivers.size)
-        else -> stringResource(R.string.ui_receiver_count, directoryReceivers.size)
+    var revealKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(revealKey, mapReceivers) {
+        val key = revealKey ?: return@LaunchedEffect
+        val index = mapReceivers.indexOfFirst { it.key == key }
+        if (index >= 0) allListState.scrollToItem(index)
+        revealKey = null
+    }
+    fun removeServer(server: WebSdrReceiver) {
+        personal.save(personal.entries.filterNot { it.key == server.key })
+        if (web.receivers.any { it.key == server.key } || rx.receivers.any { it.key == server.key }) return
+        if (server.key in favoriteKeys) toggleFavorite(server)
+        if (server.source == source && server.url == selectedReceiverUrl) onSelectedServerRemoved()
+    }
+    if (adding || editing != null) PersonalServerDialog(editing, catalog, onClose = {
+        adding = false
+        editing = null
+    }) { receiver ->
+        val previous = editing
+        editing = null
+        adding = false
+        if (previous == null) {
+            personal.save(listOf(receiver) + personal.entries)
+            filter = ServerFilter.ALL
+            listMode = true
+            selectReceiver(receiver)
+            revealKey = receiver.key
+            focusPending = receiver.located
+        } else {
+            personal.save(personal.entries.map { if (it.key == previous.key) receiver else it })
+            if (previous.key != receiver.key && previous.key in favoriteKeys) {
+                toggleFavorite(previous)
+                if (receiver.key !in favoriteKeys) toggleFavorite(receiver)
+            }
+            if (previous.source == source && previous.url == selectedReceiverUrl) selectReceiver(receiver)
+        }
     }
     MapFrame(
         modifier = modifier,
-        source = source.storedValue,
+        filter = filter,
+        web = web,
+        rx = rx,
+        onAdd = { adding = true },
+        onFilter = { next ->
+            if (filter != next) {
+                if (next == ServerFilter.PERSONAL && ownServers.none { it.located }) listMode = true
+                if (next == ServerFilter.WEB_SDR || next == ServerFilter.OPEN_WEB_RX ||
+                    filter == ServerFilter.WEB_SDR || filter == ServerFilter.OPEN_WEB_RX) {
+                    allListState.requestScrollToItem(0)
+                }
+                filter = next
+            }
+        },
         favoriteCount = groups.favorites.size,
-        favoritesOnly = favoritesOnly,
-        onToggleFavorites = { favoritesOnly = !favoritesOnly },
-        status = status,
-        warning = directoryFailed || (loadFailed && !listMode),
+        personalCount = personalKeys.size,
         loading = loading,
         listMode = listMode,
         onRefresh = { refresh++ },
-        onToggleList = { listMode = !listMode },
+        onToggleList = {
+            if (listMode && personalOnly && ownServers.none { it.located }) filter = ServerFilter.ALL
+            listMode = !listMode
+        },
     ) {
         if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { viewport = it }
             .panAndZoom { _, centroid, pan, scale -> transform(scale, pan, centroid) }
             .pointerInput(tapRadius, mapReceivers) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
                 onTap = { tap ->
-                    val receiver = mapReceivers.minByOrNull { (point(it) - tap).getDistance() }
+                    val receiver = mapReceivers.asSequence().filter { it.located }.minByOrNull { (point(it) - tap).getDistance() }
                         ?.takeIf { (point(it) - tap).getDistance() < tapRadius }
                     selectReceiver(receiver)
                 },
@@ -302,34 +406,49 @@ internal fun WebSdrMap(
             // Draw pinned markers last so adjacent ordinary markers cannot cover them.
             for (index in mapReceivers.indices.reversed()) {
                 val receiver = mapReceivers[index]
+                if (!receiver.located) continue
                 val position = point(receiver)
                 if (position.x < -30.dp.toPx() || position.y < -30.dp.toPx() || position.x > size.width + 30.dp.toPx() || position.y > size.height + 30.dp.toPx()) continue
-                val active = selectedReceiverUrl == receiver.url
+                val active = receiver === selectedReceiver
                 if (active) {
                     drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = .24f), Color.Transparent),
                         center = position, radius = 23.dp.toPx()), 23.dp.toPx(), position)
                     drawCircle(warm.copy(alpha = .7f), 10.dp.toPx(), position, style = Stroke(1.dp.toPx()))
                 }
-                if (index < groups.favorites.size) {
+                if (receiver.key in favoriteKeys) {
                     drawCircle(RadiolaColors.background, 8.dp.toPx(), position)
                     drawServerHeart(position, 13.dp.toPx(), warm, true)
                     continue
                 }
                 drawCircle(RadiolaColors.adaptive(Color(0xFFFCFDFF), Color(0xFF0C151B)), 6.dp.toPx(), position)
-                drawCircle(if (active) RadiolaColors.adaptive(Color(0xFF0046CF), Color(0xFFFFD59A)) else warm.copy(alpha = .9f), 4.dp.toPx(), position)
+                val marker = if (active) RadiolaColors.adaptive(Color(0xFF0046CF), Color(0xFFFFD59A)) else warm.copy(alpha = .9f)
+                if (receiver.source == ReceiverSource.OPEN_WEB_RX) {
+                    val radius = 3.6.dp.toPx()
+                    drawRect(marker, position - Offset(radius, radius), androidx.compose.ui.geometry.Size(radius * 2, radius * 2))
+                } else drawCircle(marker, 4.dp.toPx(), position)
                 drawCircle(RadiolaColors.adaptive(Color(0xFFFCFDFF), Color(0xFF0C151B)), 1.5.dp.toPx(), position)
 
             }
         }
-        if (favoritesOnly && mapReceivers.isEmpty() && !loading && !directoryFailed) {
+        if (loadFailed && !listMode) {
+            Text(stringResource(R.string.ui_map_unavailable), Modifier.align(Alignment.Center), color = RadiolaColors.warning)
+        }
+        if (favoritesOnly && mapReceivers.isEmpty() && !loading) {
             Text(stringResource(R.string.server_favorites_empty), color = RadiolaColors.text, fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 52.dp)
                     .background(RadiolaColors.surface, RoundedCornerShape(6.dp)).padding(12.dp))
-        } else if (listMode) WebSdrServerList(mapReceivers, selectedReceiverUrl,
-            state = if (favoritesOnly) favoriteListState else allListState,
-            favoriteUrls = favorites.urls,
+        } else if (listMode) WebSdrServerList(mapReceivers, selectedReceiver?.key,
+            state = when {
+                personalOnly -> personalListState
+                favoritesOnly -> favoriteListState
+                else -> allListState
+            },
+            favoriteKeys = favoriteKeys,
+            personalKeys = personalKeys,
+            onEdit = { server -> editing = personal.entries.firstOrNull { it.key == server.key } },
+            onRemove = ::removeServer,
             onToggleFavorite = ::toggleFavorite,
-            onSelect = { selectReceiver(it); focusPending = true },
+            onSelect = { selectReceiver(it); focusPending = it.located },
             modifier = Modifier.fillMaxSize().padding(top = MapBarHeight))
         if (!listMode && selectedReceiver != null) {
             val panel = remember { MutableTransitionState(false) }
@@ -340,9 +459,9 @@ internal fun WebSdrMap(
                 enter = slideInHorizontally(tween(220)) { -it },
                 exit = slideOutHorizontally(tween(180)) { -it },
             ) {
-                key(selectedReceiver.url) {
-                    ReceiverDetailsPanel(selectedReceiver, selectedReceiver.url in favorites.urls) {
-                        toggleFavorite(selectedReceiver.url)
+                key(selectedReceiver.key) {
+                    ReceiverDetailsPanel(selectedReceiver, selectedReceiver.key in favoriteKeys) {
+                        toggleFavorite(selectedReceiver)
                     }
                 }
             }
@@ -386,7 +505,7 @@ private fun ReceiverDetailsPanel(receiver: WebSdrReceiver, favorite: Boolean, on
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 ServerHeart(favorite, Modifier.size(30.dp), onClick = onToggleFavorite)
             }
-            val details = listOfNotNull(location.takeIf { it.isNotBlank() && !it.equals(receiverName, ignoreCase = true) },
+            val details = listOfNotNull(receiver.source.storedValue, location.takeIf { it.isNotBlank() && !it.equals(receiverName, ignoreCase = true) },
                 receiver.users?.let { stringResource(R.string.ui_listener_count, it) }).joinToString(" · ")
             if (details.isNotBlank()) Text(details, color = RadiolaColors.text, fontSize = 11.sp,
                 lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -419,14 +538,42 @@ private fun mapPlainText(value: String) = remember(value) {
 }
 
 @Composable
+private fun CatalogFilter(label: String, directory: DirectoryState?, selected: Boolean, onClick: () -> Unit) {
+    val text = when {
+        directory == null -> label
+        directory.loading -> "$label:"
+        directory.failed -> "$label: " + stringResource(R.string.catalog_offline)
+        else -> "$label: ${directory.receivers.size}"
+    }
+    Row(
+        modifier = Modifier.clip(RoundedCornerShape(4.dp))
+            .background(if (selected) RadiolaColors.primaryTint else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(text, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
+            color = when {
+                directory?.failed == true -> RadiolaColors.warning
+                selected -> RadiolaColors.primary
+                else -> RadiolaColors.secondaryText
+            })
+        if (directory?.loading == true) {
+            CircularProgressIndicator(Modifier.size(11.dp), color = RadiolaColors.primary, strokeWidth = 1.5.dp)
+        }
+    }
+}
+
+@Composable
 private fun MapFrame(
     modifier: Modifier,
-    source: String,
+    filter: ServerFilter,
+    web: DirectoryState,
+    rx: DirectoryState,
+    onAdd: () -> Unit,
+    onFilter: (ServerFilter) -> Unit,
     favoriteCount: Int,
-    favoritesOnly: Boolean,
-    onToggleFavorites: () -> Unit,
-    status: String,
-    warning: Boolean,
+    personalCount: Int,
     loading: Boolean,
     listMode: Boolean,
     onRefresh: () -> Unit,
@@ -448,15 +595,27 @@ private fun MapFrame(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(source, color = accent, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1)
-            Box(Modifier.width(1.dp).height(12.dp).background(RadiolaColors.border))
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(status, modifier = Modifier.weight(1f, fill = false), color = if (warning) RadiolaColors.warning else muted,
-                    fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CatalogFilter(stringResource(R.string.ui_all), null, filter == ServerFilter.ALL) { onFilter(ServerFilter.ALL) }
+                CatalogFilter("WebSDR", web, filter == ServerFilter.WEB_SDR) { onFilter(ServerFilter.WEB_SDR) }
+                CatalogFilter("OWRX", rx, filter == ServerFilter.OPEN_WEB_RX) { onFilter(ServerFilter.OPEN_WEB_RX) }
+                if (personalCount > 0) {
+                    val personalOnly = filter == ServerFilter.PERSONAL
+                    CatalogFilter(stringResource(R.string.personal_server_count, personalCount), null, personalOnly) {
+                        onFilter(if (personalOnly) ServerFilter.ALL else ServerFilter.PERSONAL)
+                    }
+                }
+                Box(Modifier.width(1.dp).height(12.dp).background(RadiolaColors.border))
+                val favoritesOnly = filter == ServerFilter.FAVORITES
                 ServerHeart(favoritesOnly, Modifier.height(22.dp).widthIn(min = 42.dp)
                     .background(if (favoritesOnly) RadiolaColors.primaryTint else Color.Transparent, RoundedCornerShape(4.dp)),
-                    count = favoriteCount, onClick = onToggleFavorites)
+                    count = favoriteCount) {
+                    onFilter(if (favoritesOnly) ServerFilter.ALL else ServerFilter.FAVORITES)
+                }
+            }
+            IconButton(onClick = onAdd, modifier = Modifier.size(26.dp)) {
+                Icon(painterResource(R.drawable.ic_map_zoom_in), stringResource(R.string.add_server_title), tint = accent)
             }
             val actionShape = RoundedCornerShape(4.dp)
             TextButton(

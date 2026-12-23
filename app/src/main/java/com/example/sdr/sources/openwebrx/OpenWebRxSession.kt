@@ -366,7 +366,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             initialModeId = selectedMode?.id ?: mode.name.lowercase()
             bandwidthHz = saved.bandwidth.coerceIn(100, bandwidthLimit)
             bandwidthDefault = saved.defaultBandwidth
-            frequencyHz = saved.frequency ?: config.optLong("start_freq", centerHz)
+            frequencyHz = saved.frequency ?: centerHz
             resume = null
         }
         if (saved?.profileDefaults == true) resume = null
@@ -375,10 +375,8 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         if (applyDefaultMode) applyProfileMode(startMode)
         if (changed) {
             lastSentTuning = null
-            val low = centerHz - spanHz / 2
-            val high = centerHz + spanHz / 2
-            if (!restoreTuning) frequencyHz = config.optLong("start_freq", centerHz + config.optLong("start_offset_freq", 0)).coerceIn(low, high)
-            knownBands[profile] = ReceiverBand(0, "Current", centerHz, spanHz, frequencyHz, 0)
+            if (!restoreTuning) frequencyHz = centerHz
+            knownBands[profile] = ReceiverBand(0, "Current", centerHz, spanHz, centerHz, 0)
             rebuildBands()
             frame = null; clearPendingFrames(); waterfallHistory = WaterfallHistory(1024)
             fftExpectedAt = SystemClock.elapsedRealtime()

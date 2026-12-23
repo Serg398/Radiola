@@ -1,0 +1,14 @@
+<resources>
+    <string name="internet_sdr">Интернет SDR</string>
+    <string name="add_server_title">Добавить сервер</string>
+    <string name="edit_server_title">Редактировать сервер</string>
+    <string name="server_edit">Редактировать</string>
+    <string name="server_delete_question">Удалить сервер?</string>
+    <string name="server_duplicate">Этот адрес уже есть в списке</string>
+    <string name="server_add">Добавить</string>
+    <string name="server_invalid">Укажите адрес HTTP или HTTPS без пароля</string>
+    <string name="catalog_offline">недоступен</string>
+    <string name="personal_server_count">Свои: %1$d</string>
+    <string name="personal_address">Адрес сервера</string>
+    <string name="personal_optional">Необязательно</string>
+</resources>

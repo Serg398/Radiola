@@ -2,7 +2,6 @@ package com.example.sdr.ui.receiver
 
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
-import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -102,14 +101,15 @@ internal fun BatteryIndicator(percent: Int, charging: Boolean, modifier: Modifie
 internal fun ServerViewToggle(page: String, active: Boolean, onSelect: (String) -> Unit) {
     Row(Modifier.height(28.dp).toolbarButtonSurface(outlined = false).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf("RADIO" to "Radio", "MAP" to "MAP").forEach { (label, targetPage) ->
-            val description = stringResource(if (targetPage == "Radio") R.string.ui_show_radio else R.string.ui_show_map)
+        listOf(R.string.ui_radio to "Radio", R.string.ui_servers to "MAP").forEach { (label, targetPage) ->
+            val description = stringResource(if (targetPage == "Radio") R.string.ui_show_radio else R.string.ui_show_servers)
             val chosen = active && page == targetPage
-            Box(Modifier.width(40.dp).fillMaxHeight()
+            Box(Modifier.fillMaxHeight()
                 .background(if (chosen) RadiolaColors.primary else Color.Transparent, RoundedCornerShape(3.dp))
                 .semantics { contentDescription = description }
                 .clickable { onSelect(targetPage) }, contentAlignment = Alignment.Center) {
-                Text(optionLabel(label), color = if (chosen) RadiolaColors.onPrimary else RadiolaColors.secondaryText, fontSize = 11.sp,
+                Text(stringResource(label), modifier = Modifier.padding(horizontal = 5.dp), maxLines = 1,
+                    color = if (chosen) RadiolaColors.onPrimary else RadiolaColors.secondaryText, fontSize = 11.sp,
                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
             }
         }

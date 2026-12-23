@@ -186,8 +186,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
                             val savedBand = preferences.getInt("band_$sourceUrl", -1)
                             currentBand = if (bands.getOrNull(savedBand)?.contains(frequencyHz) == true) savedBand
                                 else bands.indexOfFirst { it.contains(frequencyHz) }.coerceAtLeast(0)
-                            val band = bands[currentBand]
-                            if (!band.contains(frequencyHz)) frequencyHz = band.defaultHz.coerceIn(band.lowHz, band.highHz)
+                            frequencyHz = bands[currentBand].centerHz
                             bandwidthHz = bandwidthHz.coerceIn(100, bandwidthLimit)
                             saveSoon(); openAudio(); openWaterfall()
                         }, onFailure = { reconnectSession("Unsupported server band description") })
@@ -327,7 +326,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     }
     override fun selectBand(index: Int) {
         if (!active || index !in bands.indices) return
-        tuneBand(index, bands[index].defaultHz.coerceIn(bands[index].lowHz, bands[index].highHz))
+        tuneBand(index, bands[index].centerHz)
     }
     override val bandwidthLimit get() = WebSdrBandwidth.maximum(mode, bands.getOrNull(currentBand))
     override fun requestMode(value: DemodulationMode) {

@@ -1,5 +1,6 @@
 package com.example.sdr.sources.openwebrx
 
+import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.websdr.WebSdrDirectorySnapshot
 import com.example.sdr.sources.websdr.WebSdrReceiver
 import java.net.HttpURLConnection
@@ -13,7 +14,7 @@ internal object OpenWebRxDirectory {
     // Available before Receiverbook loads, including when the directory is offline.
     val defaultReceiver = WebSdrReceiver(
         "https://sdr-serpuhov.ru/", "Серпуховский WEB SDR", "RUSSIA, Serpuhov",
-        37.42725f, 54.91773f, null, emptyList(),
+        37.42725f, 54.91773f, null, emptyList(), ReceiverSource.OPEN_WEB_RX,
     )
 
     private val defaultAddress = defaultReceiver.url.trimEnd('/')
@@ -73,7 +74,7 @@ internal object OpenWebRxDirectory {
                     val uri = runCatching { URI(url) }.getOrNull() ?: continue
                     if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank()) continue
                     add(WebSdrReceiver(url, receiver.optString("label").ifBlank { site.optString("label") },
-                        site.optString("label"), lon.toFloat(), lat.toFloat(), null, emptyList()))
+                        site.optString("label"), lon.toFloat(), lat.toFloat(), null, emptyList(), ReceiverSource.OPEN_WEB_RX))
                 }
             }
         }.distinctBy { it.url }
