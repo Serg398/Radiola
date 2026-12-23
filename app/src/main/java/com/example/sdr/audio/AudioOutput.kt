@@ -60,7 +60,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
     private fun playback(run: Run) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         var output: AudioTrack? = null
-        var trackMuted = false
+        var trackGain = 1f
         val recovery = AudioRecovery()
         val samples = ShortArray(1920)
         val decoderSamples = ShortArray(samples.size / 2)
@@ -83,7 +83,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
         }
         fun release() {
             output?.let { runCatching { it.pause() }; runCatching { it.flush() }; runCatching { it.release() } }
-            output = null; trackMuted = false; playedPcm.clear(); noiseReduction.close()
+            output = null; trackGain = 1f; playedPcm.clear(); noiseReduction.close()
         }
         fun reopen(reason: String) {
             while (run.running) {
@@ -126,8 +126,11 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     samples.fill(0); samples.size
                 }
                 if (count == 0) { Thread.sleep(4); continue }
-                val mute = muted()
-                if (mute != trackMuted) { track.setVolume(if (mute) 0f else 1f); trackMuted = mute }
+                val gain = ReceiverVolume.outputGain(muted())
+                if (gain != trackGain) {
+                    track.setVolume(gain)
+                    trackGain = gain
+                }
                 if (decode) onDecoderPcm(decoderSamples, count / 2)
                 if (receiving) onSamples(samples, count)
                 if (run.receiving && run.receivingSince != lastReceivingSince) {

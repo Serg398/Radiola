@@ -314,4 +314,9 @@
     <string name="dmr_privacy">Шифрование</string>
     <string name="dmr_direct">Мобильная</string>
     <string name="dmr_header">Вызов</string>
+    <string name="meter_volume">Громкость приёмника</string>
+    <string name="meter_show_volume">Показать громкость</string>
+    <string name="meter_show_signal">Показать S-метр</string>
+    <string name="meter_mute">Выключить звук</string>
+    <string name="meter_unmute">Включить звук</string>
 </resources>

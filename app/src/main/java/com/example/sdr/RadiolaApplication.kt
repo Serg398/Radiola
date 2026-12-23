@@ -9,6 +9,7 @@ class RadiolaApplication : Application() {
         super.onCreate()
         if (android.os.Process.myUid() == applicationInfo.uid) {
             com.example.sdr.audio.HamNoiseSettings.initialize(this)
+            com.example.sdr.audio.ReceiverVolume.initialize(this)
         }
     }
     val receiver by lazy { ReceiverRuntime(this) }

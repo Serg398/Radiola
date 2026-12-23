@@ -314,4 +314,9 @@
     <string name="dmr_privacy">Encrypted</string>
     <string name="dmr_direct">Mobile</string>
     <string name="dmr_header">Call</string>
+    <string name="meter_volume">Receiver volume</string>
+    <string name="meter_show_volume">Show volume</string>
+    <string name="meter_show_signal">Show S-meter</string>
+    <string name="meter_mute">Mute audio</string>
+    <string name="meter_unmute">Unmute audio</string>
 </resources>
