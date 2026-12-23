@@ -1,8 +1,9 @@
 package com.example.sdr.sources.openwebrx
 
 import com.example.sdr.receiver.ReceiverSource
-import com.example.sdr.sources.websdr.WebSdrDirectorySnapshot
-import com.example.sdr.sources.websdr.WebSdrReceiver
+import com.example.sdr.sources.DirectorySnapshot
+import com.example.sdr.sources.InternetServer
+import com.example.sdr.sources.directoryText
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -12,7 +13,7 @@ import org.json.JSONTokener
 /** Receiverbook embeds map data as JSON. Keep the snapshot in memory only. */
 internal object OpenWebRxDirectory {
     // Available before Receiverbook loads, including when the directory is offline.
-    val defaultReceiver = WebSdrReceiver(
+    val defaultReceiver = InternetServer(
         "https://sdr-serpuhov.ru/", "Серпуховский WEB SDR", "RUSSIA, Serpuhov",
         37.42725f, 54.91773f, null, emptyList(), ReceiverSource.OPEN_WEB_RX,
     )
@@ -20,7 +21,7 @@ internal object OpenWebRxDirectory {
     private val defaultAddress = defaultReceiver.url.trimEnd('/')
     private fun isDefault(url: String) = url.trimEnd('/').equals(defaultAddress, ignoreCase = true)
 
-    fun withDefault(receivers: List<WebSdrReceiver>): List<WebSdrReceiver> = buildList {
+    fun withDefault(receivers: List<InternetServer>): List<InternetServer> = buildList {
         var site = defaultReceiver
         for (receiver in receivers) {
             if (isDefault(receiver.url)) site = receiver.copy(url = defaultReceiver.url)
@@ -29,10 +30,7 @@ internal object OpenWebRxDirectory {
         add(site)
     }
 
-    @Volatile var snapshot: WebSdrDirectorySnapshot? = null
-        private set
-
-    fun fetch(): WebSdrDirectorySnapshot {
+    fun fetch(): DirectorySnapshot {
         val connection = URL("https://www.receiverbook.de/map?type=openwebrx").openConnection() as HttpURLConnection
         val text = try {
             connection.connectTimeout = 10_000
@@ -50,10 +48,10 @@ internal object OpenWebRxDirectory {
                 result.toString()
             }
         } finally { connection.disconnect() }
-        return WebSdrDirectorySnapshot(withDefault(parse(text)), System.currentTimeMillis()).also { snapshot = it }
+        return DirectorySnapshot(withDefault(parse(text)), System.currentTimeMillis())
     }
 
-    fun parse(html: String): List<WebSdrReceiver> {
+    fun parse(html: String): List<InternetServer> {
         val declaration = Regex("\\bvar\\s+receivers\\s*=\\s*").find(html)
             ?: error("Missing receiver directory")
         // Parse JSON only, never execute the page's JavaScript.
@@ -73,11 +71,11 @@ internal object OpenWebRxDirectory {
                     val url = receiver.optString("url").ifBlank { site.optString("url") }
                     val uri = runCatching { URI(url) }.getOrNull() ?: continue
                     if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank()) continue
-                    add(WebSdrReceiver(url, receiver.optString("label").ifBlank { site.optString("label") },
-                        site.optString("label"), lon.toFloat(), lat.toFloat(), null, emptyList(), ReceiverSource.OPEN_WEB_RX))
+                    add(InternetServer(url, directoryText(receiver.optString("label").ifBlank { site.optString("label") }),
+                        directoryText(site.optString("label")), lon.toFloat(), lat.toFloat(), null, emptyList(), ReceiverSource.OPEN_WEB_RX))
                 }
             }
-        }.distinctBy { it.url }
+        }.distinctBy { it.key }
         require(result.isNotEmpty()) { "Empty receiver directory" }
         return result
     }

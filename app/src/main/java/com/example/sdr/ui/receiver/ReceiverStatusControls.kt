@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.sources.OnlinePage
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
@@ -98,11 +99,12 @@ internal fun BatteryIndicator(percent: Int, charging: Boolean, modifier: Modifie
 }
 
 @Composable
-internal fun ServerViewToggle(page: String, active: Boolean, onSelect: (String) -> Unit) {
+internal fun ServerViewToggle(page: OnlinePage, active: Boolean, onSelect: (OnlinePage) -> Unit) {
     Row(Modifier.height(28.dp).toolbarButtonSurface(outlined = false).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf(R.string.ui_radio to "Radio", R.string.ui_servers to "MAP").forEach { (label, targetPage) ->
-            val description = stringResource(if (targetPage == "Radio") R.string.ui_show_radio else R.string.ui_show_servers)
+        OnlinePage.entries.forEach { targetPage ->
+            val label = if (targetPage == OnlinePage.RADIO) R.string.ui_radio else R.string.ui_servers
+            val description = stringResource(if (targetPage == OnlinePage.RADIO) R.string.ui_show_radio else R.string.ui_show_servers)
             val chosen = active && page == targetPage
             Box(Modifier.fillMaxHeight()
                 .background(if (chosen) RadiolaColors.primary else Color.Transparent, RoundedCornerShape(3.dp))

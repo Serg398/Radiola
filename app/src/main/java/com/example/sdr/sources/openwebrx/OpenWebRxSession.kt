@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.example.sdr.sources.receiverBase
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -244,7 +245,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     private fun openSocket(base: HttpUrl) {
         val token = generation
         val origin = base.resolve("/")!!.toString().removeSuffix("/")
-        val request = Request.Builder().url(base.resolve("ws/")!!).header("Origin", origin).build()
+        val request = Request.Builder().url(base.receiverBase().resolve("ws/")!!).header("Origin", origin).build()
         val ownedOutput = WebSdrAudioOutput(
             plugins = plugins,
             onPlaying = { publish(token) { if (initialized && !changingProfile) { state = ReceiverConnectionState.Connected; error = null; retry = 0 } } },

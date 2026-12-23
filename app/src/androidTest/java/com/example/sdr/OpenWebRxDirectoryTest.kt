@@ -1,5 +1,6 @@
 package com.example.sdr
 
+import com.example.sdr.sources.OnlinePage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverSource
@@ -21,13 +22,13 @@ class OpenWebRxDirectoryTest {
                 runtime.selectSource(ReceiverSource.OPEN_WEB_RX)
                 val other = OpenWebRxDirectory.defaultReceiver.copy(url = "https://example.org/", name = "Other")
                 runtime.select(other)
-                runtime.selectPage("Radio")
-                runtime.selectPage("MAP")
+                runtime.selectPage(OnlinePage.RADIO)
+                runtime.selectPage(OnlinePage.SERVERS)
                 assertEquals(other, runtime.openWebRxReceiver)
                 runtime.selectSource(ReceiverSource.WEB_SDR)
                 runtime.selectSource(ReceiverSource.OPEN_WEB_RX)
                 assertEquals(OpenWebRxDirectory.defaultReceiver, runtime.openWebRxReceiver)
-                assertEquals("MAP", runtime.page)
+                assertEquals(OnlinePage.SERVERS, runtime.page)
             } finally {
                 runtime.selectSource(source)
                 runtime.selectOpenWebRx(receiver)

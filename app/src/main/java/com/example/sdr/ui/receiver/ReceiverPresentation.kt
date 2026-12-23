@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.sources.OnlinePage
 import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.favorites.FavoriteDecoder
@@ -82,7 +83,7 @@ internal class ReceiverPresentation(
                     }
                     if (value.source.online) {
                         val url = requireNotNull(value.serverUrl) { "No server saved" }
-                        online.select(com.example.sdr.sources.websdr.WebSdrReceiver(url, value.serverName, "", 0f, 0f, null, emptyList()))
+                        online.select(com.example.sdr.sources.InternetServer(url, value.serverName, "", 0f, 0f, null, emptyList()))
                         online.connect()
                         val session = online.session
                         while (!session.tuningReady || session.bands.isEmpty()) {
@@ -104,7 +105,7 @@ internal class ReceiverPresentation(
                             changeMode(value.mode)
                         }
                         session.tune(value.frequencyHz)
-                        online.selectPage("Radio")
+                        online.selectPage(OnlinePage.RADIO)
                     } else {
                         online.disconnect()
                         if (value.source == ReceiverSource.RTL_TCP && value.serverUrl != null) {

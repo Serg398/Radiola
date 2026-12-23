@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit
 import com.example.sdr.telemetry.RenderTimings
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.example.sdr.sources.receiverBase
 
 /** Application-owned session. All controls run on main; stateful network decoders stay on socket workers. */
 internal class WebSdrSession(context: Context) : OnlineReceiverSession {
@@ -156,7 +157,7 @@ internal class WebSdrSession(context: Context) : OnlineReceiverSession {
     private fun readMetadata() {
         val token = generation
         val address = sourceUrl.toHttpUrlOrNull() ?: return
-        val request = Request.Builder().url(address.resolve("tmp/bandinfo.js")!!).build()
+        val request = Request.Builder().url(address.receiverBase().resolve("tmp/bandinfo.js")!!).build()
         metadata = client.newCall(request).also { call ->
             call.timeout().timeout(20, TimeUnit.SECONDS)
             call.enqueue(object : Callback {

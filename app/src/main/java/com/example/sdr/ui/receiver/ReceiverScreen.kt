@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.sources.OnlinePage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +57,7 @@ import com.example.sdr.ui.components.LocalBandControl
 import com.example.sdr.ui.components.ModeControl
 import com.example.sdr.ui.components.SourcePlaybackControl
 import com.example.sdr.ui.components.WebSdrBandControl
-import com.example.sdr.ui.map.WebSdrMap
+import com.example.sdr.ui.map.ServerBrowser
 import com.example.sdr.ui.settings.SettingsPanel
 import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
@@ -131,7 +132,7 @@ internal fun ReceiverScreen(
     }
     val showSpectrum = plugin == null || pluginLayout.spectrum
     val showWaterfall = plugin == null || pluginLayout.waterfall
-    val webSdrPage = online.page
+    val onlinePage = online.page
     val openWebRx = source == ReceiverSource.OPEN_WEB_RX
     val webSdrReceiverUrl = if (openWebRx) online.openWebRxReceiver.url else online.receiverUrl
     val webSdrReceiverName = if (openWebRx) online.openWebRxReceiver.name else online.receiverName
@@ -295,7 +296,7 @@ internal fun ReceiverScreen(
                         onSourceChange = ::changeSource,
                         onInternetSelect = {
                             if (!remote || serverMode) changeSource(online.lastOnlineSource)
-                            online.selectPage("MAP")
+                            online.selectPage(OnlinePage.SERVERS)
                             selected = "Receiver"
                         },
                         connected = if (serverMode) usbServer.state.phase in listOf(com.example.sdr.sources.rtltcp.UsbServerPhase.LISTENING, com.example.sdr.sources.rtltcp.UsbServerPhase.CONNECTED)
@@ -387,7 +388,7 @@ internal fun ReceiverScreen(
                 // Center the view toggle over the same horizontal area as the RF plot.
                 if (remote) Box(Modifier.align(Alignment.Center).offset(x = (ReceiverPlotGeometry.frequencyInset - ReceiverPlotGeometry.encoderReserve) / 2)) {
                     ServerViewToggle(
-                        page = webSdrPage, active = selected == "Receiver",
+                        page = onlinePage, active = selected == "Receiver",
                         onSelect = { online.selectPage(it); selected = "Receiver" },
                     )
                 }
@@ -407,18 +408,15 @@ internal fun ReceiverScreen(
                     PluginsPage(plugins)
                 } else if (serverMode) {
                     RtlTcpServerPanel()
-                } else if (remote && webSdrPage == "MAP") {
+                } else if (remote && onlinePage == OnlinePage.SERVERS) {
                     mapState.SaveableStateProvider("internet-map") {
-                        WebSdrMap(
+                        ServerBrowser(
                             source = source,
                             modifier = Modifier.fillMaxSize(),
                             selectedReceiverUrl = webSdrReceiverUrl,
-                            onSelectedServerRemoved = {
-                                if (!webSession.active && !online.pending) {
-                                    if (openWebRx) online.selectOpenWebRx(com.example.sdr.sources.openwebrx.OpenWebRxDirectory.defaultReceiver)
-                                    else online.selectServer(null, "")
-                                }
-                            },
+                            directories = online.catalog,
+                            receiving = webSession.active || online.pending,
+                            onServerRemoved = online::forgetServer,
                             onReceiverSelected = { receiver ->
                                 changeSource(receiver.source)
                                 online.select(receiver)

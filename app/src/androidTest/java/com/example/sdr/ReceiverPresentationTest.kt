@@ -1,5 +1,6 @@
 package com.example.sdr
 
+import com.example.sdr.sources.OnlinePage
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -77,7 +78,7 @@ class ReceiverPresentationTest {
         var oldSource = ReceiverSource.USB
         var oldFrequency = 0L
         var oldMode = DemodulationMode.AM
-        var oldPage = "Radio"
+        var oldPage = OnlinePage.RADIO
         var oldUsbBandwidth: Int? = null
         try {
             scenario.onActivity { activity ->

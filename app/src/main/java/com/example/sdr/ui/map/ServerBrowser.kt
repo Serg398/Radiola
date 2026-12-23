@@ -1,10 +1,7 @@
 package com.example.sdr.ui.map
 
-import com.example.sdr.R
-import androidx.compose.ui.res.stringResource
 import android.graphics.Paint
 import android.graphics.RectF
-import android.text.Html
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -12,25 +9,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import com.example.sdr.ui.panAndZoom
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import com.example.sdr.sources.websdr.PersonalServers
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -49,22 +32,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sdr.R
 import com.example.sdr.receiver.ReceiverSource
-import com.example.sdr.sources.openwebrx.OpenWebRxDirectory
-import com.example.sdr.sources.websdr.ServerFavorites
+import com.example.sdr.sources.InternetServer
+import com.example.sdr.sources.ServerCatalog
+import com.example.sdr.sources.mergeServers
+import com.example.sdr.sources.serverKey
 import com.example.sdr.sources.websdr.ServerGroups
-import com.example.sdr.sources.websdr.ServerHeart
-import com.example.sdr.sources.websdr.drawServerHeart
-import com.example.sdr.sources.websdr.WebSdrDirectory
-import com.example.sdr.sources.websdr.WebSdrReceiver
-import com.example.sdr.sources.websdr.WebSdrServerList
+import com.example.sdr.ui.panAndZoom
 import com.example.sdr.ui.theme.LocalSystemDensity
 import com.example.sdr.ui.theme.RadiolaColors
-import java.util.Locale
 import kotlin.math.log2
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
@@ -73,72 +54,35 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-private enum class ServerFilter { ALL, WEB_SDR, OPEN_WEB_RX, FAVORITES, PERSONAL }
-
-private val MapBarHeight = 26.dp
-private val mapPanelColor get() = RadiolaColors.surface.copy(alpha = .78f)
-private val MapInfoCardWidth = 210.dp
 private const val ReceiverFocusZoom = 8f
-
-private class DirectoryState(initial: List<WebSdrReceiver>) {
-    var receivers by mutableStateOf(initial)
-    var loading by mutableStateOf(true)
-    var failed by mutableStateOf(false)
-}
-
-@Composable
-private fun rememberDirectory(source: ReceiverSource, refresh: Int): DirectoryState {
-    val context = LocalContext.current.applicationContext
-    val openRx = source == ReceiverSource.OPEN_WEB_RX
-    val state = remember(source) {
-        DirectoryState(if (openRx) listOf(OpenWebRxDirectory.defaultReceiver) else emptyList())
-    }
-    LaunchedEffect(source, refresh) {
-        state.loading = true
-        state.failed = false
-        try {
-            val directory = if (openRx) null else WebSdrDirectory(context)
-            val saved = withContext(Dispatchers.IO) {
-                if (directory == null) OpenWebRxDirectory.snapshot else directory.cached()
-            }
-            if (saved != null) state.receivers = saved.receivers
-            if (refresh > 0 || saved == null || (!openRx && System.currentTimeMillis() - saved.updatedAt !in 0L..120_000L)) {
-                state.receivers = withContext(Dispatchers.IO) {
-                    (directory?.fetch() ?: OpenWebRxDirectory.fetch()).receivers
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            state.failed = true
-        } finally {
-            state.loading = false
-        }
-    }
-    return state
-}
 
 /** Offline map rendered by the app from public-domain Natural Earth geometry. */
 @Composable
-internal fun WebSdrMap(
+internal fun ServerBrowser(
+    directories: ServerCatalog,
+    receiving: Boolean,
     modifier: Modifier = Modifier,
     selectedReceiverUrl: String? = null,
     source: ReceiverSource = ReceiverSource.WEB_SDR,
-    onReceiverSelected: (WebSdrReceiver) -> Unit = {},
-    onSelectedServerRemoved: () -> Unit = {},
+    onReceiverSelected: (InternetServer) -> Unit = {},
+    onServerRemoved: (InternetServer) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val webStars = remember { ServerFavorites(context.applicationContext, ReceiverSource.WEB_SDR) }
-    val rxStars = remember { ServerFavorites(context.applicationContext, ReceiverSource.OPEN_WEB_RX) }
+    LaunchedEffect(directories) { directories.load() }
+    val stores = directories.saved ?: return
+    val webStars = stores.webStars
+    val rxStars = stores.rxStars
+    val personal = stores.personal
+    val web = directories.web
+    val rx = directories.rx
     var filter by rememberSaveable { mutableStateOf(ServerFilter.ALL) }
     val favoritesOnly = filter == ServerFilter.FAVORITES
     val personalListState = rememberLazyListState()
     val allListState = rememberLazyListState()
-    fun toggleFavorite(receiver: WebSdrReceiver) {
+    fun toggleFavorite(receiver: InternetServer) {
         // Keep the pinned group visible at the top, but preserve the anchor further down.
         if (allListState.firstVisibleItemIndex == 0) allListState.requestScrollToItem(0)
-        val store = if (receiver.source == ReceiverSource.OPEN_WEB_RX) rxStars else webStars
-        store.toggle(receiver.url)
+        stores.stars(receiver).toggle(receiver.url)
     }
     val favoriteListState = rememberLazyListState()
     var listMode by rememberSaveable { mutableStateOf(false) }
@@ -154,18 +98,10 @@ internal fun WebSdrMap(
         cities = WebSdrMapAssets.cities(context)
     }
 
-    var refresh by remember { mutableIntStateOf(0) }
-    val web = rememberDirectory(ReceiverSource.WEB_SDR, refresh)
-    val rx = rememberDirectory(ReceiverSource.OPEN_WEB_RX, refresh)
-    val personal = remember { PersonalServers(context.applicationContext) }
     var adding by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<WebSdrReceiver?>(null) }
+    var editing by remember { mutableStateOf<InternetServer?>(null) }
     val catalog = remember(web.receivers, rx.receivers, personal.entries) {
-        val public = web.receivers + rx.receivers
-        if (personal.entries.isEmpty()) public else {
-            val keys = public.mapTo(hashSetOf()) { it.key }
-            personal.entries.filterNot { it.key in keys } + public
-        }
+        mergeServers(web.receivers + rx.receivers, personal.entries)
     }
     val personalKeys = remember(personal.entries) { personal.entries.mapTo(hashSetOf()) { it.key } }
     val personalOnly = filter == ServerFilter.PERSONAL && personalKeys.isNotEmpty()
@@ -189,16 +125,14 @@ internal fun WebSdrMap(
     var showDetails by rememberSaveable { mutableStateOf(true) }
     var focusPending by rememberSaveable { mutableStateOf(false) }
     val currentSelectionCallback by rememberUpdatedState(onReceiverSelected)
-    fun selectReceiver(receiver: WebSdrReceiver?) {
+    fun selectReceiver(receiver: InternetServer?) {
         showDetails = receiver != null
         receiver?.let(currentSelectionCallback)
     }
-    val favoriteKeys = remember(webStars.urls, rxStars.urls, catalog) {
+    val favoriteKeys = remember(webStars.urls, rxStars.urls) {
         buildSet {
-            for (receiver in catalog) {
-                val store = if (receiver.source == ReceiverSource.OPEN_WEB_RX) rxStars else webStars
-                if (receiver.url in store.urls) add(receiver.key)
-            }
+            webStars.urls.forEach { add(serverKey(ReceiverSource.WEB_SDR, it)) }
+            rxStars.urls.forEach { add(serverKey(ReceiverSource.OPEN_WEB_RX, it)) }
         }
     }
     val groups = remember(catalog, favoriteKeys) { ServerGroups(catalog, favoriteKeys) }
@@ -215,7 +149,10 @@ internal fun WebSdrMap(
         }
     }
     val selectedReceiver = remember(mapReceivers, source, selectedReceiverUrl) {
-        mapReceivers.firstOrNull { it.source == source && it.url == selectedReceiverUrl }
+        selectedReceiverUrl?.let { url ->
+            val key = serverKey(source, url)
+            mapReceivers.firstOrNull { it.key == key }
+        }
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val warm = RadiolaColors.primary
@@ -243,10 +180,23 @@ internal fun WebSdrMap(
     }
     val landBounds = remember(land) { land.map { it.getBounds() } }
     val borderBounds = remember(borders) { borders.map { it.getBounds() } }
-    fun point(receiver: WebSdrReceiver): Offset {
+    fun nearestReceiver(tap: Offset): InternetServer? {
         val unit = min(viewport.width / 360f, viewport.height / 180f) * zoom
-        return Offset(viewport.width / 2f + panX + receiver.lon * unit,
-            viewport.height / 2f + panY - receiver.lat * unit)
+        val x = viewport.width / 2f + panX - tap.x
+        val y = viewport.height / 2f + panY - tap.y
+        var best = tapRadius * tapRadius
+        var nearest: InternetServer? = null
+        for (receiver in mapReceivers) {
+            if (!receiver.located) continue
+            val dx = x + receiver.lon * unit
+            val dy = y - receiver.lat * unit
+            val distance = dx * dx + dy * dy
+            if (distance < best) {
+                best = distance
+                nearest = receiver
+            }
+        }
+        return nearest
     }
     fun transform(factor: Float, delta: Offset = Offset.Zero, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
         focusPending = false
@@ -278,11 +228,10 @@ internal fun WebSdrMap(
         if (index >= 0) allListState.scrollToItem(index)
         revealKey = null
     }
-    fun removeServer(server: WebSdrReceiver) {
-        personal.save(personal.entries.filterNot { it.key == server.key })
-        if (web.receivers.any { it.key == server.key } || rx.receivers.any { it.key == server.key }) return
-        if (server.key in favoriteKeys) toggleFavorite(server)
-        if (server.source == source && server.url == selectedReceiverUrl) onSelectedServerRemoved()
+    fun removeServer(server: InternetServer) {
+        val stillListed = web.receivers.any { it.key == server.key } || rx.receivers.any { it.key == server.key }
+        stores.remove(server, stillListed)
+        onServerRemoved(server)
     }
     if (adding || editing != null) PersonalServerDialog(editing, catalog, onClose = {
         adding = false
@@ -291,19 +240,14 @@ internal fun WebSdrMap(
         val previous = editing
         editing = null
         adding = false
+        stores.save(previous, receiver)
         if (previous == null) {
-            personal.save(listOf(receiver) + personal.entries)
             filter = ServerFilter.ALL
             listMode = true
-            selectReceiver(receiver)
+            if (!receiving) selectReceiver(receiver)
             revealKey = receiver.key
             focusPending = receiver.located
         } else {
-            personal.save(personal.entries.map { if (it.key == previous.key) receiver else it })
-            if (previous.key != receiver.key && previous.key in favoriteKeys) {
-                toggleFavorite(previous)
-                if (receiver.key !in favoriteKeys) toggleFavorite(receiver)
-            }
             if (previous.source == source && previous.url == selectedReceiverUrl) selectReceiver(receiver)
         }
     }
@@ -315,7 +259,9 @@ internal fun WebSdrMap(
         onAdd = { adding = true },
         onFilter = { next ->
             if (filter != next) {
-                if (next == ServerFilter.PERSONAL && ownServers.none { it.located }) listMode = true
+                if (next == ServerFilter.PERSONAL && ownServers.none { it.located } ||
+                    next == ServerFilter.FAVORITES && groups.favorites.isNotEmpty() && groups.favorites.none { it.located }
+                ) listMode = true
                 if (next == ServerFilter.WEB_SDR || next == ServerFilter.OPEN_WEB_RX ||
                     filter == ServerFilter.WEB_SDR || filter == ServerFilter.OPEN_WEB_RX) {
                     allListState.requestScrollToItem(0)
@@ -327,7 +273,7 @@ internal fun WebSdrMap(
         personalCount = personalKeys.size,
         loading = loading,
         listMode = listMode,
-        onRefresh = { refresh++ },
+        onRefresh = { directories.load(force = true) },
         onToggleList = {
             if (listMode && personalOnly && ownServers.none { it.located }) filter = ServerFilter.ALL
             listMode = !listMode
@@ -337,11 +283,7 @@ internal fun WebSdrMap(
             .panAndZoom { _, centroid, pan, scale -> transform(scale, pan, centroid) }
             .pointerInput(tapRadius, mapReceivers) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
-                onTap = { tap ->
-                    val receiver = mapReceivers.asSequence().filter { it.located }.minByOrNull { (point(it) - tap).getDistance() }
-                        ?.takeIf { (point(it) - tap).getDistance() < tapRadius }
-                    selectReceiver(receiver)
-                },
+                onTap = { selectReceiver(nearestReceiver(it)) },
             ) }) {
             val unit = min(size.width / 360f, size.height / 180f) * zoom
             val center = Offset(size.width / 2f + panX, size.height / 2f + panY)
@@ -362,21 +304,28 @@ internal fun WebSdrMap(
                 if (y in 0f..size.height) drawLine(RadiolaColors.adaptive(Color(0xFFCAD9EC), Color(0xFF223039)).copy(alpha = .55f),
                     Offset(0f, y), Offset(size.width, y), 0.5.dp.toPx())
             }
+            val landEdge = RadiolaColors.adaptive(Color(0xFFE0EAF6), Color(0xFF16232A))
+            val landFill = RadiolaColors.adaptive(Color(0xFFD2E1F2), Color(0xFF26353A))
+            val coastline = RadiolaColors.adaptive(Color(0xFFACBED5), Color(0xFF61706D)).copy(alpha = .65f)
+            val borderColor = RadiolaColors.adaptive(Color(0xFF8CA9CE), Color(0xFFAB9C80)).copy(alpha = .55f)
             withTransform({ translate(center.x, center.y); scale(unit, unit, pivot = Offset.Zero) }) {
                 val visible = androidx.compose.ui.geometry.Rect(
                     -center.x / unit, -center.y / unit,
                     (size.width - center.x) / unit, (size.height - center.y) / unit)
                     .inflate(4.dp.toPx() / unit)
+                val coast = Stroke(4.dp.toPx() / unit)
+                val outline = Stroke(.6.dp.toPx() / unit)
+                val boundary = Stroke(.65.dp.toPx() / unit)
                 land.forEachIndexed { index, path ->
                     if (!landBounds[index].overlaps(visible)) return@forEachIndexed
-                    drawPath(path, RadiolaColors.adaptive(Color(0xFFE0EAF6), Color(0xFF16232A)), style = Stroke(4.dp.toPx() / unit))
-                    drawPath(path, RadiolaColors.adaptive(Color(0xFFD2E1F2), Color(0xFF26353A)))
-                    drawPath(path, RadiolaColors.adaptive(Color(0xFFACBED5), Color(0xFF61706D)).copy(alpha = .65f), style = Stroke(0.6.dp.toPx() / unit))
+                    drawPath(path, landEdge, style = coast)
+                    drawPath(path, landFill)
+                    drawPath(path, coastline, style = outline)
                 }
                 borders.forEachIndexed { index, path ->
                     if (!borderBounds[index].overlaps(visible)) return@forEachIndexed
-                    drawPath(path, RadiolaColors.adaptive(Color(0xFF8CA9CE), Color(0xFFAB9C80)).copy(alpha = .55f),
-                        style = Stroke(0.65.dp.toPx() / unit))
+                    drawPath(path, borderColor,
+                        style = boundary)
                 }
             }
             cityPaint.textSize = labelSize
@@ -384,6 +333,9 @@ internal fun WebSdrMap(
             cityPaint.color = RadiolaColors.text.toArgb()
             cityOutline.textSize = labelSize
             cityOutline.strokeWidth = 3.dp.toPx()
+            val ascent = cityPaint.ascent()
+            val cityColor = RadiolaColors.adaptive(Color(0xFF536E91), Color(0xFFADB5B1))
+            val radius = 1.5.dp.toPx()
             labels.forEach { label ->
                 val city = label.city
                 val x = center.x + city.lon * unit
@@ -393,22 +345,24 @@ internal fun WebSdrMap(
                 val textWidth = label.width
                 // Cull only when both the point and its entire label are offscreen.
                 // Visibility never depends on other labels, markers or map panels.
-                val radius = 1.5.dp.toPx()
                 if (maxOf(x + radius, left + textWidth + cityOutline.strokeWidth) < 0f ||
                     minOf(x - radius, left - cityOutline.strokeWidth) > size.width ||
                     maxOf(y + radius, top + labelSize + cityOutline.strokeWidth) < 0f ||
                     minOf(y - radius, top - cityOutline.strokeWidth) > size.height) return@forEach
-                drawCircle(RadiolaColors.adaptive(Color(0xFF536E91), Color(0xFFADB5B1)), radius, Offset(x, y))
-                val baseline = top - cityPaint.fontMetrics.ascent
+                drawCircle(cityColor, radius, Offset(x, y))
+                val baseline = top - ascent
                 drawContext.canvas.nativeCanvas.drawText(city.name, left, baseline, cityOutline)
                 drawContext.canvas.nativeCanvas.drawText(city.name, left, baseline, cityPaint)
             }
+            val margin = 30.dp.toPx()
+            val markerBorder = RadiolaColors.adaptive(Color(0xFFFCFDFF), Color(0xFF0C151B))
+            val markerFill = warm.copy(alpha = .9f)
             // Draw pinned markers last so adjacent ordinary markers cannot cover them.
             for (index in mapReceivers.indices.reversed()) {
                 val receiver = mapReceivers[index]
                 if (!receiver.located) continue
-                val position = point(receiver)
-                if (position.x < -30.dp.toPx() || position.y < -30.dp.toPx() || position.x > size.width + 30.dp.toPx() || position.y > size.height + 30.dp.toPx()) continue
+                val position = Offset(center.x + receiver.lon * unit, center.y - receiver.lat * unit)
+                if (position.x < -margin || position.y < -margin || position.x > size.width + margin || position.y > size.height + margin) continue
                 val active = receiver === selectedReceiver
                 if (active) {
                     drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = .24f), Color.Transparent),
@@ -420,13 +374,13 @@ internal fun WebSdrMap(
                     drawServerHeart(position, 13.dp.toPx(), warm, true)
                     continue
                 }
-                drawCircle(RadiolaColors.adaptive(Color(0xFFFCFDFF), Color(0xFF0C151B)), 6.dp.toPx(), position)
-                val marker = if (active) RadiolaColors.adaptive(Color(0xFF0046CF), Color(0xFFFFD59A)) else warm.copy(alpha = .9f)
+                drawCircle(markerBorder, 6.dp.toPx(), position)
+                val marker = if (active) RadiolaColors.adaptive(Color(0xFF0046CF), Color(0xFFFFD59A)) else markerFill
                 if (receiver.source == ReceiverSource.OPEN_WEB_RX) {
-                    val radius = 3.6.dp.toPx()
-                    drawRect(marker, position - Offset(radius, radius), androidx.compose.ui.geometry.Size(radius * 2, radius * 2))
+                    val halfSide = 3.6.dp.toPx()
+                    drawRect(marker, position - Offset(halfSide, halfSide), androidx.compose.ui.geometry.Size(halfSide * 2, halfSide * 2))
                 } else drawCircle(marker, 4.dp.toPx(), position)
-                drawCircle(RadiolaColors.adaptive(Color(0xFFFCFDFF), Color(0xFF0C151B)), 1.5.dp.toPx(), position)
+                drawCircle(markerBorder, 1.5.dp.toPx(), position)
 
             }
         }
@@ -437,7 +391,7 @@ internal fun WebSdrMap(
             Text(stringResource(R.string.server_favorites_empty), color = RadiolaColors.text, fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 52.dp)
                     .background(RadiolaColors.surface, RoundedCornerShape(6.dp)).padding(12.dp))
-        } else if (listMode) WebSdrServerList(mapReceivers, selectedReceiver?.key,
+        } else if (listMode) ServerList(mapReceivers, selectedReceiver?.key,
             state = when {
                 personalOnly -> personalListState
                 favoritesOnly -> favoriteListState
@@ -474,174 +428,6 @@ internal fun WebSdrMap(
             ) {
                 MapAction(R.drawable.ic_map_zoom_in, R.string.map_zoom_in) { transform(1.5f) }
                 MapAction(R.drawable.ic_map_zoom_out, R.string.map_zoom_out) { transform(1 / 1.5f) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MapAction(icon: Int, label: Int, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
-        Icon(painterResource(icon), stringResource(label), tint = RadiolaColors.primary)
-    }
-}
-
-@Composable
-private fun ReceiverDetailsPanel(receiver: WebSdrReceiver, favorite: Boolean, onToggleFavorite: () -> Unit) {
-    val warm = RadiolaColors.primary
-    val muted = RadiolaColors.secondaryText
-    val receiverName = mapPlainText(receiver.name)
-    val location = mapPlainText(receiver.location)
-    Column(
-        Modifier.width(MapInfoCardWidth)
-            .background(mapPanelColor)
-            .padding(vertical = 6.dp),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(receiverName, modifier = Modifier.weight(1f), color = warm, fontSize = 12.sp, lineHeight = 15.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                ServerHeart(favorite, Modifier.size(30.dp), onClick = onToggleFavorite)
-            }
-            val details = listOfNotNull(receiver.source.storedValue, location.takeIf { it.isNotBlank() && !it.equals(receiverName, ignoreCase = true) },
-                receiver.users?.let { stringResource(R.string.ui_listener_count, it) }).joinToString(" · ")
-            if (details.isNotBlank()) Text(details, color = RadiolaColors.text, fontSize = 11.sp,
-                lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(receiver.url, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (receiver.bands.isNotEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp)
-                .background(RadiolaColors.border.copy(alpha = .6f)))
-            val mhz = stringResource(R.string.ui_mhz)
-            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                items(receiver.bands) { band ->
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(remember(band, mhz) {
-                            String.format(Locale.US, "%.3f–%.3f %s", band.lowMHz, band.highMHz, mhz)
-                        }, color = RadiolaColors.text, fontSize = 11.sp, lineHeight = 14.sp)
-                        if (band.antenna.isNotBlank()) Text(mapPlainText(band.antenna),
-                            color = muted, fontSize = 10.sp, lineHeight = 13.sp,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun mapPlainText(value: String) = remember(value) {
-    Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim()
-}
-
-@Composable
-private fun CatalogFilter(label: String, directory: DirectoryState?, selected: Boolean, onClick: () -> Unit) {
-    val text = when {
-        directory == null -> label
-        directory.loading -> "$label:"
-        directory.failed -> "$label: " + stringResource(R.string.catalog_offline)
-        else -> "$label: ${directory.receivers.size}"
-    }
-    Row(
-        modifier = Modifier.clip(RoundedCornerShape(4.dp))
-            .background(if (selected) RadiolaColors.primaryTint else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(text, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
-            color = when {
-                directory?.failed == true -> RadiolaColors.warning
-                selected -> RadiolaColors.primary
-                else -> RadiolaColors.secondaryText
-            })
-        if (directory?.loading == true) {
-            CircularProgressIndicator(Modifier.size(11.dp), color = RadiolaColors.primary, strokeWidth = 1.5.dp)
-        }
-    }
-}
-
-@Composable
-private fun MapFrame(
-    modifier: Modifier,
-    filter: ServerFilter,
-    web: DirectoryState,
-    rx: DirectoryState,
-    onAdd: () -> Unit,
-    onFilter: (ServerFilter) -> Unit,
-    favoriteCount: Int,
-    personalCount: Int,
-    loading: Boolean,
-    listMode: Boolean,
-    onRefresh: () -> Unit,
-    onToggleList: () -> Unit,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val shape = RoundedCornerShape(6.dp)
-    val accent = RadiolaColors.primary
-    val muted = RadiolaColors.secondaryText
-    Box(modifier.clip(shape).border(1.dp, RadiolaColors.border, shape)) {
-        val background = Brush.verticalGradient(listOf(
-            RadiolaColors.adaptive(Color(0xFFEAF2FC), Color(0xFF111D24)),
-            RadiolaColors.adaptive(Color(0xFFDFEBFA), Color(0xFF080F15)),
-        ))
-        Box(Modifier.fillMaxSize().clipToBounds().background(background), content = content)
-        Row(
-            Modifier.fillMaxWidth().height(MapBarHeight).background(RadiolaColors.surface)
-                .padding(start = 12.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CatalogFilter(stringResource(R.string.ui_all), null, filter == ServerFilter.ALL) { onFilter(ServerFilter.ALL) }
-                CatalogFilter("WebSDR", web, filter == ServerFilter.WEB_SDR) { onFilter(ServerFilter.WEB_SDR) }
-                CatalogFilter("OWRX", rx, filter == ServerFilter.OPEN_WEB_RX) { onFilter(ServerFilter.OPEN_WEB_RX) }
-                if (personalCount > 0) {
-                    val personalOnly = filter == ServerFilter.PERSONAL
-                    CatalogFilter(stringResource(R.string.personal_server_count, personalCount), null, personalOnly) {
-                        onFilter(if (personalOnly) ServerFilter.ALL else ServerFilter.PERSONAL)
-                    }
-                }
-                Box(Modifier.width(1.dp).height(12.dp).background(RadiolaColors.border))
-                val favoritesOnly = filter == ServerFilter.FAVORITES
-                ServerHeart(favoritesOnly, Modifier.height(22.dp).widthIn(min = 42.dp)
-                    .background(if (favoritesOnly) RadiolaColors.primaryTint else Color.Transparent, RoundedCornerShape(4.dp)),
-                    count = favoriteCount) {
-                    onFilter(if (favoritesOnly) ServerFilter.ALL else ServerFilter.FAVORITES)
-                }
-            }
-            IconButton(onClick = onAdd, modifier = Modifier.size(26.dp)) {
-                Icon(painterResource(R.drawable.ic_map_zoom_in), stringResource(R.string.add_server_title), tint = accent)
-            }
-            val actionShape = RoundedCornerShape(4.dp)
-            TextButton(
-                onClick = onRefresh,
-                enabled = !loading,
-                modifier = Modifier.height(20.dp),
-                shape = actionShape,
-                colors = ButtonDefaults.textButtonColors(
-                    containerColor = accent, contentColor = RadiolaColors.onPrimary,
-                    disabledContainerColor = RadiolaColors.primaryTint, disabledContentColor = muted,
-                ),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_map_refresh), contentDescription = null, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.ui_refresh), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
-            }
-            TextButton(
-                onClick = onToggleList,
-                modifier = Modifier.height(20.dp),
-                shape = actionShape,
-                colors = ButtonDefaults.textButtonColors(containerColor = RadiolaColors.primaryTint, contentColor = accent),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) {
-                Text(stringResource(if (listMode) R.string.ui_map else R.string.ui_list),
-                    fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
             }
         }
     }

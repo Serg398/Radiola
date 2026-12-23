@@ -1,5 +1,6 @@
 package com.example.sdr.sources.websdr
 
+import com.example.sdr.sources.InternetServer
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,20 +25,20 @@ internal class PersonalServers(context: Context) {
     var entries by mutableStateOf(read())
         private set
 
-    private fun read(): List<WebSdrReceiver> {
+    private fun read(): List<InternetServer> {
         val rows = runCatching { JSONArray(prefs.getString("entries", "[]")) }.getOrNull() ?: return emptyList()
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
                 val source = ReceiverSource.fromStored(row.optString("source"))
                 val address = serverAddress(row.optString("url")) ?: continue
-                if (source.online) add(WebSdrReceiver(address.toString(), row.optString("name").ifBlank { address.host },
+                if (source.online) add(InternetServer(address.toString(), row.optString("name").ifBlank { address.host },
                     "", Float.NaN, Float.NaN, null, emptyList(), source))
             }
         }.distinctBy { it.key }
     }
 
-    fun save(updated: List<WebSdrReceiver>) {
+    fun save(updated: List<InternetServer>) {
         val rows = JSONArray()
         updated.forEach { server ->
             rows.put(JSONObject().put("url", server.url).put("name", server.name).put("source", server.source.storedValue))

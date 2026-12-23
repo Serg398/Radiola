@@ -1,5 +1,6 @@
 package com.example.sdr
 
+import com.example.sdr.sources.OnlinePage
 import com.example.sdr.decoders.DecoderSelection
 
 import androidx.lifecycle.ViewModelProvider
@@ -9,7 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.decoders.sstv.SstvStatus
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.receiver.ReceiverSource
-import com.example.sdr.sources.websdr.WebSdrReceiver
+import com.example.sdr.sources.InternetServer
 import com.example.sdr.ui.receiver.ReceiverViewModel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -82,8 +83,8 @@ class SstvIntegrationAndroidTest {
             activity.onActivity { model = ViewModelProvider(it)[ReceiverViewModel::class.java] }
             main {
                 app.webSdr.selectSource(ReceiverSource.OPEN_WEB_RX)
-                app.webSdr.select(WebSdrReceiver(serverUrl, "SSTV test", "", 0f, 0f, null, emptyList()))
-                app.webSdr.selectPage("Radio"); app.webSdr.connect()
+                app.webSdr.select(InternetServer(serverUrl, "SSTV test", "", 0f, 0f, null, emptyList()))
+                app.webSdr.selectPage(OnlinePage.RADIO); app.webSdr.connect()
             }
             await { app.webSdr.session.state == ReceiverConnectionState.Connected }
             main { model!!.presentation.selectDecoder(DecoderSelection.Sstv) }

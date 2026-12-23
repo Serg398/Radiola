@@ -33,15 +33,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.R
 import com.example.sdr.receiver.ReceiverSource
-import com.example.sdr.sources.websdr.*
+import com.example.sdr.sources.InternetServer
+import com.example.sdr.sources.serverKey
+import com.example.sdr.sources.websdr.serverAddress
 import com.example.sdr.ui.theme.RadiolaColors as C
 
 @Composable
 internal fun PersonalServerDialog(
-    editing: WebSdrReceiver?,
-    directory: List<WebSdrReceiver>,
+    editing: InternetServer?,
+    directory: List<InternetServer>,
     onClose: () -> Unit,
-    onSave: (WebSdrReceiver) -> Unit,
+    onSave: (InternetServer) -> Unit,
 ) {
     var address by remember { mutableStateOf(editing?.url.orEmpty()) }
     var name by remember { mutableStateOf(editing?.name.orEmpty()) }
@@ -54,13 +56,13 @@ internal fun PersonalServerDialog(
             return
         }
         val source = protocol ?: return
-        val normalized = url.toString().trimEnd('/')
-        val existing = directory.firstOrNull { it.source == source && it.url.trimEnd('/') == normalized }
+        val key = serverKey(source, url.toString())
+        val existing = directory.firstOrNull { it.key == key }
         if (existing != null && existing.key != editing?.key) {
             error = R.string.server_duplicate
             return
         }
-        val server = WebSdrReceiver(url.toString(), name.trim().ifBlank { url.host },
+        val server = InternetServer(url.toString(), name.trim().ifBlank { url.host },
             "", Float.NaN, Float.NaN, null, emptyList(), source)
         onSave(server)
     }

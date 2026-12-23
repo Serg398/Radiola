@@ -10,11 +10,13 @@ import com.example.sdr.receiver.OnlineReceiverSession
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.openwebrx.OpenWebRxDirectory
 import com.example.sdr.sources.openwebrx.OpenWebRxSession
-import com.example.sdr.sources.websdr.WebSdrReceiver
 import com.example.sdr.sources.websdr.WebSdrSession
+
+internal enum class OnlinePage { RADIO, SERVERS }
 
 /** Process-wide online receiver owner. Activity recreation never closes the stream. */
 internal class WebSdrRuntime(private val context: Context) {
+    val catalog by lazy { ServerCatalog(context.applicationContext) }
     private val preferences = context.getSharedPreferences("websdr", Context.MODE_PRIVATE)
     private val webSdrSession = WebSdrSession(context.applicationContext)
     private val openWebRxSession = OpenWebRxSession(context.applicationContext)
@@ -25,7 +27,7 @@ internal class WebSdrRuntime(private val context: Context) {
         private set
     var receiverName by mutableStateOf(preferences.getString("server_name", "") ?: "")
         private set
-    var page by mutableStateOf(if (source == ReceiverSource.OPEN_WEB_RX || receiverUrl == null) "MAP" else "Radio")
+    var page by mutableStateOf(if (source == ReceiverSource.OPEN_WEB_RX || receiverUrl == null) OnlinePage.SERVERS else OnlinePage.RADIO)
         private set
     var pending by mutableStateOf(false)
         private set
@@ -42,7 +44,7 @@ internal class WebSdrRuntime(private val context: Context) {
             disconnect()
             if (value == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver = OpenWebRxDirectory.defaultReceiver
         }
-        page = "MAP"
+        page = OnlinePage.SERVERS
         val last = when {
             value.online -> value
             source.online -> source
@@ -55,25 +57,33 @@ internal class WebSdrRuntime(private val context: Context) {
         }
         (context.applicationContext as? RadiolaApplication)?.receiver?.updateAudioWarmup()
     }
-    fun selectPage(value: String) { page = value }
-    fun selectOpenWebRx(receiver: WebSdrReceiver) {
+    fun selectPage(value: OnlinePage) { page = value }
+    fun selectOpenWebRx(receiver: InternetServer) {
         if (source == ReceiverSource.OPEN_WEB_RX && openWebRxReceiver.url != receiver.url) disconnect()
         openWebRxReceiver = receiver
     }
-    fun select(receiver: WebSdrReceiver) {
+    fun select(receiver: InternetServer) {
         if (source == ReceiverSource.OPEN_WEB_RX) return selectOpenWebRx(receiver)
-        selectServer(receiver.url, android.text.Html.fromHtml(receiver.name, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim())
+        selectServer(receiver.url, receiver.name)
     }
     fun selectServer(url: String?, name: String) {
-        if (receiverUrl != url) disconnect()
+        if (source == ReceiverSource.WEB_SDR && receiverUrl != url) disconnect()
         receiverUrl = url; receiverName = name
         preferences.edit { putString("server_url", receiverUrl).putString("server_name", receiverName) }
+    }
+    fun forgetServer(server: InternetServer) {
+        if (server.source == ReceiverSource.WEB_SDR) {
+            if (receiverUrl?.let { serverKey(server.source, it) } == server.key) selectServer(null, "")
+        } else if (openWebRxReceiver.key == server.key) {
+            if (source == ReceiverSource.OPEN_WEB_RX) disconnect()
+            openWebRxReceiver = OpenWebRxDirectory.defaultReceiver
+        }
     }
     private val selectedUrl get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver.url else receiverUrl
     val selectedName get() = if (source == ReceiverSource.OPEN_WEB_RX) openWebRxReceiver.name else receiverName
     fun connect() {
         if (selectedUrl == null || pending || session.active) return
-        pending = true; startError = null; page = "Radio"
+        pending = true; startError = null; page = OnlinePage.RADIO
         try { context.startForegroundService(Intent(context, WebSdrService::class.java).setAction(WebSdrService.START)) }
         catch (error: Exception) { pending = false; startError = "Cannot start playback: ${error.message}" }
     }

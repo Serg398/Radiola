@@ -1,7 +1,15 @@
 package com.example.sdr
 
 import com.example.sdr.sources.websdr.ServerGroups
-import com.example.sdr.sources.websdr.WebSdrReceiver
+import com.example.sdr.sources.DirectorySnapshot
+import com.example.sdr.sources.DirectoryState
+import com.example.sdr.sources.InternetServer
+import com.example.sdr.sources.isFresh
+import com.example.sdr.sources.mergeServers
+import com.example.sdr.sources.receiverBase
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.websdr.serverAddress
 import org.junit.Assert.assertEquals
@@ -9,7 +17,7 @@ import org.junit.Test
 
 class ServerGroupsTest {
     private val servers = listOf("a", "b", "c", "d").map {
-        WebSdrReceiver("https://$it", it, "", 0f, 0f, null, emptyList())
+        InternetServer("https://$it", it, "", 0f, 0f, null, emptyList())
     }
 
     @Test fun favoritesAreFirstAndPreserveDirectoryOrder() {
@@ -37,5 +45,55 @@ class ServerGroupsTest {
         assertEquals("https://example.org/rx/", serverAddress("https://example.org/rx/?f=7100#x")?.toString())
         assertEquals(null, serverAddress("https://login:password@example.org"))
         assertEquals(null, serverAddress("file:///tmp/test"))
+    }
+
+    @Test fun prefixAndPageResolveProtocolEndpoints() {
+        for (path in listOf("/radio/rx", "/radio/rx/", "/radio/rx/index.html?f=1")) {
+            val base = requireNotNull(serverAddress("https://example.org$path")).receiverBase()
+            assertEquals("/radio/rx/ws/", base.resolve("ws/")?.encodedPath)
+            assertEquals("/radio/rx/tmp/bandinfo.js", base.resolve("tmp/bandinfo.js")?.encodedPath)
+        }
+    }
+
+    @Test fun aliasKeepsLiveDataAndDoesNotReplaceOtherProtocol() {
+        val listed = servers.first().copy(users = 20)
+        val own = listed.copy(name = "Mine", url = listed.url + "/", lat = Float.NaN, users = null)
+        val other = listed.copy(source = ReceiverSource.OPEN_WEB_RX)
+        val public = listOf(listed, other)
+        val merged = mergeServers(public, listOf(own))
+        assertEquals(listOf(listed.copy(name = "Mine", url = own.url), other), merged)
+        assertEquals(public, mergeServers(public, emptyList()))
+    }
+
+    @Test fun cachedDataExpiresAndRejectsClockRollback() {
+        val snapshot = DirectorySnapshot(servers, 50)
+        assertEquals(true, snapshot.isFresh(120_050))
+        assertEquals(false, snapshot.isFresh(120_051))
+        assertEquals(false, snapshot.isFresh(49))
+    }
+
+    @Test fun reopeningDoesNotDuplicateDownloadsAndRefreshRetainsDataOnError() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        val state = DirectoryState {
+            calls++
+            if (calls > 1) error("Offline")
+            started.complete(Unit)
+            release.await()
+            DirectorySnapshot(servers, System.currentTimeMillis())
+        }
+        val request = launch { state.load(false) }
+        started.await()
+        state.load(false)
+        release.complete(Unit)
+        request.join()
+        state.load(false)
+        assertEquals(1, calls)
+        state.load(true)
+        assertEquals(2, calls)
+        assertEquals(true, state.failed)
+        assertEquals(false, state.loading)
+        assertEquals(servers, state.receivers)
     }
 }
