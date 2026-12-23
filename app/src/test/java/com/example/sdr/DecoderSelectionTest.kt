@@ -10,11 +10,7 @@ class DecoderSelectionTest {
     @Test fun onlyIqSourcesOfferRadioDecoders() {
         for (source in ReceiverSource.entries) {
             val expected = listOf("FT8", "FT4", "FAX", "SSTV")
-            val iq = buildList {
-                if (DecoderSelection.DMR_ENABLED) add("DMR")
-                addAll(listOf("LoRa", "MeshCore", "Meshtastic"))
-            }
-            assertEquals(if (source.online) expected else expected + iq,
+            assertEquals(if (source.online) expected else expected + listOf("DMR", "LoRa", "MeshCore", "Meshtastic"),
                 DecoderSelection.forSource(source).map { it.label })
         }
     }

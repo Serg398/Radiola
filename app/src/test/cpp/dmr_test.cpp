@@ -59,14 +59,14 @@ static void protocol() {
     assert(!link.add(b,2,call));
 }
 
-static void send(Decoder& d, const Bits& b, bool second=false) {
+static void send(Decoder& d, const Bits& b, bool second=false, float offset=850) {
     float samples[1440];
     int16_t pcm[1440];
     uint8_t cach[24]{};
     if (second) for (int i : {4,14,18,22}) cach[i]=1;
     for (int i=0; i<144; ++i) {
         const auto* p = i<12 ? cach+i*2 : b.data()+i*2-24;
-        const float hz = 850 + (1-2*p[0]) * (1+2*p[1]) * 648;
+        const float hz = offset + (1-2*p[0]) * (1+2*p[1]) * 648;
         std::fill_n(samples+i*10,10,hz);
     }
     // Callback boundaries deliberately bisect the sync and slot type.
@@ -130,6 +130,54 @@ static void vocoder() {
     for (int i=0; i<901; ++i) out.next();
     out.reset();
     for (int i=0; i<480; ++i) assert(out.next() == 0);
+}
+
+// Start during a call, without a voice LC header. A carries sync,
+// B through E carry the four fragments of embedded link control.
+static void embeddedVoice(Decoder& d, float offset, uint32_t errorMask, bool pi = false) {
+    Bits a{};
+    put(a,108,syncs[1].bits,48);
+    send(d,a,false,offset);
+    constexpr uint16_t emb[] = {0xa38b,0xa76e,0xa76e,0xa51d};
+    constexpr uint32_t fragments[] = {0x0a090905,0x09000000,0x1212111d,0x0c061212};
+    for (int i = 0; i < 4; ++i) {
+        send(d,Bits{},true,offset);
+        assert(!d.snapshot().playing);
+        Bits b{};
+        const int word = emb[i] ^ (pi && i == 2 ? 0x09c9 : 0);
+        put(b,108,word >> 8,8);
+        put(b,148,word,8);
+        put(b,116,fragments[i] ^ (i == 0 ? errorMask : 0),32);
+        send(d,b,false,offset);
+    }
+    send(d,Bits{},true,offset);
+}
+
+static void lateEntry(float offset, uint32_t errorMask, bool valid = true) {
+    Decoder d;
+    embeddedVoice(d,offset,errorMask);
+    const auto& s = d.snapshot().slots[1];
+    if (!valid) {
+        assert(!d.snapshot().playing && s.audio == Audio::Unknown);
+        return;
+    }
+    assert(s.audio == Audio::Playing && s.call.to == 250 && s.call.from == 66051);
+}
+
+static void privacyRecovery() {
+    for (bool protectedHeader : {false,true}) {
+        Decoder d;
+        if (protectedHeader) {
+            send(d,header(true));
+            send(d,Bits{},true);
+        }
+        embeddedVoice(d,850,0,true);
+        assert(d.snapshot().slots[1].audio == Audio::Encrypted);
+        embeddedVoice(d,850,0x01010000);
+        assert(d.snapshot().slots[1].audio == Audio::Encrypted);
+        embeddedVoice(d,850,0);
+        assert(d.snapshot().slots[1].audio == (protectedHeader ? Audio::Encrypted : Audio::Playing));
+    }
 }
 
 static void voice() {
@@ -210,5 +258,12 @@ int main() {
     interpolation();
     vocoder();
     voice();
+    privacyRecovery();
+    lateEntry(0,0);
+    lateEntry(0,0x01000000); // one bad parity bit
+    lateEntry(0,0x01010000,false); // two bad parity bits
+    lateEntry(0,0x80800000,false); // double error in a protected row
+    lateEntry(2100,0);
+    lateEntry(-2100,0);
     std::puts("DMR link control, embedded LC, 4FSK, privacy, slot selection and noise passed");
 }

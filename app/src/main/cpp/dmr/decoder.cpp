@@ -37,6 +37,7 @@ void Decoder::reset() {
     delay_.fill(0);
     ring_.fill(0);
     signs_.fill(0);
+    syncCenter_ = 0;
     channels_ = {};
     candidate_ = {};
     pos_ = time_ = 0;
@@ -92,7 +93,7 @@ void Decoder::detect() {
         const float peak = covariance/norm;
         const float offset = (y-peak*x)/24;
         if (score < .88f || score <= candidate_.score || peak < 1100 || peak > 2900 ||
-            std::abs(offset) > 1650) continue;
+            std::abs(offset) > 2500) continue;
         candidate_ = {start,&syncs[s],score,offset,peak/3};
     }
 }
@@ -212,15 +213,21 @@ void Decoder::receive(const Candidate& hit, int continuation) {
         if (emb < 0) { ch.link.reset(); return; }
         color = emb >> 3;
         if (last.color >= 0 && last.color != color) { expire(slot); return; }
-        ch.privacy |= (emb & 4) != 0;
-        if (ch.link.add(b,emb & 3,call)) {
+        // A single EMB indication mutes immediately. Require a fresh,
+        // complete LC with four clear fragments before resuming. Privacy
+        // from a header or a validated LC stays latched for the call.
+        if (emb & 4) {
+            ch.embeddedPrivacy = true;
+            ch.link.reset();
+        } else if (ch.link.add(b,emb & 3,call)) {
+            ch.embeddedPrivacy = false;
             ch.privacy |= call.privacy;
             ch.clearVoice = !ch.privacy;
         }
     }
     ch.next = hit.start + 2*slotSamples;
-    call.privacy = ch.privacy;
-    if (ch.privacy || !ch.clearVoice) {
+    call.privacy = ch.privacy || ch.embeddedPrivacy;
+    if (call.privacy || !ch.clearVoice) {
         if (state_.playing == slot+1) stopVoice();
     } else if ((selected_ == 0 || selected_ == slot) && (!state_.playing || state_.playing == slot+1)) {
         state_.playing = slot+1;
@@ -239,7 +246,10 @@ void Decoder::process(const float* frequency, int16_t* mono, size_t count) {
             y += (f[j]+f[filterSize-1-j])*taps_[j];
         ring_[time_ & (ring_.size()-1)] = y;
         auto& window = signs_[time_%symbol];
-        window = (window<<1) | (y < 0);
+        // Track the discriminator bias for the coarse sign test only.
+        // Fit the exact carrier and deviation from the unmodified sync samples.
+        syncCenter_ += (y-syncCenter_) / (24*symbol);
+        window = (window<<1) | (y < syncCenter_);
         if (time_ >= searchAfter_ && (!candidate_.sync || time_ <= candidate_.start+24*symbol))
             detect();
 

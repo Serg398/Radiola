@@ -28,20 +28,22 @@ int correct(int word, const int (&matrix)[N], int tolerance) {
     return -1;
 }
 
+enum class Repair { Clean, Corrected, Invalid };
+
 // Repair a single bad bit in a row or column; the subsequent end-to-end
 // checksum is mandatory even when all Hamming syndromes appear clean.
 template<int Parity, size_t N>
-bool repair(uint8_t* p, int stride, const int (&matrix)[N]) {
+Repair repair(uint8_t* p, int stride, const int (&matrix)[N]) {
     int syndrome = 0;
     for (size_t i = 0; i < N; ++i) if (p[i*stride]) syndrome ^= matrix[i];
     for (int i = 0; i < Parity; ++i)
         if (p[(N+i)*stride]) syndrome ^= 1 << (Parity-i-1);
-    if (!syndrome) return false;
+    if (!syndrome) return Repair::Clean;
     for (size_t i = 0; i < N; ++i)
-        if (matrix[i] == syndrome) { p[i*stride] ^= 1; return true; }
+        if (matrix[i] == syndrome) { p[i*stride] ^= 1; return Repair::Corrected; }
     for (int i = 0; i < Parity; ++i)
-        if (syndrome == (1 << (Parity-i-1))) { p[(N+i)*stride] ^= 1; return true; }
-    return false;
+        if (syndrome == (1 << (Parity-i-1))) { p[(N+i)*stride] ^= 1; return Repair::Corrected; }
+    return Repair::Invalid;
 }
 
 int gfMultiply(int a, int b) {
@@ -85,8 +87,8 @@ bool fullLink(const Bits& b, bool terminator, Call& out) {
     }
     for (int pass = 0; pass < 4; ++pass) {
         bool changed = false;
-        for (int col = 0; col < 15; ++col) changed |= repair<4>(m+1+col,15,h13);
-        for (int row = 0; row < 9; ++row) changed |= repair<4>(m+1+row*15,1,h15);
+        for (int col = 0; col < 15; ++col) changed |= repair<4>(m+1+col,15,h13) == Repair::Corrected;
+        for (int row = 0; row < 9; ++row) changed |= repair<4>(m+1+row*15,1,h15) == Repair::Corrected;
         if (!changed) break;
     }
     uint8_t data[96];
@@ -119,16 +121,19 @@ bool EmbeddedLink::add(const Bits& b, int lcss, Call& out) {
     int checksum = 0, pos = 0;
     for (int row = 0; row < 7; ++row) {
         auto* p = matrix_.data()+row*16;
-        repair<5>(p,1,h16);
+        if (repair<5>(p,1,h16) == Repair::Invalid) return false;
         const int n = row < 2 ? 11 : 10;
         std::copy_n(p,n,data+pos);
         pos += n;
         if (row >= 2) checksum = 2*checksum + p[10];
     }
+    // The eighth row has no Hamming code. With all seven protected
+    // rows valid, one residual column mismatch is a parity bit error.
+    int parityErrors = 0;
     for (int col = 0; col < 16; ++col) {
         int parity = 0;
         for (int i = col; i < 128; i += 16) parity ^= matrix_[i];
-        if (parity) return false;
+        if (parity && ++parityErrors > 1) return false;
     }
     int sum = 0;
     for (int i = 0; i < 72; i += 8) sum += bits(data+i,8);
