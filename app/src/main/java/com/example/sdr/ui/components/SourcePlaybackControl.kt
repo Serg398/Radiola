@@ -60,7 +60,12 @@ internal fun SourcePlaybackControl(
     onServerSelect: () -> Unit = {},
 ) {
     val rtlSdrLabel = "RTL-SDR"
-    val selectedLabel = if (source == ReceiverSource.USB) rtlSdrLabel else source.storedValue
+    val internetLabel = stringResource(R.string.internet_sdr)
+    val selectedLabel = when {
+        source.online -> internetLabel
+        source == ReceiverSource.USB -> rtlSdrLabel
+        else -> source.storedValue
+    }
     val clientLabel = stringResource(R.string.ui_rtl_tcp_client)
     val serverLabel = stringResource(R.string.ui_rtl_tcp_server_source)
     val sourceDescription = stringResource(R.string.ui_choose_source,
@@ -78,8 +83,8 @@ internal fun SourcePlaybackControl(
     ) {
         Box {
             Row(
-                Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape)
-                    .clip(shape).background(RadiolaColors.surface)
+                Modifier.width(if (source.online && !serverSelected) 86.dp else 72.dp).fillMaxHeight()
+                    .border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape).background(RadiolaColors.surface)
                     .semantics { contentDescription = sourceDescription }
                     .clickable { expanded = !expanded }.padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -113,7 +118,7 @@ internal fun SourcePlaybackControl(
                 }
                 val selected = source.takeUnless { serverSelected }
                 CompactMenuEntry(rtlSdrLabel, selected == ReceiverSource.USB) { select(ReceiverSource.USB) }
-                CompactMenuEntry(stringResource(R.string.internet_sdr), selected?.online == true) {
+                CompactMenuEntry(internetLabel, selected?.online == true) {
                     expanded = false
                     onInternetSelect()
                 }
@@ -126,7 +131,7 @@ internal fun SourcePlaybackControl(
             }
         }
         Box(
-            Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape)
+            Modifier.weight(1f).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape)
                 .background(if (enabled) warm else RadiolaColors.surface)
                 .semantics { contentDescription = if (action == "ACCESS") accessDescription else actionLabel }
                 .clickable(enabled = enabled, onClick = onAction),
