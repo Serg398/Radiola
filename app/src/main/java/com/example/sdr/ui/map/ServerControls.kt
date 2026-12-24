@@ -96,8 +96,8 @@ internal fun ReceiverDetailsPanel(receiver: InternetServer, favorite: Boolean, o
 private fun CatalogFilter(label: String, directory: DirectoryState?, selected: Boolean, onClick: () -> Unit) {
     val text = when {
         directory == null -> label
-        directory.loading -> "$label:"
-        directory.failed -> "$label: " + stringResource(R.string.catalog_offline)
+        directory.loading && !directory.hasSnapshot -> "$label:"
+        directory.failed && !directory.hasSnapshot -> "$label: " + stringResource(R.string.catalog_offline)
         else -> "$label: ${directory.receivers.size}"
     }
     Row(

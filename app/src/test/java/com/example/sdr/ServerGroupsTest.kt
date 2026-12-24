@@ -7,6 +7,8 @@ import com.example.sdr.sources.InternetServer
 import com.example.sdr.sources.isFresh
 import com.example.sdr.sources.mergeServers
 import com.example.sdr.sources.receiverBase
+import com.example.sdr.sources.openwebrx.retryDirectoryIo
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -70,6 +72,49 @@ class ServerGroupsTest {
         assertEquals(true, snapshot.isFresh(120_050))
         assertEquals(false, snapshot.isFresh(120_051))
         assertEquals(false, snapshot.isFresh(49))
+    }
+
+    @Test fun staleServersStayVisibleThroughoutRetriesAndAfterFailure() = runBlocking {
+        val waits = mutableListOf<Long>()
+        var calls = 0
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val state = DirectoryState(cached = { DirectorySnapshot(servers, 0L) }) {
+            started.complete(Unit)
+            release.await()
+            retryDirectoryIo(pause = { waits.add(it) }) {
+                calls++
+                throw SocketTimeoutException()
+            }
+        }
+        val load = launch { state.load(false) }
+        started.await()
+        assertEquals(servers, state.receivers)
+        assertEquals(true, state.loading)
+        state.load(false)
+        release.complete(Unit)
+        load.join()
+        assertEquals(3, calls)
+        assertEquals(listOf(3000L, 10000L), waits)
+        assertEquals(true, state.failed)
+        assertEquals(true, state.hasSnapshot)
+        assertEquals(servers, state.receivers)
+    }
+
+    @Test fun freshCacheSkipsNetworkAndManualRefreshStopsAfterSuccess() = runBlocking {
+        var calls = 0
+        val state = DirectoryState(cached = { DirectorySnapshot(servers, System.currentTimeMillis()) }) {
+            retryDirectoryIo(pause = {}) {
+                if (++calls == 1) throw SocketTimeoutException()
+                DirectorySnapshot(servers.take(1), System.currentTimeMillis())
+            }
+        }
+        state.load(false)
+        assertEquals(0, calls)
+        state.load(true)
+        assertEquals(2, calls)
+        assertEquals(servers.take(1), state.receivers)
+        assertEquals(false, state.failed)
     }
 
     @Test fun reopeningDoesNotDuplicateDownloadsAndRefreshRetainsDataOnError() = runBlocking {

@@ -5,6 +5,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.openwebrx.OpenWebRxDirectory
+import com.example.sdr.sources.openwebrx.OpenWebRxStore
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,25 +49,47 @@ class OpenWebRxDirectoryTest {
         assertEquals(listOf(other, live.copy(url = site.url)), merged)
     }
 
-    @Test fun parsesGroupedSitesAndFiltersInvalidEntries() {
-        val html = """<script>var receivers = [
-            {"label":"Site","url":"https://fallback.example/","location":{"coordinates":[13.3,52.4]},
-             "receivers":[
-                {"label":"Radio ] ;","type":"OpenWebRX","url":"https://radio.example/"},
-                {"label":"Duplicate","type":"OpenWebRX","url":"https://radio.example/"},
-                {"label":"Fallback","type":"OpenWebRX"},
-                {"type":"KiwiSDR","url":"https://kiwi.example/"},
-                {"type":"OpenWebRX","url":"javascript:alert(1)"}]},
-            {"location":{"coordinates":[0,95]},"receivers":[{"type":"OpenWebRX","url":"https://invalid.example/"}]}
-        ]; maliciousCode();</script>"""
-        val receivers = OpenWebRxDirectory.parse(html)
-        assertEquals(listOf("https://radio.example/", "https://fallback.example/"), receivers.map { it.url })
-        assertEquals("Radio ] ;", receivers.first().name)
-        assertEquals(52.4f, receivers.first().lat, .001f)
-        assertTrue(receivers.all { it.users == null && it.bands.isEmpty() })
+    private val directory = """{"receivers":[
+        {"software":"OpenWebRX","is_active":true,"url":"https://radio.example/","name":"Radio","grid_locator":"jo20aa","users":7},
+        {"software":"OpenWebRX","is_active":true,"url":"https://radio.example","grid_locator":"JO20"},
+        {"software":"WebSDR","is_active":true,"url":"https://web.example/","grid_locator":"JO20"},
+        {"software":"KiwiSDR","is_active":true,"url":"https://kiwi.example/","grid_locator":"JO20"},
+        {"software":"OpenWebRX","is_active":false,"url":"https://offline.example/","grid_locator":"JO20"},
+        {"software":"OpenWebRX","is_active":true,"url":"javascript:alert(1)","grid_locator":"JO20"},
+        {"software":"OpenWebRX","is_active":true,"url":"https://invalid.example/","grid_locator":"UNSET"}
+    ]}"""
+
+    @Test fun parsesActiveOpenWebRxAndConvertsLocator() {
+        val site = OpenWebRxDirectory.parse(directory).single()
+        assertEquals("https://radio.example/", site.url)
+        assertEquals("Radio", site.name)
+        assertEquals("JO20AA", site.location)
+        assertEquals(50.02083f, site.lat, .0001f)
+        assertEquals(4.04167f, site.lon, .0001f)
+        assertEquals(7, site.users)
+        assertEquals(ReceiverSource.OPEN_WEB_RX, site.source)
+    }
+
+    @Test fun cacheSurvivesRestartAndInvalidUpdates() {
+        val dir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val file = File.createTempFile("owrx", ".json", dir)
+        try {
+            val store = OpenWebRxStore(file)
+            file.writeText("broken")
+            assertNull(store.cached())
+            val saved = store.save(directory)
+            assertEquals(2, saved.receivers.size)
+            assertThrows(org.json.JSONException::class.java) { store.save(directory.take(35)) }
+            assertThrows(IllegalArgumentException::class.java) { store.save("""{"receivers":[]}""") }
+            val cached = requireNotNull(OpenWebRxStore(file).cached())
+            assertEquals(saved.receivers, cached.receivers)
+            assertEquals(file.lastModified(), cached.updatedAt)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test fun rejectsMissingDirectory() {
-        assertThrows(IllegalStateException::class.java) { OpenWebRxDirectory.parse("<html>Unavailable</html>") }
+        assertThrows(org.json.JSONException::class.java) { OpenWebRxDirectory.parse("<html>Unavailable</html>") }
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.openwebrx.OpenWebRxDirectory
+import com.example.sdr.sources.openwebrx.OpenWebRxStore
 import com.example.sdr.sources.websdr.PersonalServers
 import com.example.sdr.sources.websdr.ServerFavorites
 import com.example.sdr.sources.websdr.WebSdrDirectory
@@ -27,31 +28,26 @@ internal fun mergeServers(public: List<InternetServer>, personal: List<InternetS
 }
 
 internal class DirectoryState(
-    initial: List<InternetServer> = emptyList(),
+    private val initial: List<InternetServer> = emptyList(),
     private val cached: () -> DirectorySnapshot? = { null },
     private val fetch: suspend () -> DirectorySnapshot,
 ) {
-    private var snapshot: DirectorySnapshot? = null
-    var receivers by mutableStateOf(initial)
-        private set
+    private var snapshot by mutableStateOf<DirectorySnapshot?>(null)
+    val hasSnapshot get() = snapshot != null
+    val receivers get() = snapshot?.receivers ?: initial
     var loading by mutableStateOf(false)
         private set
     var failed by mutableStateOf(false)
         private set
-
-    private fun publish(data: DirectorySnapshot) {
-        snapshot = data
-        receivers = data.receivers
-    }
 
     suspend fun load(force: Boolean) {
         if (loading || (!force && snapshot?.isFresh(System.currentTimeMillis()) == true)) return
         loading = true
         failed = false
         try {
-            if (snapshot == null) withContext(Dispatchers.IO) { cached() }?.let(::publish)
+            if (snapshot == null) snapshot = withContext(Dispatchers.IO) { cached() }
             if (force || snapshot?.isFresh(System.currentTimeMillis()) != true) {
-                publish(withContext(Dispatchers.IO) { fetch() })
+                snapshot = withContext(Dispatchers.IO) { fetch() }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -95,7 +91,8 @@ internal class ServerCatalog(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val directory = WebSdrDirectory(context)
     val web = DirectoryState(cached = directory::cached, fetch = directory::fetch)
-    val rx = DirectoryState(listOf(OpenWebRxDirectory.defaultReceiver), fetch = OpenWebRxDirectory::fetch)
+    private val rxStore = OpenWebRxStore(context.filesDir.resolve("openwebrx-sdrlist.json"))
+    val rx = DirectoryState(listOf(OpenWebRxDirectory.defaultReceiver), rxStore::cached, rxStore::fetch)
     var saved by mutableStateOf<SavedServers?>(null)
         private set
 

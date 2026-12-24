@@ -8,9 +8,11 @@ internal data class RadioPoint(val lat: Double, val lon: Double)
 internal data class FtxContact(val utc: String, val audioHz: String, val call: String?, val country: String?,
     val grid: String?, val distanceKm: Double?, val message: String)
 
+private val locatorPattern = Regex("[A-R]{2}[0-9]{2}([A-X]{2})?")
+
 internal fun maidenheadPoint(value: String): RadioPoint? {
     val grid = value.uppercase(Locale.ROOT)
-    if (!Regex("[A-R]{2}[0-9]{2}([A-X]{2})?").matches(grid)) return null
+    if (!locatorPattern.matches(grid)) return null
     var lon = (grid[0] - 'A') * 20.0 - 180 + (grid[2] - '0') * 2
     var lat = (grid[1] - 'A') * 10.0 - 90 + (grid[3] - '0')
     if (grid.length == 6) {
