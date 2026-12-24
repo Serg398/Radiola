@@ -36,6 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.sdr.R
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.InternetServer
@@ -144,13 +146,13 @@ internal fun ServerBrowser(
     val mapReceivers = remember(groups, filter, ownServers) {
         when (filter) {
             ServerFilter.ALL -> groups.ordered
-            ServerFilter.WEB_SDR -> groups.ordered.filter { it.source == ReceiverSource.WEB_SDR }
-            ServerFilter.KIWI_SDR -> groups.ordered.filter { it.source == ReceiverSource.KIWI_SDR }
-            ServerFilter.OPEN_WEB_RX -> groups.ordered.filter { it.source == ReceiverSource.OPEN_WEB_RX }
             ServerFilter.FAVORITES -> groups.favorites
             ServerFilter.PERSONAL -> ownServers
+            else -> groups.ordered.filter { it.source == filter.source }
         }
     }
+    val sites = remember(mapReceivers) { serverSites(mapReceivers) }
+    var choices by remember(mapReceivers) { mutableStateOf<List<InternetServer>?>(null) }
     val selectedReceiver = remember(mapReceivers, source, selectedReceiverUrl) {
         selectedReceiverUrl?.let { url ->
             val key = serverKey(source, url)
@@ -160,6 +162,11 @@ internal fun ServerBrowser(
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val warm = RadiolaColors.primary
     val density = LocalDensity.current
+    val markerBorder = RadiolaColors.adaptive(Color(0xFFFCFDFF), Color(0xFF0C151B))
+    val selectedColor = RadiolaColors.adaptive(Color(0xFF0046CF), Color(0xFFFFD59A))
+    val markers = remember(density, markerBorder, warm, selectedColor) {
+        ServerMarkers(density, markerBorder, warm.copy(alpha = .9f), selectedColor)
+    }
     val tapRadius = with(LocalSystemDensity.current) { 28.dp.toPx() }
     val labelSize = with(density) { 10.sp.toPx() }
     val labelGap = with(density) { 13.dp.toPx() }
@@ -183,20 +190,20 @@ internal fun ServerBrowser(
     }
     val landBounds = remember(land) { land.map { it.getBounds() } }
     val borderBounds = remember(borders) { borders.map { it.getBounds() } }
-    fun nearestReceiver(tap: Offset): InternetServer? {
+    fun nearestSite(tap: Offset): List<InternetServer>? {
         val unit = min(viewport.width / 360f, viewport.height / 180f) * zoom
         val x = viewport.width / 2f + panX - tap.x
         val y = viewport.height / 2f + panY - tap.y
         var best = tapRadius * tapRadius
-        var nearest: InternetServer? = null
-        for (receiver in mapReceivers) {
-            if (!receiver.located) continue
+        var nearest: List<InternetServer>? = null
+        for (site in sites) {
+            val receiver = site.first()
             val dx = x + receiver.lon * unit
             val dy = y - receiver.lat * unit
             val distance = dx * dx + dy * dy
             if (distance < best) {
                 best = distance
-                nearest = receiver
+                nearest = site
             }
         }
         return nearest
@@ -254,6 +261,16 @@ internal fun ServerBrowser(
             if (previous.source == source && previous.url == selectedReceiverUrl) selectReceiver(receiver)
         }
     }
+    choices?.let { servers ->
+        Dialog(onDismissRequest = { choices = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            ServerList(servers, selectedReceiver?.key, rememberLazyListState(), favoriteKeys,
+                personalKeys = emptySet(), onEdit = {}, onRemove = {},
+                onToggleFavorite = { choices = null; toggleFavorite(it) },
+                onSelect = { choices = null; selectReceiver(it) },
+                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(.92f).heightIn(max = 260.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(RadiolaColors.surface).padding(6.dp))
+        }
+    }
     MapFrame(
         modifier = modifier,
         filter = filter,
@@ -265,8 +282,7 @@ internal fun ServerBrowser(
                 if (next == ServerFilter.PERSONAL && ownServers.none { it.located } ||
                     next == ServerFilter.FAVORITES && groups.favorites.isNotEmpty() && groups.favorites.none { it.located }
                 ) listMode = true
-                if (next == ServerFilter.WEB_SDR || next == ServerFilter.OPEN_WEB_RX || next == ServerFilter.KIWI_SDR ||
-                    filter == ServerFilter.WEB_SDR || filter == ServerFilter.OPEN_WEB_RX || filter == ServerFilter.KIWI_SDR) {
+                if (next.source != null || filter.source != null) {
                     allListState.requestScrollToItem(0)
                 }
                 filter = next
@@ -286,7 +302,11 @@ internal fun ServerBrowser(
             .panAndZoom { _, centroid, pan, scale -> transform(scale, pan, centroid) }
             .pointerInput(tapRadius, mapReceivers) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
-                onTap = { selectReceiver(nearestReceiver(it)) },
+                onTap = { tap ->
+                    val site = nearestSite(tap)
+                    if (site != null && site.size > 1) choices = site
+                    else selectReceiver(site?.first())
+                },
             ) }) {
             val unit = min(size.width / 360f, size.height / 180f) * zoom
             val center = Offset(size.width / 2f + panX, size.height / 2f + panY)
@@ -358,33 +378,25 @@ internal fun ServerBrowser(
                 drawContext.canvas.nativeCanvas.drawText(city.name, left, baseline, cityPaint)
             }
             val margin = 30.dp.toPx()
-            val markerBorder = RadiolaColors.adaptive(Color(0xFFFCFDFF), Color(0xFF0C151B))
-            val markerFill = warm.copy(alpha = .9f)
             // Draw pinned markers last so adjacent ordinary markers cannot cover them.
-            for (index in mapReceivers.indices.reversed()) {
-                val receiver = mapReceivers[index]
-                if (!receiver.located) continue
+            for (index in sites.indices.reversed()) {
+                val site = sites[index]
+                val first = site.first()
+                val active = selectedReceiver != null && selectedReceiver.lon == first.lon && selectedReceiver.lat == first.lat
+                val receiver = if (active) requireNotNull(selectedReceiver) else first
                 val position = Offset(center.x + receiver.lon * unit, center.y - receiver.lat * unit)
                 if (position.x < -margin || position.y < -margin || position.x > size.width + margin || position.y > size.height + margin) continue
-                val active = receiver === selectedReceiver
                 if (active) {
                     drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = .24f), Color.Transparent),
                         center = position, radius = 23.dp.toPx()), 23.dp.toPx(), position)
                     drawCircle(warm.copy(alpha = .7f), 10.dp.toPx(), position, style = Stroke(1.dp.toPx()))
                 }
-                if (receiver.key in favoriteKeys) {
+                if (first.key in favoriteKeys) {
                     drawCircle(RadiolaColors.background, 8.dp.toPx(), position)
                     drawServerHeart(position, 13.dp.toPx(), warm, true)
                     continue
                 }
-                drawCircle(markerBorder, 6.dp.toPx(), position)
-                val marker = if (active) RadiolaColors.adaptive(Color(0xFF0046CF), Color(0xFFFFD59A)) else markerFill
-                if (receiver.source == ReceiverSource.OPEN_WEB_RX) {
-                    val halfSide = 3.6.dp.toPx()
-                    drawRect(marker, position - Offset(halfSide, halfSide), androidx.compose.ui.geometry.Size(halfSide * 2, halfSide * 2))
-                } else drawCircle(marker, 4.dp.toPx(), position)
-                drawCircle(markerBorder, 1.5.dp.toPx(), position)
-
+                markers.draw(drawContext.canvas.nativeCanvas, receiver.source, active, position)
             }
         }
         if (loadFailed && !listMode) {

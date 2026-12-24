@@ -157,7 +157,7 @@ internal fun ReceiverScreen(
             accessSettings = false
         }
     }
-    if (kiwi && webSdrReceiverUrl != null && webSession.error == "Kiwi password required") {
+    if (kiwi && webSdrReceiverUrl != null && webSession.passwordRequired) {
         var prompt by remember(webSdrReceiverUrl) { mutableStateOf(true) }
         if (prompt) KiwiAccessDialog(online.kiwiServers, webSdrReceiverUrl, retry = true,
             onDismiss = { prompt = false }) {

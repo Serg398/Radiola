@@ -50,11 +50,11 @@ internal object KiwiProtocol {
     fun pcm(packet: ByteString): ShortArray? {
         // SND header includes flags, sequence number and a big-endian S-meter.
         if (packet.size !in 12..16394 || packet.size % 2 != 0 || packet.u8(3) and 0x18 != 0) return null
-        val little = packet.u8(3) and 0x80 != 0
+        val littleEndian = packet.u8(3) and 0x80 != 0
+        val high = if (littleEndian) 11 else 10
+        val low = if (littleEndian) 10 else 11
         return ShortArray((packet.size - 10) / 2) { i ->
-            val a = packet.u8(10 + i * 2)
-            val b = packet.u8(11 + i * 2)
-            (if (little) b * 256 + a else a * 256 + b).toShort()
+            ((packet.u8(high + i * 2) shl 8) or packet.u8(low + i * 2)).toShort()
         }
     }
 

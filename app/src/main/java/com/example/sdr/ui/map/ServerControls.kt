@@ -36,7 +36,10 @@ import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
 import kotlin.math.min
 
-internal enum class ServerFilter { ALL, WEB_SDR, OPEN_WEB_RX, KIWI_SDR, FAVORITES, PERSONAL }
+internal enum class ServerFilter(val source: ReceiverSource? = null) {
+    ALL, WEB_SDR(ReceiverSource.WEB_SDR), OPEN_WEB_RX(ReceiverSource.OPEN_WEB_RX),
+    KIWI_SDR(ReceiverSource.KIWI_SDR), FAVORITES, PERSONAL
+}
 
 internal val MapBarHeight = 26.dp
 private val mapPanelColor get() = RadiolaColors.surface.copy(alpha = .78f)

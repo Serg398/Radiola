@@ -93,7 +93,7 @@ internal class ServerCatalog(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val directory = WebSdrDirectory(context)
     val web = DirectoryState(cached = directory::cached, fetch = directory::fetch)
-    private val sharedStore = SdrListStore(context.filesDir.resolve("sdrlist.json"))
+    private val sharedStore = SdrListStore(context.filesDir.resolve("sdrlist.json"), context.filesDir.resolve("openwebrx-sdrlist.json"))
     val sdrList = DirectoryState(listOf(SdrListDirectory.defaultReceiver), sharedStore::cached, sharedStore::fetch)
     var saved by mutableStateOf<SavedServers?>(null)
         private set

@@ -1,6 +1,7 @@
 package com.example.sdr.ui.receiver
 
 import com.example.sdr.sources.OnlinePage
+import com.example.sdr.sources.InternetServer
 import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.favorites.FavoriteDecoder
@@ -83,10 +84,10 @@ internal class ReceiverPresentation(
                     }
                     if (value.source.online) {
                         val url = requireNotNull(value.serverUrl) { "No server saved" }
-                        online.select(com.example.sdr.sources.InternetServer(url, value.serverName, "", 0f, 0f, null, emptyList()))
+                        online.select(InternetServer(url, value.serverName, "", Float.NaN, Float.NaN, null, emptyList(), value.source))
                         online.connect()
                         val session = online.session
-                        while (!session.tuningReady || session.bands.isEmpty()) {
+                        while (!session.favoriteReady || session.bands.isEmpty()) {
                             check(session.state != ReceiverConnectionState.Error) { session.error ?: "Connection failed" }
                             check(online.startError == null) { online.startError.orEmpty() }
                             delay(50)
@@ -98,7 +99,7 @@ internal class ReceiverPresentation(
                         check(index >= 0) { "Saved band is no longer available" }
                         if (index != session.currentBand) {
                             session.selectBand(index)
-                            while (!session.tuningReady || session.currentBand != index) delay(50)
+                            while (!session.favoriteReady || session.currentBand != index) delay(50)
                         }
                         check(session.bands[index].contains(value.frequencyHz)) { "Frequency outside saved band" }
                         val saved = value.serverMode

@@ -11,7 +11,7 @@ import okio.ByteString.Companion.encodeUtf8
 import java.net.URLDecoder
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal abstract class KiwiSocket(protected val access: KiwiAccess, private val failure: (String) -> Unit) : WebSocketListener() {
+internal abstract class KiwiSocket(protected val access: KiwiAccess, private val failure: (KiwiFailure) -> Unit) : WebSocketListener() {
     private val closed = AtomicBoolean()
     private lateinit var socket: WebSocket
     protected lateinit var endpoint: HttpUrl
@@ -28,7 +28,7 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
         endpoint = response.request.url
         val auth = access.auth(endpoint)
         if (auth == null) {
-            fail("Kiwi credential redirect")
+            fail(KiwiFailure.CREDENTIAL_REDIRECT)
             webSocket.cancel()
             return
         }
@@ -36,7 +36,9 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
     }
     override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
         if (closed.get() || bytes.size < 4) return
-        if (!bytes.startsWith(MSG)) return packet(bytes)
+        // Audio and waterfall packets dominate traffic. Dispatch them without decoding control text.
+        if (bytes[0] != MSG[0]) return packet(bytes)
+        if (!bytes.startsWith(MSG)) return
         if (bytes.startsWith(MARKERS)) {
             if (bytes.size <= 2_000_000) markers(bytes.substring(MARKERS.size).utf8())
             return
@@ -51,14 +53,14 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
             when (key) {
                 "badp" -> when (value) {
                     "0" -> authenticated = true
-                    "1" -> fail("Kiwi password required")
-                    else -> fail("Kiwi connection rejected")
+                    "1" -> fail(KiwiFailure.PASSWORD)
+                    else -> fail(KiwiFailure.REJECTED)
                 }
-                "too_busy", "monitor" -> fail("Server is busy")
-                "down", "inactivity_timeout", "ip_limit" -> fail("Kiwi connection rejected")
+                "too_busy", "monitor" -> fail(KiwiFailure.BUSY)
+                "down", "inactivity_timeout", "ip_limit" -> fail(KiwiFailure.REJECTED)
                 "redirect" -> {
                     val url = runCatching { kiwiAddress(URLDecoder.decode(value, "UTF-8")) }.getOrNull()
-                    if (url == null) fail("Kiwi connection rejected") else redirect(url)
+                    if (url == null) fail(KiwiFailure.REJECTED) else redirect(url)
                 }
                 else -> control(webSocket, key, value)
             }
@@ -67,7 +69,7 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
     protected open fun markers(json: String) {}
     protected abstract fun control(ws: WebSocket, key: String, value: String)
     protected abstract fun packet(bytes: ByteString)
-    protected open fun redirect(url: HttpUrl) = fail("Server is busy")
+    protected open fun redirect(url: HttpUrl) = fail(KiwiFailure.BUSY)
     protected fun heartbeat() {
         val now = System.nanoTime()
         if (authenticated && !closed.get() && now >= nextKeepAlive) {
@@ -80,14 +82,14 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
         closed.set(true)
         socket.cancel()
     }
-    private fun fail(message: String) {
+    private fun fail(message: KiwiFailure) {
         if (closed.compareAndSet(false, true)) failure(message)
     }
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
         webSocket.close(code, null)
-        fail("Connection closed")
+        fail(KiwiFailure.CLOSED)
     }
-    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = fail("Connection failed")
+    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = fail(KiwiFailure.NETWORK)
 
     protected companion object {
         val MARKERS = "MSG mkr=".encodeUtf8()
@@ -102,7 +104,7 @@ internal class KiwiAudioStream(client: OkHttpClient, request: Request,
     private val onAudio: (Int, ShortArray, Float?) -> Unit,
     private val onRedirect: (HttpUrl) -> Unit,
     access: KiwiAccess,
-    onFailure: (String) -> Unit,
+    onFailure: (KiwiFailure) -> Unit,
 ) : KiwiSocket(access, onFailure), AudioStream {
     private var rate = 0
     init { start(client, request) }
@@ -129,17 +131,18 @@ internal class KiwiAudioStream(client: OkHttpClient, request: Request,
 
 internal class KiwiWaterfallStream(client: OkHttpClient, request: Request, private val band: ReceiverBand,
     initial: WebSdrWaterfallWindow,
+    private val onSetup: () -> Unit,
     private val onAxis: (FrequencyAxis?) -> Unit,
     private val onRow: (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit,
     access: KiwiAccess,
-    onFailure: (String) -> Unit,
+    onFailure: (KiwiFailure) -> Unit,
 ) : KiwiSocket(access, onFailure), WaterfallStream {
     @Volatile private var target = initial
     private var calibration = 0
     private var ready = false
     override fun markers(json: String) {
         // A malformed/unsupported response must not terminate either stream.
-        val axis = runCatching { KiwiMasks.parse(band, json) }.getOrNull()
+        val axis = runCatching { KiwiMasks.parse(band, json) }.getOrElse { return }
         onAxis(axis)
     }
     init { start(client, request) }
@@ -150,6 +153,7 @@ internal class KiwiWaterfallStream(client: OkHttpClient, request: Request, priva
             "request_dx_update" -> if (ready) ws.send(KiwiMasks.query(band))
             "wf_setup" -> {
                 ready = true
+                onSetup()
                 ws.send("SET wf_comp=0")
                 ws.send(zoomCommand(target))
                 ws.send("SET maxdb=-10 mindb=-130")

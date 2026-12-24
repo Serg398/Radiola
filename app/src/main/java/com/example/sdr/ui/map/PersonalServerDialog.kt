@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.example.sdr.R
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.InternetServer
+import com.example.sdr.sources.kiwi.kiwiAddress
 import com.example.sdr.sources.serverKey
 import com.example.sdr.sources.websdr.serverAddress
 import com.example.sdr.ui.theme.RadiolaColors as C
@@ -50,7 +51,7 @@ internal fun PersonalServerDialog(
     var protocol by remember { mutableStateOf(editing?.source) }
     var error by remember { mutableIntStateOf(0) }
     fun submit() {
-        val url = if (protocol == ReceiverSource.KIWI_SDR) com.example.sdr.sources.kiwi.kiwiAddress(address) else serverAddress(address)
+        val url = if (protocol == ReceiverSource.KIWI_SDR) kiwiAddress(address) else serverAddress(address)
         if (url == null) {
             error = R.string.server_invalid
             return

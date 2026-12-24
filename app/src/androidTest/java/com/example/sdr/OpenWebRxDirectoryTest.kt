@@ -93,6 +93,27 @@ class OpenWebRxDirectoryTest {
         }
     }
 
+    @Test fun oldCacheWorksOfflineUntilAValidUpdateReplacesIt() {
+        val dir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val old = File.createTempFile("legacy", ".json", dir)
+        val current = File(old.path + ".new")
+        try {
+            old.writeText(directory)
+            val store = SdrListStore(current, old)
+            val result = requireNotNull(store.cached())
+            assertEquals(old.lastModified(), result.updatedAt)
+            assertTrue(result.receivers.any { it.source == ReceiverSource.KIWI_SDR })
+            assertThrows(IllegalArgumentException::class.java) { store.save("""{"receivers":[]}""") }
+            assertTrue(old.exists())
+            store.save(directory)
+            assertFalse(old.exists())
+            assertEquals(result.receivers, store.cached()?.receivers)
+        } finally {
+            old.delete()
+            current.delete()
+        }
+    }
+
     @Test fun rejectsMissingDirectory() {
         assertThrows(org.json.JSONException::class.java) { SdrListDirectory.parse("<html>Unavailable</html>") }
     }

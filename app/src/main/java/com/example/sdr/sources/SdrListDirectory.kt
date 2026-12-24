@@ -30,12 +30,14 @@ internal suspend fun <T> retryDirectoryIo(
 }
 
 // Called on Dispatchers.IO. Only a successfully parsed directory replaces the previous one.
-internal class SdrListStore(file: File) {
+internal class SdrListStore(file: File, private val legacy: File? = null) {
     private val cache = AtomicFile(file)
 
     fun cached(): DirectorySnapshot? = runCatching {
-        val json = cache.openRead().bufferedReader().use { it.readText() }
-        snapshot(json, cache.baseFile.lastModified())
+        // Both versions store the original SDR List response, including Kiwi entries.
+        val source = if (!cache.baseFile.exists() && legacy?.isFile == true) AtomicFile(legacy) else cache
+        val json = source.openRead().bufferedReader().use { it.readText() }
+        snapshot(json, source.baseFile.lastModified())
     }.getOrNull()
 
     suspend fun fetch(): DirectorySnapshot {
@@ -52,6 +54,7 @@ internal class SdrListStore(file: File) {
         val result = snapshot(json, System.currentTimeMillis())
         try {
             cache.writeText(json)
+            legacy?.delete()
         } catch (_: IOException) {
             // Storage failure must not hide a valid network result.
         }
@@ -113,7 +116,7 @@ internal object SdrListDirectory {
                 }
                 val url = entry.optString("url").trim()
                 val uri = runCatching { URI(url) }.getOrNull() ?: continue
-                if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) continue
+                if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank() || uri.userInfo != null) continue
                 val grid = entry.optString("grid_locator").trim().uppercase()
                 val point = maidenheadPoint(grid.take(6))
                 if (point == null && source == ReceiverSource.OPEN_WEB_RX) continue

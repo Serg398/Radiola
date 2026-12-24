@@ -6,11 +6,13 @@ import com.example.sdr.decoders.DecoderControls
 
 /** Controls shared by native clients of independent online protocols. */
 internal interface OnlineReceiverSession {
+    val passwordRequired: Boolean get() = false
     val frequencyAxis: FrequencyAxis? get() = null
     fun accepts(hz: Long): Boolean = true
 
     val bandIds: List<String> get() = bands.map { it.name }
     val tuningReady: Boolean get() = state == ReceiverConnectionState.Connected
+    val favoriteReady: Boolean get() = tuningReady
     val serverModes: List<ReceiverModeOption>? get() = null
     val serverModeId: String? get() = null
     val modeLabel: String get() = mode.label

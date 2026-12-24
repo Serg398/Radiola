@@ -45,6 +45,8 @@ class KiwiProtocolTest {
         assertEquals(-94f, KiwiProtocol.signal(bytes.toByteString()), .01f)
         assertArrayEquals(shortArrayOf(0x1234, -2), KiwiProtocol.pcm(bytes.toByteString()))
         assertNull(KiwiProtocol.pcm(bytes.copyOf(13).toByteString()))
+        bytes[3] = 0x80.toByte()
+        assertArrayEquals(shortArrayOf(0x3412, -257), KiwiProtocol.pcm(bytes.toByteString()))
         bytes[3] = 16
         assertNull(KiwiProtocol.pcm(bytes.toByteString()))
     }

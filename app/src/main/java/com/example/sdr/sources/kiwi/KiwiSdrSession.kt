@@ -1,0 +1,105 @@
+package com.example.sdr.sources.kiwi
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.sdr.DemodulationMode
+import com.example.sdr.receiver.ReceiverBand
+import com.example.sdr.sources.websdr.AudioSink
+import com.example.sdr.sources.websdr.AudioStream
+import com.example.sdr.sources.websdr.SessionPost
+import com.example.sdr.sources.websdr.StreamingSession
+import com.example.sdr.sources.websdr.WaterfallSink
+import com.example.sdr.sources.websdr.WaterfallStream
+import com.example.sdr.sources.websdr.WebSdrWaterfallWindow
+
+internal enum class KiwiFailure(val description: String, val retryable: Boolean = false) {
+    PASSWORD("Kiwi password required"),
+    CREDENTIAL_REDIRECT("Kiwi credential redirect"),
+    REJECTED("Kiwi connection rejected"),
+    BUSY("Server is busy"),
+    CLOSED("Connection closed", true),
+    NETWORK("Connection failed", true)
+}
+
+internal class KiwiSdrSession(context: Context, private val servers: KiwiServers) :
+    StreamingSession(context, "kiwisdr") {
+    override val pairedStreams = true
+    override val receiverRoot = "./"
+    override val metadataPath = "status"
+    private var channel = 0L
+    private var redirects = 0
+    private var masksReady by mutableStateOf(false)
+    private var problem by mutableStateOf<KiwiFailure?>(null)
+    override val passwordRequired get() = problem == KiwiFailure.PASSWORD
+    override val favoriteReady get() = tuningReady && masksReady
+    // Some receivers do not serve a DX database. Start the deadline only after W/F setup.
+    private val maskTimeout = Runnable { masksReady = true }
+
+    override fun address(url: String) = kiwiAddress(url)
+    override fun parseBands(text: String) = listOf(KiwiProtocol.band(text))
+    override fun invalidMetadata() = stopWith(KiwiFailure.REJECTED)
+
+    private fun stopWith(reason: KiwiFailure) {
+        reject(reason.description)
+        problem = reason
+    }
+
+    override fun disconnect() {
+        super.disconnect()
+        problem = null
+        redirects = 0
+    }
+
+    override fun onStreamsClosed() {
+        handler.removeCallbacks(maskTimeout)
+        masksReady = false
+    }
+
+    override fun createAudio(versioned: Boolean, audio: AudioSink, post: SessionPost,
+        failure: (String, Int?) -> Unit): AudioStream {
+        channel = System.currentTimeMillis()
+        return KiwiAudioStream(client, socketRequest("ws/kiwi/$channel/SND"),
+            onReady = { rate -> post {
+                redirects = 0
+                audioReady(rate)
+            } },
+            onAudio = audio,
+            onRedirect = { url -> post {
+                if (++redirects > 5 || !redirect(url)) stopWith(KiwiFailure.BUSY)
+            } },
+            access = servers.access(sourceUrl),
+            onFailure = { reason ->
+                if (reason.retryable) failure(reason.description, null)
+                else post { stopWith(reason) }
+            })
+    }
+
+    override fun createWaterfall(band: ReceiverBand, target: WebSdrWaterfallWindow,
+        row: WaterfallSink, post: SessionPost, failure: (String) -> Unit): WaterfallStream =
+        KiwiWaterfallStream(client, socketRequest("ws/kiwi/$channel/W/F"), captureBand, target,
+            onSetup = { post {
+                handler.removeCallbacks(maskTimeout)
+                if (!masksReady) handler.postDelayed(maskTimeout, 5_000)
+            } },
+            onAxis = { axis -> post {
+                handler.removeCallbacks(maskTimeout)
+                applyAxis(axis)
+                masksReady = true
+            } },
+            onRow = row, access = servers.access(sourceUrl),
+            onFailure = { reason ->
+                if (reason.retryable) failure(reason.description)
+                else post { stopWith(reason) }
+            })
+
+    override fun tuningCommand() = KiwiProtocol.tune(mode, frequencyHz - captureBand.lowHz, bandwidthHz)
+    override fun onBandChanged() = restoreFilter()
+    override fun centeredWidth(band: ReceiverBand) = KiwiProtocol.centeredWidth(band, mode, bandwidthHz)
+    override fun limitFor(band: ReceiverBand?): Int {
+        val maximum = if (mode == DemodulationMode.NFM) 11000 else super.limitFor(band)
+        return if (frequencyAxis != null && band != null)
+            minOf(maximum, KiwiProtocol.bandwidthLimit(mode, band)) else maximum
+    }
+}

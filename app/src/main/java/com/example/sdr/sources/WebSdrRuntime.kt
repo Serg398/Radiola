@@ -9,7 +9,7 @@ import com.example.sdr.WebSdrService
 import com.example.sdr.receiver.OnlineReceiverSession
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.kiwi.KiwiServers
-import com.example.sdr.sources.SdrListDirectory
+import com.example.sdr.sources.kiwi.KiwiSdrSession
 import com.example.sdr.sources.openwebrx.OpenWebRxSession
 import com.example.sdr.sources.websdr.WebSdrSession
 
@@ -22,7 +22,7 @@ internal class WebSdrRuntime(private val context: Context) {
     private val webSdrSession = WebSdrSession(context.applicationContext)
     private val openWebRxSession = OpenWebRxSession(context.applicationContext)
     val kiwiServers = KiwiServers(preferences)
-    private val kiwiSession by lazy { WebSdrSession(context.applicationContext, kiwiServers = kiwiServers) }
+    private val kiwiSession by lazy { KiwiSdrSession(context.applicationContext, kiwiServers) }
     val session: OnlineReceiverSession get() = when (source) {
         ReceiverSource.OPEN_WEB_RX -> openWebRxSession
         ReceiverSource.KIWI_SDR -> kiwiSession

@@ -1,0 +1,107 @@
+package com.example.sdr
+
+import android.content.ContextWrapper
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.sdr.receiver.ReceiverConnectionState
+import com.example.sdr.sources.kiwi.KiwiSdrSession
+import com.example.sdr.sources.kiwi.KiwiServers
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
+import org.junit.Assert.*
+import org.junit.Test
+
+class KiwiSessionTest {
+    private val instrument = InstrumentationRegistry.getInstrumentation()
+    private fun main(action: () -> Unit) = instrument.runOnMainSync(action)
+    private fun await(label: String, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 9000
+        while (SystemClock.elapsedRealtime() < end) {
+            var done = false
+            main { done = condition() }
+            if (done) return
+            Thread.sleep(30)
+        }
+        fail(label)
+    }
+
+    @Test fun waitsForMasksAndRestoresTuningAfterSocketLoss() {
+        val target = instrument.targetContext
+        val prefs = target.getSharedPreferences("kiwi_session_test", 0)
+        val context = object : ContextWrapper(target) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                if (name == "kiwisdr") prefs else super.getSharedPreferences(name, mode)
+        }
+        val sound = AtomicReference<WebSocket>()
+        val water = AtomicReference<WebSocket>()
+        val timer = Executors.newSingleThreadScheduledExecutor()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                if (path == "/status") return MockResponse().setBody("rx_chans=4")
+                val audio = path.endsWith("/SND")
+                return MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (!text.startsWith("SET auth")) return
+                        if (audio) {
+                            webSocket.send("MSG badp=0 audio_rate=12000".encodeUtf8())
+                            sound.set(webSocket)
+                        } else {
+                            webSocket.send("MSG badp=0 wf_setup".encodeUtf8())
+                            water.set(webSocket)
+                        }
+                    }
+                })
+            }
+        }
+        val pcm = ByteArray(970).apply { "SND".toByteArray().copyInto(this) }.toByteString()
+        val row = ByteArray(1040).apply { "W/F".toByteArray().copyInto(this) }.toByteString()
+        val masks = """MSG mkr=[{"t":4},{"fl":65264,"f":1000,"lo":-100,"hi":100}]""".encodeUtf8()
+        lateinit var session: KiwiSdrSession
+        server.start()
+        try {
+            timer.scheduleAtFixedRate({
+                sound.get()?.send(pcm)
+                water.get()?.send(row)
+            }, 0, 40, TimeUnit.MILLISECONDS)
+            val url = server.url("/").toString()
+            main {
+                session = KiwiSdrSession(context, KiwiServers(prefs))
+                session.connect(url)
+            }
+            await("audio and waterfall") { session.state == ReceiverConnectionState.Connected && session.frame != null }
+            main {
+                assertTrue(session.tuningReady)
+                assertFalse(session.favoriteReady)
+            }
+            val previous = water.get()
+            previous.send(masks)
+            await("mask applied") { session.favoriteReady && !session.accepts(1000000) }
+            main { session.tune(7100000) }
+            assertTrue(sound.getAndSet(null).close(1001, "restarting"))
+            await("new waterfall") { water.get() !== previous }
+            water.get().send(masks)
+            await("session resumed") { session.favoriteReady }
+            main {
+                assertEquals(7100000L, session.frequencyHz)
+                assertFalse(session.accepts(1000000))
+            }
+        } finally {
+            timer.shutdownNow()
+            main { session.disconnect() }
+            server.shutdown()
+            prefs.edit().clear().commit()
+        }
+    }
+}
