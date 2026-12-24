@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.example.sdr.ui.tuningWheel
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -96,17 +97,18 @@ internal fun VerticalEncoder(
     var lastRotationTime by remember { mutableLongStateOf(0L) }
     var carrySpeed by remember { mutableFloatStateOf(0f) }
     var lastRotationDirection by remember { mutableFloatStateOf(0f) }
+    fun brake() {
+        flingJob?.cancel()
+        flingJob = null
+        idleJob?.cancel()
+        motionIdleJob?.cancel()
+        carrySpeed = 0f
+        travel = 0f
+        activeStepHz = currentMode.fixedHz ?: 1_000L
+        currentBrake()
+    }
     LaunchedEffect(brakeRequest) {
-        if (brakeRequest != 0) {
-            flingJob?.cancel()
-            flingJob = null
-            idleJob?.cancel()
-            motionIdleJob?.cancel()
-            carrySpeed = 0f
-            travel = 0f
-            activeStepHz = currentMode.fixedHz ?: 1_000L
-            currentBrake()
-        }
+        if (brakeRequest != 0) brake()
     }
     fun rotate(amount: Float, speed: Float) {
         if (amount != 0f) {
@@ -129,6 +131,11 @@ internal fun VerticalEncoder(
     Column(
         modifier.border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))
             .background(RadiolaColors.surface, RoundedCornerShape(6.dp))
+            .tuningWheel(stepAt = { currentMode.fixedHz ?: 1_000L }) { delta ->
+                brake()
+                currentStep(delta)
+                currentTick()
+            }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     // Brake on contact, before drag detection waits for touch slop.

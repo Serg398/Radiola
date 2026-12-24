@@ -1,0 +1,14 @@
+<resources>
+    <string name="internet_sdr">Internet SDR</string>
+    <string name="add_server_title">Add server</string>
+    <string name="edit_server_title">Edit server</string>
+    <string name="server_edit">Edit</string>
+    <string name="server_delete_question">Delete server?</string>
+    <string name="server_duplicate">This address is already in the list</string>
+    <string name="server_add">Add</string>
+    <string name="server_invalid">Enter an HTTP or HTTPS address without credentials</string>
+    <string name="catalog_offline">unavailable</string>
+    <string name="personal_server_count">Mine: %1$d</string>
+    <string name="personal_address">Server address</string>
+    <string name="personal_optional">Optional</string>
+</resources>

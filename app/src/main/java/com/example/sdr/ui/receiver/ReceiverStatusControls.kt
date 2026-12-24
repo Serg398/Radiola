@@ -1,8 +1,8 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.sources.OnlinePage
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
-import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,17 +99,19 @@ internal fun BatteryIndicator(percent: Int, charging: Boolean, modifier: Modifie
 }
 
 @Composable
-internal fun ServerViewToggle(page: String, listOnly: Boolean, active: Boolean, onSelect: (String) -> Unit) {
+internal fun ServerViewToggle(page: OnlinePage, active: Boolean, onSelect: (OnlinePage) -> Unit) {
     Row(Modifier.height(28.dp).toolbarButtonSurface(outlined = false).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf("RADIO" to "Radio", (if (listOnly) "LIST" else "MAP") to "MAP").forEach { (label, targetPage) ->
-            val description = stringResource(if (targetPage == "Radio") R.string.ui_show_radio else if (listOnly) R.string.ui_list else R.string.ui_show_map)
+        OnlinePage.entries.forEach { targetPage ->
+            val label = if (targetPage == OnlinePage.RADIO) R.string.ui_radio else R.string.ui_servers
+            val description = stringResource(if (targetPage == OnlinePage.RADIO) R.string.ui_show_radio else R.string.ui_show_servers)
             val chosen = active && page == targetPage
-            Box(Modifier.width(if (label == "LIST") 52.dp else 40.dp).fillMaxHeight()
+            Box(Modifier.fillMaxHeight()
                 .background(if (chosen) RadiolaColors.primary else Color.Transparent, RoundedCornerShape(3.dp))
                 .semantics { contentDescription = description }
                 .clickable { onSelect(targetPage) }, contentAlignment = Alignment.Center) {
-                Text(optionLabel(label), color = if (chosen) RadiolaColors.onPrimary else RadiolaColors.secondaryText, fontSize = 11.sp,
+                Text(stringResource(label), modifier = Modifier.padding(horizontal = 5.dp), maxLines = 1,
+                    color = if (chosen) RadiolaColors.onPrimary else RadiolaColors.secondaryText, fontSize = 11.sp,
                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
             }
         }

@@ -19,7 +19,13 @@ import com.example.sdr.decoders.sstv.SstvDecodeWorker
 import com.example.sdr.decoders.sstv.SstvInformation
 
 internal data class FaxFormat(val lpm: Int = 120, val ioc: Int = 576) {
-    val valid get() = (lpm == 60 || lpm == 90 || lpm == 120 || lpm == 240) && (ioc == 288 || ioc == 576)
+    val valid get() = this in supported
+
+    companion object {
+        val supported = listOf(576, 288).flatMap { ioc ->
+            listOf(120, 60, 90, 240).map { lpm -> FaxFormat(lpm, ioc) }
+        }
+    }
 }
 
 internal interface FaxControls {

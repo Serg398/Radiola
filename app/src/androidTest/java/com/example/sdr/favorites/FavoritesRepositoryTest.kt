@@ -21,14 +21,16 @@ class FavoritesRepositoryTest {
             .put("mode", "USB").put("source", "WEB_SDR")
         val rows = JSONArray().put(row("plain")).put(row("8").put("ftx", "FT8"))
             .put(row("4").put("ftx", "FT4")).put(row("fax").put("serverMode", "wefax"))
-            .put(row("future").put("decoder", JSONObject().put("id", "Future")))
+            .put(row("future").put("decoder", JSONObject().put("id", "Future").put("settings", JSONObject().put("rate", 42))))
         try {
             prefs.edit().putString("collection", JSONObject().put("version", 1).put("stations", rows).toString()).commit()
             val repo = FavoritesRepository(context, storage)
             assertEquals(listOf(null, "Ft8", "Ft4", "Fax", "Future"), repo.stations.map { it.decoder?.id })
             assertNull(repo.stations.last().decoder?.selection)
             repo.save(repo.stations.first().copy(name = "Renamed"))
-            assertEquals(repo.stations, FavoritesRepository(context, storage).stations)
+            val restored = FavoritesRepository(context, storage).stations
+            assertEquals(repo.stations, restored)
+            assertEquals(42, restored.last().decoder!!.toJson().getJSONObject("settings").getInt("rate"))
         } finally {
             prefs.edit().clear().commit()
         }

@@ -13,9 +13,18 @@ internal enum class ReceiverConnectionState { Idle, Connecting, Connected, Error
 
 internal data class ReceiverModeOption(val id: String, val label: String)
 
+internal enum class WaterfallFormat(val code: Int) {
+    PALETTE(9), REFINED(10), WFC4(12);
+
+    companion object {
+        fun fromBandInfo(value: Double) = if (value == WFC4.code.toDouble()) WFC4 else PALETTE
+    }
+}
+
 internal data class ReceiverBand(
     val index: Int, val name: String, val centerHz: Long, val spanHz: Int, val defaultHz: Long,
     val maxZoom: Int = 0, val maxLinearHz: Int = 12_000,
+    val waterfallFormat: WaterfallFormat = WaterfallFormat.PALETTE,
 ) {
     val lowHz get() = centerHz - spanHz / 2
     val highHz get() = lowHz + spanHz

@@ -1,5 +1,6 @@
 package com.example.sdr.decoders.fax
 
+import com.example.sdr.decoders.FaxFormat
 import kotlin.math.*
 
 private const val APT_WINDOW = 4000 // 500 ms at the internal 8 kHz sample rate
@@ -50,14 +51,13 @@ internal class FaxDecoder(
     private val aptCos = Array(2) { kind -> DoubleArray(160) { cos(2 * PI * (if (kind == 0) 6 else 9) * it / 160) } }
     private val aptSin = Array(2) { kind -> DoubleArray(160) { sin(2 * PI * (if (kind == 0) 6 else 9) * it / 160) } }
 
-    init { require(lpm in listOf(60, 90, 120, 240) && ioc in listOf(288, 576)) }
+    init { require(FaxFormat(lpm, ioc).valid) }
 
     fun manualStart() {
         beginImage(automatic = false)
     }
 
     private fun beginImage(automatic: Boolean) {
-        onStart()
         receiving = true
         phasing = automatic
         phaseLines = 0
@@ -66,6 +66,7 @@ internal class FaxDecoder(
         linePosition = 0.0
         resetLine()
         status = if (automatic) "Phasing" else "Receiving"
+        onStart()
     }
 
     private fun resetLine() {

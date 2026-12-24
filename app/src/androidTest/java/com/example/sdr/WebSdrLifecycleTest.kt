@@ -1,12 +1,13 @@
 package com.example.sdr
 
+import com.example.sdr.sources.OnlinePage
 import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.receiver.ReceiverSource
-import com.example.sdr.sources.websdr.WebSdrReceiver
+import com.example.sdr.sources.InternetServer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -33,7 +34,23 @@ class WebSdrLifecycleTest {
         fail(label)
     }
 
-    @Test fun streamsSurviveViewportChangesWaterFailureAndActivityRecreation() {
+    @Test fun streamsSurviveViewportChangesWaterFailureAndActivityRecreation() =
+        checkStreams()
+
+    @Test fun retriesWithoutVersionOnlyForRejectedRequestsAndDoesNotRememberIt() =
+        checkStreams(rejection = 422)
+
+    @Test fun temporaryServerFailureKeepsVersionOnRetry() =
+        checkStreams(rejection = 503)
+
+    @Test fun unknownWfc4FallsBackWithoutRestartingAudio() =
+        checkStreams(unknownWfc4 = true)
+
+    private fun checkStreams(rejection: Int? = null, unknownWfc4: Boolean = false) {
+        val formats = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val audioPaths = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val versioned = "/~~stream?v=11"
+        val plain = "/~~stream"
         val server = MockWebServer()
         val timer = Executors.newSingleThreadScheduledExecutor()
         val waterSockets = ConcurrentHashMap<WebSocket, Pair<Int, Int>>()
@@ -46,11 +63,15 @@ class WebSdrLifecycleTest {
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { soundSockets.remove(webSocket) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { soundSockets.remove(webSocket) }
         }
-        fun waterListener() = object : WebSocketListener() {
+        fun waterListener(format: String) = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { waterConnections.incrementAndGet() }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val zoom = Regex("zoom=(\\d+)").find(text)!!.groupValues[1].toInt()
                 val start = Regex("start=(\\d+)").find(text)!!.groupValues[1].toInt()
+                if (format == "12") {
+                    webSocket.send(byteArrayOf(-2, 0x7f, -1).toByteString())
+                    return
+                }
                 waterSockets[webSocket] = zoom to start
                 webSocket.send(byteArrayOf(255.toByte(), 1, zoom.toByte(), start.toByte(), (start ushr 8).toByte(),
                     (start ushr 16).toByte(), (start ushr 24).toByte(), 0).toByteString())
@@ -64,9 +85,21 @@ class WebSdrLifecycleTest {
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
                 request.path!!.endsWith("bandinfo.js") -> MockResponse().setBody(
-                    "var bandinfo=[{centerfreq:50000,samplerate:100000,vfo:7100,maxzoom:5,maxlinbw:12,name:'Test'}];")
-                request.path!!.startsWith("/~~stream") -> MockResponse().withWebSocketUpgrade(audioListener())
-                else -> MockResponse().withWebSocketUpgrade(waterListener())
+                    "var bandinfo=[{centerfreq:50000,samplerate:100000,vfo:7100,maxzoom:5,maxlinbw:12,wf:${if (unknownWfc4) 12 else 9},name:'Test'}];")
+                request.path!!.startsWith("/~~stream") -> {
+                    val path = requireNotNull(request.path)
+                    audioPaths.add(path)
+                    when {
+                        rejection == 422 && path == versioned -> MockResponse().setResponseCode(422)
+                        rejection == 503 && audioPaths.size == 1 -> MockResponse().setResponseCode(503)
+                        else -> MockResponse().withWebSocketUpgrade(audioListener())
+                    }
+                }
+                else -> {
+                    val format = requireNotNull(request.requestUrl?.queryParameter("format"))
+                    formats.add(format)
+                    MockResponse().withWebSocketUpgrade(waterListener(format))
+                }
             }
         }
         server.start()
@@ -79,7 +112,7 @@ class WebSdrLifecycleTest {
         }, 100, 100, TimeUnit.MILLISECONDS)
         val runtime = (context.applicationContext as RadiolaApplication).webSdr
         var oldUrl: String? = null; var oldName = ""; var oldSource = ReceiverSource.USB; var oldMode = DemodulationMode.AM
-        var oldFrequency = 0L; var oldPage = "Radio"
+        var oldFrequency = 0L; var oldPage = OnlinePage.RADIO
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             try {
                 main {
@@ -88,11 +121,20 @@ class WebSdrLifecycleTest {
                     runtime.disconnect()
                     runtime.selectSource(ReceiverSource.WEB_SDR)
                     oldMode = runtime.session.mode; oldFrequency = runtime.session.frequencyHz
-                    runtime.select(WebSdrReceiver(serverUrl, "Test receiver", "", 0f, 0f, null, emptyList()))
+                    runtime.select(InternetServer(serverUrl, "Test receiver", "", 0f, 0f, null, emptyList()))
                     runtime.connect()
                 }
                 await("Audio did not start") { runtime.session.state == ReceiverConnectionState.Connected && runtime.session.frame != null }
+                if (unknownWfc4) {
+                    assertEquals("12", formats.first())
+                    assertEquals("9", formats.last())
+                    assertEquals(1, audioConnections.get())
+                }
                 val owned = runtime.session
+                main { assertEquals(50_000_000L, owned.frequencyHz) }
+                await("Initial viewport must cover the whole band") {
+                    waterSockets.values.any { (zoom, start) -> zoom == 1 && start == 0 }
+                }
                 val waterCount = waterConnections.get()
                 Thread.sleep(3100)
                 assertEquals("Healthy waterfall was restarted by watchdog", waterCount, waterConnections.get())
@@ -106,13 +148,22 @@ class WebSdrLifecycleTest {
                 main { assertEquals(ReceiverConnectionState.Connected, owned.state) }
                 scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
                 val packets = audioPackets.get()
+                val beforeRetry = formats.size
                 waterSockets.keys.toList().forEach { it.close(1011, "test water failure") }
                 await("Waterfall did not reconnect") { waterConnections.get() > waterCount && owned.waterfallWarning == null }
                 main { assertEquals(ReceiverConnectionState.Connected, owned.state) }
                 assertTrue("Audio stopped during waterfall recovery", audioPackets.get() > packets)
+                if (unknownWfc4) assertEquals("12", formats[beforeRetry])
+                assertEquals("9", formats.last())
                 val audioCount = audioConnections.get()
                 soundSockets.toList().forEach { it.close(1011, "test audio failure") }
                 await("Audio did not reconnect") { audioConnections.get() > audioCount && owned.state == ReceiverConnectionState.Connected }
+                val expected = when (rejection) {
+                    422 -> listOf(versioned, plain, versioned, plain)
+                    503 -> listOf(versioned, versioned, versioned)
+                    else -> listOf(versioned, versioned)
+                }
+                assertEquals(expected, audioPaths.toList())
                 main { owned.tune(oldFrequency); owned.requestMode(oldMode) }
                 soundSockets.toList().forEach { it.close(1011, "test cancel retry") }
                 await("Audio retry was not scheduled") { owned.state == ReceiverConnectionState.Connecting }

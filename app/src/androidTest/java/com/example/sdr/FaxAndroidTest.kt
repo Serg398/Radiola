@@ -23,6 +23,27 @@ class FaxAndroidTest {
         }
     }
 
+    @Test fun completedTileStaysImmutableWhenPixelBufferIsReused() {
+        FaxDecodeWorker().use { worker ->
+            worker.configure(true, 3_613_000)
+            worker.enable(true)
+            fun send(hz: Int) {
+                val pcm = ShortArray(8000 * 4) { (20000 * cos(2 * PI * hz * it / 8000)).roundToInt().toShort() }
+                worker.offer(pcm, pcm.size, 8000, 1)
+            }
+            repeat(8) { send(1500) }
+            await { worker.snapshot().lines == 64 }
+            val first = worker.snapshot().pages.single()
+            assertFalse(first.isMutable)
+            send(2300)
+            await { worker.snapshot().lines == 72 }
+            val pages = worker.snapshot().pages
+            assertSame(first, pages.first())
+            assertTrue(first.getPixel(800, 4) and 255 < 30)
+            assertTrue(pages.last().getPixel(800, 4) and 255 > 225)
+        }
+    }
+
     @Test fun immediateDecodeImmutableTilesAndLifecycle() {
         FaxDecodeWorker().use { worker ->
             worker.configure(true, 3_613_000)

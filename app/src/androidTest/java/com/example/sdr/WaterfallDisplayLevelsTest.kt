@@ -2,17 +2,105 @@ package com.example.sdr
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.core.view.allViews
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.WaterfallHistory
+import com.example.sdr.platform.SpectrumSmoothing
+import com.example.sdr.ui.receiver.ReceiverPlots
+import com.example.sdr.ui.receiver.ReceiverPlotState
+import com.example.sdr.ui.receiver.ReceiverPlotNavigation
 import com.example.sdr.ui.receiver.DisplayDbRange
 import com.example.sdr.ui.receiver.WaterfallView
+import com.example.sdr.ui.receiver.WaterfallDrawCounter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WaterfallDisplayLevelsTest {
+    @Test fun localAndRemotePlotsDrawEveryRowAcrossSourceSwitches() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val local = WaterfallHistory(8192)
+            val remote = WaterfallHistory(1024)
+            val histories = listOf(local, remote, local)
+            val pass = mutableStateOf(0)
+            val spectrum = mutableStateOf<SpectrumFrame?>(null)
+            val finished = histories.map { CountDownLatch(1) }
+            val counts = IntArray(histories.size)
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    val index = pass.value
+                    val history = histories[index]
+                    ReceiverPlots(
+                        state = ReceiverPlotState(7_100_000.0, 100_000, 3000, 0, 0,
+                            remote = history === remote, showSpectrum = true, showWaterfall = true,
+                            receiving = true, spectrumSmoothing = SpectrumSmoothing.MEDIUM, automatic = false),
+                        spectrum = spectrum, history = history, automaticLevels = null,
+                        favorites = emptyList(), onAutomatic = {}, onFavorite = {}, rds = null,
+                        navigation = ReceiverPlotNavigation({}, {}, {})
+                    )
+                    LaunchedEffect(index) {
+                        // Wait for the new AndroidView to attach and draw any retained history.
+                        repeat(2) { withFrameNanos { } }
+                        val view = activity.window.decorView.allViews.filterIsInstance<WaterfallView>().single()
+                        val bins = FloatArray(history.binCount) { -65f }
+                        view.draws.reset(0)
+                        repeat(12) { row ->
+                            val frame = SpectrumFrame(bins, 7_100_000, row + 1L,
+                                sessionId = index + 1L, spanHz = 100_000)
+                            spectrum.value = frame
+                            history.append(frame)
+                            withFrameNanos { }
+                        }
+                        counts[index] = view.draws.sample(1000)
+                        finished[index].countDown()
+                    }
+                }
+            }
+            histories.indices.forEach { index ->
+                scenario.onActivity { pass.value = index }
+                assertTrue("Source pass $index stalled", finished[index].await(5, TimeUnit.SECONDS))
+                assertEquals("Source pass $index", 12, counts[index])
+            }
+        }
+    }
+
+    @Test fun fpsCountsDrawnUpdatesNotRowsOrRedraws() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val work = java.util.concurrent.FutureTask {
+            val history = WaterfallHistory(1024)
+            val draws = WaterfallDrawCounter()
+            val view = WaterfallView(instrumentation.targetContext, history, draws = draws)
+            view.layout(0, 0, 512, 160)
+            view.setTuning(7_100_000, 100_000)
+            val canvas = Canvas(Bitmap.createBitmap(512, 160, Bitmap.Config.ARGB_8888))
+            val bins = FloatArray(1024) { -65f }
+            draws.reset(1000)
+            repeat(30) { index ->
+                history.append(SpectrumFrame(bins, 7_100_000, index + 1L, sessionId = 1, spanHz = 100_000))
+                if (index % 2 == 1) {
+                    view.draw(canvas)
+                    view.draw(canvas)
+                }
+            }
+            assertEquals(15, draws.sample(2000))
+            view.draw(canvas)
+            history.clear()
+            view.draw(canvas)
+            assertEquals(0, draws.sample(3000))
+        }
+        instrumentation.runOnMainSync(work)
+        work.get()
+    }
+
     @Test fun largeRemoteFftSurvivesHistoryWrapAndKeepsPeakAtRightEdge() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val work = java.util.concurrent.FutureTask {
@@ -111,9 +199,9 @@ class WaterfallDisplayLevelsTest {
                 return IntArray(64 * 32).also { bitmap.getPixels(it, 0, 64, 0, 0, 64, 32) }
             }
             val defaults = pixels()
-            view.setDisplayRange(DisplayDbRange(-138f, -78f))
+            view.setDisplayRange(DisplayDbRange(-138f, -78f), automatic = true)
             assertFalse(defaults.contentEquals(pixels()))
-            view.setDisplayRange(null)
+            view.setDisplayRange(null, automatic = false)
             assertArrayEquals(defaults, pixels())
         }
     }

@@ -44,6 +44,17 @@ class AutomaticDisplayLevelsTest {
         assertNotNull(controller.update(valid, 1_000_000.0, 100_000, 1, automatic = false))
     }
 
+    @Test fun manualDbScaleFreezesAndRecalibratesOnNewSession() {
+        val controller = AutomaticDisplayLevels()
+        val weak = frame(FloatArray(1024) { -105f })
+        val strong = frame(FloatArray(1024) { -60f })
+        val initial = controller.update(weak, 1_000_000.0, 100_000, 0, automatic = false)!!
+        assertTrue(initial.waterfall.low < -105f)
+        assertSame(initial, controller.update(strong, 1_000_000.0, 100_000, 500, automatic = false))
+        val next = controller.update(strong.copy(sessionId = 2), 1_000_000.0, 100_000, 600, automatic = false)!!
+        assertEquals(-63f, next.waterfall.low, .001f)
+    }
+
     @Test fun smallChangesAccumulateWithoutPublishingEveryFrame() {
         val controller = AutomaticDisplayLevels()
         val first = controller.update(frame(FloatArray(1024) { -100f }), 1_000_000.0, 100_000, 1000)!!

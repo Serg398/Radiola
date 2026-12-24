@@ -1,5 +1,10 @@
 package com.example.sdr.ui.receiver
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.stringResource
+import com.example.sdr.R
+
+import com.example.sdr.sources.OnlinePage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.example.sdr.receiver.WaterfallFormat
 import com.example.sdr.RadiolaApplication
 import com.example.sdr.plugins.PluginCard
 import com.example.sdr.plugins.pluginCardLayout
@@ -55,7 +61,7 @@ import com.example.sdr.ui.components.LocalBandControl
 import com.example.sdr.ui.components.ModeControl
 import com.example.sdr.ui.components.SourcePlaybackControl
 import com.example.sdr.ui.components.WebSdrBandControl
-import com.example.sdr.ui.map.WebSdrMap
+import com.example.sdr.ui.map.ServerBrowser
 import com.example.sdr.ui.settings.SettingsPanel
 import com.example.sdr.ui.theme.RadiolaColors
 import java.util.Locale
@@ -139,12 +145,18 @@ internal fun ReceiverScreen(
     }
     val showSpectrum = plugin == null || pluginLayout.spectrum
     val showWaterfall = plugin == null || pluginLayout.waterfall
-    val webSdrPage = online.page
+    val onlinePage = online.page
     val openWebRx = source == ReceiverSource.OPEN_WEB_RX
     val kiwi = source == ReceiverSource.KIWI_SDR
     val webSdrReceiverUrl = online.selectedUrl
     val webSdrReceiverName = online.selectedName
     val webSession = online.session
+    var accessSettings by remember(source, webSdrReceiverUrl) { mutableStateOf(false) }
+    if (accessSettings && kiwi && webSdrReceiverUrl != null) {
+        KiwiAccessDialog(online.kiwiServers, webSdrReceiverUrl, onDismiss = { accessSettings = false }) {
+            accessSettings = false
+        }
+    }
     if (kiwi && webSdrReceiverUrl != null && webSession.error == "Kiwi password required") {
         var prompt by remember(webSdrReceiverUrl) { mutableStateOf(true) }
         if (prompt) KiwiAccessDialog(online.kiwiServers, webSdrReceiverUrl, retry = true,
@@ -186,7 +198,11 @@ internal fun ReceiverScreen(
     LaunchedEffect(tunedHz, editingFrequency) {
         if (!editingFrequency) remoteInput = "%.6f".format(Locale.US, tunedHz / 1_000_000.0)
     }
-    var zoom by remember { mutableFloatStateOf(1f) }
+    val remoteBand = if (remote) webSession.bands.getOrNull(webSession.currentBand) else null
+    val localZoom = remember { mutableFloatStateOf(1f) }
+    var zoom by if (remote) {
+        remember(webSession, webSession.active, remoteBand) { mutableFloatStateOf(1f) }
+    } else localZoom
     val onlineFrame = remember(webSession) { androidx.compose.runtime.derivedStateOf { webSession.frame } }
     val activeSpectrum = if (remote) onlineFrame else plots.spectrumState
     val activeHistory = if (remote) webSession.waterfallHistory else plots.waterfallHistory
@@ -241,12 +257,10 @@ internal fun ReceiverScreen(
     // Never interpolate a Kiwi tuning jump through masked frequencies.
     val visibleCenterHz = if (encoderRotating && axis == null) displayFrequencyHz else tunedHz.toDouble()
     // The history survives navigation, but is replaced on a new WebSDR band or OpenWebRX profile.
-    val automaticLevels = when {
-        kiwi -> remember(activeHistory, online.selectedUrl) { AutomaticDisplayLevels() }
-        display.automaticDisplay -> remember(activeHistory) { AutomaticDisplayLevels() }
-        else -> null
+    val needsLevels = kiwi || display.automaticDisplay || (remote && remoteBand?.waterfallFormat == WaterfallFormat.WFC4)
+    val automaticLevels = remember(activeHistory, needsLevels) {
+        if (needsLevels) AutomaticDisplayLevels() else null
     }
-    val remoteBand = webSession.bands.getOrNull(webSession.currentBand)
     val latestViewport by rememberUpdatedState(visibleCenterHz.toLong() to visibleSpanHz)
     LaunchedEffect(remote, webSession.active, remoteBand, axis) {
         if (remote && webSession.active && remoteBand != null) {
@@ -257,6 +271,21 @@ internal fun ReceiverScreen(
     }
     val channelOffsetHz = 0L
     val passbandOffsetHz = (if (remote) webSession.passbandOffsetHz else activeMode.offsetForBandwidth(activeBandwidth)).toLong()
+    fun changeSource(target: ReceiverSource) {
+        if (target != source || serverMode) {
+            if (usbServer.active) usbServer.stop()
+            serverMode = false
+            presentation.cancelFavorite()
+            presentation.clearSelection()
+            webSession.disconnect()
+            if (streaming || starting || rtlTcpReconnecting) controls.onStopStream()
+            encoderBrakeRequest++
+            encoderRotating = false
+            online.selectSource(target)
+            selected = "Receiver"
+        }
+    }
+
     Row(Modifier.fillMaxSize().background(backdrop)) {
         Sidebar(selected, onSelect = {
                 encoderBrakeRequest++
@@ -274,7 +303,10 @@ internal fun ReceiverScreen(
                 if (!serverMode) {
                 if (remote) {
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
-                        webSdrReceiverName, webSession, online.startError, listOnly = kiwi)
+                        webSdrReceiverName, webSession, online.startError, listOnly = kiwi,
+                        modifier = if (kiwi && webSdrReceiverUrl != null)
+                            Modifier.clickable(onClickLabel = stringResource(R.string.kiwi_settings)) { accessSettings = true }
+                        else Modifier)
                 } else GainPanel(radio.receiverGain, radio.gainSteps, controls.onReceiverGainChange, Modifier.width(164.dp))
                 FrequencyControl(tunedHz, activeInput, editingFrequency, changeInput, applyInput,
                     inputError = if (remote) remoteInputError else radio.frequencyInputError,
@@ -301,19 +333,11 @@ internal fun ReceiverScreen(
                             serverMode = true
                             selected = "Receiver"
                         },
-                        onSourceChange = {
-                            if (it != source || serverMode) {
-                                if (usbServer.active) usbServer.stop()
-                                serverMode = false
-                                presentation.cancelFavorite()
-                                presentation.clearSelection()
-                                webSession.disconnect()
-                                if (streaming || starting || rtlTcpReconnecting) controls.onStopStream()
-                                encoderBrakeRequest++
-                                encoderRotating = false
-                                online.selectSource(it)
-                                selected = "Receiver"
-                            }
+                        onSourceChange = ::changeSource,
+                        onInternetSelect = {
+                            if (!remote || serverMode) changeSource(online.lastOnlineSource)
+                            online.selectPage(OnlinePage.SERVERS)
+                            selected = "Receiver"
                         },
                         connected = if (serverMode) usbServer.state.phase in listOf(com.example.sdr.sources.rtltcp.UsbServerPhase.LISTENING, com.example.sdr.sources.rtltcp.UsbServerPhase.CONNECTED)
                             else if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else device.connected && device.permitted,
@@ -396,9 +420,7 @@ internal fun ReceiverScreen(
                         controls.onWfmStereoChange
                     )
                     Spacer(Modifier.weight(1f))
-                    com.example.sdr.ui.components.NoiseReductionControl(
-                        available = com.example.sdr.audio.HamNoiseSettings.model(activeMode) != 0,
-                        cw = activeMode == DemodulationMode.CW)
+                    com.example.sdr.ui.components.NoiseReductionControl(activeMode)
                     Row(Modifier.width(meterWidth).fillMaxHeight(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -413,7 +435,7 @@ internal fun ReceiverScreen(
                 // Center the view toggle over the same horizontal area as the RF plot.
                 if (remote) Box(Modifier.align(Alignment.Center).offset(x = (ReceiverPlotGeometry.frequencyInset - ReceiverPlotGeometry.encoderReserve) / 2)) {
                     ServerViewToggle(
-                        page = webSdrPage, listOnly = kiwi, active = selected == "Receiver",
+                        page = onlinePage, active = selected == "Receiver",
                         onSelect = { online.selectPage(it); selected = "Receiver" },
                     )
                 }
@@ -433,21 +455,20 @@ internal fun ReceiverScreen(
                     PluginsPage(plugins)
                 } else if (serverMode) {
                     RtlTcpServerPanel()
-                } else if (remote && webSdrPage == "MAP") {
-                    mapState.SaveableStateProvider("server-map-$source") {
-                    androidx.compose.runtime.key(source) {
-                    if (kiwi) KiwiServerList(online.kiwiServers,
-                        onSelect = { presentation.cancelFavorite(); online.selectKiwi(it) },
-                        onRemove = { presentation.cancelFavorite(); online.removeKiwi(it) })
-                    else WebSdrMap(
-                        source = source,
-                        modifier = Modifier.fillMaxSize(),
-                        selectedReceiverUrl = webSdrReceiverUrl,
-                        onReceiverSelected = {
-                            online.select(it)
-                        },
-                    )
-                    }
+                } else if (remote && onlinePage == OnlinePage.SERVERS) {
+                    mapState.SaveableStateProvider("internet-map") {
+                        ServerBrowser(
+                            source = source,
+                            modifier = Modifier.fillMaxSize(),
+                            selectedReceiverUrl = webSdrReceiverUrl,
+                            directories = online.catalog,
+                            receiving = webSession.active || online.pending,
+                            onServerRemoved = online::forgetServer,
+                            onReceiverSelected = { receiver ->
+                                changeSource(receiver.source)
+                                online.select(receiver)
+                            },
+                        )
                     }
                 } else {
                     if (plotsCovered && !remote) {
@@ -467,9 +488,8 @@ internal fun ReceiverScreen(
                             if (!loraExpanded && (showSpectrum || showWaterfall)) ReceiverPlots(
                                 state = ReceiverPlotState(visibleCenterHz, visibleSpanHz, activeBandwidth, channelOffsetHz,
                                     passbandOffsetHz, remote, showSpectrum, showWaterfall,
-                                    if (!receiving) 0 else if (remote) webSession.visualFps else plots.actualWaterfallFps,
-                                    automatic = display.automaticDisplay,
-                                    interval = selectedInterval, spectrumSmoothing = display.spectrumSmoothing,
+                                    receiving = receiving, interval = selectedInterval,
+                                    spectrumSmoothing = display.spectrumSmoothing, automatic = display.automaticDisplay,
                                     waterfallPalette = display.waterfallTheme.resolved(RadiolaColors.dark,
                                         RadiolaColors.selected == RadiolaColors.Theme.MONOCHROME || RadiolaColors.selected == RadiolaColors.Theme.OLED,
                                         RadiolaColors.selected == RadiolaColors.Theme.NEON_OLED)),
@@ -482,8 +502,10 @@ internal fun ReceiverScreen(
                                     encoderRotating = false
                                     presentation.activateFavorite(station) { selected = "Receiver" }
                                 },
-                                navigation = ReceiverPlotNavigation(effectiveZoom, maxWaterfallZoom,
-                                    onStep = step, onZoom = { if (axis == null) zoom = it else maskedZoom = it }, onContact = {
+                                navigation = ReceiverPlotNavigation(
+                                    onStep = step,
+                                    onZoomBy = { factor -> if (axis == null) zoom = (zoom * factor).coerceIn(1f, maxWaterfallZoom) else maskedZoom = (maskedZoom * factor).coerceIn(1f, maxWaterfallZoom) },
+                                    onContact = {
                                         encoderBrakeRequest++
                                         encoderRotating = false
                                         frequencyMotion.snapTo(latestFrequencyHz.toDouble())

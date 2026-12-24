@@ -1,6 +1,5 @@
 package com.example.sdr.decoders.fax
 
-import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +30,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
     private var revision = 0L
     private var lines = 0
     private val complete = ArrayList<Bitmap>()
-    private var tile: Bitmap? = null
+    private var pixels = IntArray(0)
     private var decoder: FaxDecoder = createDecoder()
     private val thread = Thread({
         try {
@@ -51,7 +50,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
         } catch (_: InterruptedException) { /* closed */ }
     }, "FaxDecoder").apply { isDaemon = true; start() }
 
-    private fun createDecoder(format: FaxFormat = selectedFormat): FaxDecoder = FaxDecoder(format.lpm, format.ioc, onStart = { clearImage() }) { row ->
+    private fun createDecoder(format: FaxFormat = selectedFormat): FaxDecoder = FaxDecoder(format.lpm, format.ioc, onStart = { clearImage(); publish() }) { row ->
         if (workingEpoch == epoch && lines < MAX_LINES) {
             renderRow(row, lines); lines++
             if (lines == MAX_LINES) { decoder.stop(); decoding = false; publish("Image limit reached") }
@@ -59,32 +58,51 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
         }
     }
     // A rapid tune or enable can supersede a pending format command in the queue.
-    private fun resetDecoder(clear: Boolean = false) {
-        val format = selectedFormat
-        val changed = decoder.lpm != format.lpm || decoder.ioc != format.ioc
-        decoder = createDecoder(format)
-        if (clear || changed) clearImage()
+    private fun restart(idleStatus: String, clear: Boolean = false) {
+        epoch++
+        queue.clear()
+        command {
+            val format = selectedFormat
+            val changed = decoder.lpm != format.lpm || decoder.ioc != format.ioc
+            decoder = createDecoder(format)
+            if (available && decoding) {
+                decoder.manualStart() // onStart clears and publishes exactly once.
+            } else {
+                if (clear || changed) clearImage()
+                publish(idleStatus)
+            }
+        }
     }
 
-    private fun clearImage() { lines = 0; complete.clear(); tile = null; publish() }
+    private fun clearImage() {
+        lines = 0
+        complete.clear()
+    }
+
+    private fun tile(height: Int) = Bitmap.createBitmap(pixels, decoder.width, height, Bitmap.Config.ARGB_8888)
+
     private fun publish(status: String = decoder.status) {
         if (workingEpoch != epoch) return
-        val pages = complete.toList() + listOfNotNull(tile?.let {
-            val height = lines % TILE_ROWS
-            if (height == 0) null else Bitmap.createBitmap(it, 0, 0, decoder.width, height)
-                .copy(Bitmap.Config.ARGB_8888, false)
-        })
+        val height = lines % TILE_ROWS
+        val pages = buildList(complete.size + 1) {
+            addAll(complete)
+            if (height != 0) add(tile(height))
+        }
         info = FaxInformation(pages, decoder.width, lines, status, decoder.lpm, decoder.ioc, ++revision)
     }
+
     private fun renderRow(row: ByteArray, index: Int) {
-        if (index % TILE_ROWS == 0) tile = createBitmap(decoder.width, TILE_ROWS, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(decoder.width) { x ->
+        val width = decoder.width
+        if (pixels.size < width * TILE_ROWS) pixels = IntArray(width * TILE_ROWS)
+        val y = index % TILE_ROWS
+        val offset = y * width
+        for (x in 0 until width) {
             val gray = row[x].toInt() and 255
-            0xff000000.toInt() or (gray shl 16) or (gray shl 8) or gray
+            pixels[offset + x] = 0xff000000.toInt() or (gray * 0x010101)
         }
-        tile!!.setPixels(pixels, 0, decoder.width, 0, index % TILE_ROWS, decoder.width, 1)
-        if ((index + 1) % TILE_ROWS == 0) { complete.add(tile!!.copy(Bitmap.Config.ARGB_8888, false)); tile = null }
+        if (y == TILE_ROWS - 1) complete.add(tile(TILE_ROWS))
     }
+
     private fun command(action: () -> Unit) {
         if (closed) return
         if (!queue.offer(Message(epoch, action = action))) {
@@ -94,12 +112,9 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
     @Synchronized fun configure(active: Boolean, hz: Long) {
         if (closed || available == active && frequency == hz) return
         val changed = frequency != hz
-        available = active; frequency = hz; epoch++; queue.clear()
-        command {
-            resetDecoder(clear = changed)
-            if (active && decoding) decoder.manualStart()
-            publish(if (!active) "Stopped" else if (decoding) decoder.status else "Ready")
-        }
+        available = active
+        frequency = hz
+        restart(if (active) "Ready" else "Stopped", clear = changed)
     }
     fun acceptsAudio() = available && decoding && !closed
     override fun snapshot() = info
@@ -113,31 +128,16 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
         }
     }
     @Synchronized override fun enable(value: Boolean) {
-        decoding = value; epoch++; queue.clear()
-        command {
-            resetDecoder()
-            if (value && available) decoder.manualStart()
-            publish(if (value && available) decoder.status else "Paused")
-        }
+        decoding = value
+        restart("Paused")
     }
-    @Synchronized override fun clear() {
-        epoch++; queue.clear()
-        command {
-            resetDecoder(clear = true)
-            if (decoding && available) decoder.manualStart()
-            publish(if (decoding && available) decoder.status else "Ready")
-        }
-    }
+    @Synchronized override fun clear() = restart("Ready", clear = true)
+
     @Synchronized override fun format(lpm: Int, ioc: Int) {
         val format = FaxFormat(lpm, ioc)
         require(format.valid)
         selectedFormat = format
-        epoch++; queue.clear()
-        command {
-            resetDecoder(clear = true)
-            if (decoding && available) decoder.manualStart()
-            publish(if (decoding && available) decoder.status else "Ready")
-        }
+        restart("Ready", clear = true)
     }
     @Synchronized override fun close() { closed = true; available = false; queue.clear(); thread.interrupt() }
 

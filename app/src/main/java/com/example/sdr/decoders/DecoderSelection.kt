@@ -6,6 +6,11 @@ import com.example.sdr.receiver.ReceiverSource
 
 internal data class LoraProfile(val sf: Int = 0, val bandwidth: Int = 0, val sync: Int = -1) {
     val captureWidth get() = if (bandwidth == 0) 500000 else bandwidth
+
+    companion object {
+        val factors = listOf(0, 7, 8, 9, 10, 11, 12)
+        val widths = listOf(0, 62500, 125000, 250000, 500000)
+    }
 }
 
 internal enum class DecoderInput { AUDIO, IQ }

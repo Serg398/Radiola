@@ -8,7 +8,7 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTransformGestures
+import com.example.sdr.ui.panAndZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.IntOffset
@@ -24,16 +23,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.decoders.FaxControls
+import com.example.sdr.decoders.FaxFormat
 import com.example.sdr.decoders.fax.FaxInformation
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
-
-private val faxFormats = listOf(576, 288).flatMap { ioc ->
-    listOf(120, 60, 90, 240).map { lpm -> lpm to ioc }
-}
 
 @Composable
 internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onExpand: () -> Unit = {}) {
@@ -68,9 +64,9 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onE
     DecoderCardFrame(sidebar = {
         DecoderSidebar("FAX") {
             Text(stringResource(R.string.ui_usb_3khz))
-            SidebarMenu(info.lpm to info.ioc, faxFormats,
+            SidebarMenu(decoder.selectedFormat, FaxFormat.supported,
                 label = { (lpm, ioc) -> "$lpm LPM / IOC $ioc" },
-                selectedLabel = "${info.lpm} / ${info.ioc}",
+                selectedLabel = "${decoder.selectedFormat.lpm} / ${decoder.selectedFormat.ioc}",
                 onSelect = { (lpm, ioc) -> decoder.format(lpm, ioc) })
             Text(stringResource(R.string.ui_line_count, info.lines))
         }
@@ -85,7 +81,7 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onE
             }
             DecoderDivider()
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-                if (info.lines > 0) FaxPicture(info, Modifier.fillMaxSize(), interactive = true)
+                if (info.lines > 0) FaxPicture(info, Modifier.fillMaxSize())
                 ExpandImageButton(info.lines > 0, expandDescription, onExpand)
             }
     }
@@ -95,32 +91,29 @@ internal fun FaxInformationPanel(info: FaxInformation, decoder: FaxControls, onE
 internal fun FaxImageViewer(info: FaxInformation, onClose: () -> Unit) {
     DecoderImageViewer("FAX", "${info.lpm} / ${info.ioc}",
         stringResource(R.string.ui_line_count, info.lines), onClose) {
-        FaxPicture(info, Modifier.fillMaxSize(), interactive = true)
+        FaxPicture(info, Modifier.fillMaxSize())
     }
 }
 
 @Composable
-private fun FaxPicture(info: FaxInformation, modifier: Modifier, interactive: Boolean = false) {
+private fun FaxPicture(info: FaxInformation, modifier: Modifier) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var followLatest by remember { mutableStateOf(true) }
-    val currentInfo by rememberUpdatedState(info)
     val images = remember(info.revision) { info.pages.map { it.asImageBitmap() } }
-    Canvas(modifier.clipToBounds().then(if (interactive) Modifier.pointerInput(Unit) {
-        detectTransformGestures { centroid, movement, factor, _ ->
-            // The displayed position may have advanced with incoming rows since
-            // the last gesture. Start dragging from that position, without a jump.
-            val oldHeight = size.width.toFloat() / currentInfo.width * zoom * currentInfo.lines
-            val displayedPan = if (followLatest) pan.copy(y = -maxOf(0f, oldHeight - size.height)) else pan
-            val old = zoom; zoom = (zoom * factor).coerceIn(1f, 12f)
-            val candidate = (displayedPan - centroid) * (zoom / old) + centroid + movement
-            val height = size.width.toFloat() / currentInfo.width * zoom * currentInfo.lines
-            val overflow = maxOf(0f, height - size.height)
-            pan = Offset(candidate.x.coerceIn(size.width * (1 - zoom), 0f),
-                candidate.y.coerceIn(-overflow, 0f))
-            followLatest = overflow == 0f || (movement.y <= 0f && factor == 1f && pan.y <= -overflow + 2f)
-        }
-    } else Modifier)) {
+    Canvas(modifier.clipToBounds().panAndZoom { size, centroid, movement, factor ->
+        // The displayed position may have advanced with incoming rows since
+        // the last gesture. Start dragging from that position, without a jump.
+        val oldHeight = size.width.toFloat() / info.width * zoom * info.lines
+        val displayedPan = if (followLatest) pan.copy(y = -maxOf(0f, oldHeight - size.height)) else pan
+        val old = zoom; zoom = (zoom * factor).coerceIn(1f, 12f)
+        val candidate = (displayedPan - centroid) * (zoom / old) + centroid + movement
+        val height = size.width.toFloat() / info.width * zoom * info.lines
+        val overflow = maxOf(0f, height - size.height)
+        pan = Offset(candidate.x.coerceIn(size.width * (1 - zoom), 0f),
+            candidate.y.coerceIn(-overflow, 0f))
+        followLatest = overflow == 0f || (movement.y <= 0f && factor == 1f && pan.y <= -overflow + 2f)
+    }) {
         if (info.lines == 0) return@Canvas
         val scale = size.width / info.width * zoom
         val width = info.width * scale; val height = info.lines * scale

@@ -6,7 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.openwebrx.OpenWebRxSession
-import com.example.sdr.sources.websdr.WebSdrReceiver
+import com.example.sdr.sources.InternetServer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArrayList
@@ -81,8 +81,8 @@ class OpenWebRxSessionTest {
                     webSocket.send("CLIENT DE SERVER server=openwebrx version=test")
                     webSocket.send("""{"type":"config","value":{"audio_compression":"none","fft_compression":"none","fft_size":1024}}""")
                     webSocket.send(if (connections.incrementAndGet() == 1)
-                        """{"type":"config","value":{"sdr_id":"test","profile_id":"hf","center_freq":7100000,"samp_rate":100000,"start_freq":7100000,"start_mod":"am"}}"""
-                    else """{"type":"config","value":{"sdr_id":"test","profile_id":"vhf","center_freq":138000000,"samp_rate":100000,"start_freq":138000000,"start_mod":"am"}}""")
+                        """{"type":"config","value":{"sdr_id":"test","profile_id":"hf","center_freq":7100000,"samp_rate":100000,"start_freq":7112000,"start_mod":"am"}}"""
+                    else """{"type":"config","value":{"sdr_id":"test","profile_id":"vhf","center_freq":138000000,"samp_rate":100000,"start_freq":138010000,"start_mod":"am"}}""")
                     webSocket.send("""{"type":"profiles","value":[{"id":"test|hf","name":"40m"},{"id":"test|vhf","name":"2m"}]}""")
                     webSocket.send("""{"type":"features","value":{"voice":true,"wsjt-x":true}}""")
                     webSocket.send("""{"type":"modes","value":[
@@ -99,14 +99,14 @@ class OpenWebRxSessionTest {
                     val message = JSONObject(text)
                     if (message.optString("action") == "start") sockets.addIfAbsent(webSocket)
                     if (message.optJSONObject("params")?.optLong("offset_freq", Long.MIN_VALUE) == 42L) {
-                        webSocket.send("""{"type":"config","value":{"profile_id":"vhf","start_freq":138000000,"start_mod":"nfm","samp_rate":100000}}""")
+                        webSocket.send("""{"type":"config","value":{"profile_id":"vhf","start_freq":138010000,"start_mod":"nfm","samp_rate":100000}}""")
                         scheduler.schedule({ webSocket.send("""{"type":"config","value":{"center_freq":138000000}}""") }, 300, TimeUnit.MILLISECONDS)
                     }
                     if (message.optString("type") == "selectprofile" &&
                         message.optJSONObject("params")?.optString("profile") == "test|hf") {
                         // Some servers publish identity before the new geometry.
                         webSocket.send("""{"type":"config","value":{"profile_id":"hf"}}""")
-                        scheduler.schedule({ webSocket.send("""{"type":"config","value":{"center_freq":7100000,"start_freq":7100000,"samp_rate":100000}}""") }, 300, TimeUnit.MILLISECONDS)
+                        scheduler.schedule({ webSocket.send("""{"type":"config","value":{"center_freq":7100000,"start_freq":7112000,"samp_rate":100000}}""") }, 300, TimeUnit.MILLISECONDS)
                         if (connections.get() == 2 && commands.any { it.contains("\"profile\":\"test|vhf\"") }) {
                             scheduler.schedule({ webSocket.send("""{"type":"config","value":{"start_mod":"sstv"}}""") }, 500, TimeUnit.MILLISECONDS)
                         }
@@ -143,6 +143,7 @@ class OpenWebRxSessionTest {
             await("Audio and FFT did not start") { session!!.state == ReceiverConnectionState.Connected && session!!.frame != null }
             await("Audio modes were not received") { session!!.serverModes.any { it.id == "usb" } }
             main {
+                assertEquals(7_100_000L, session!!.frequencyHz)
                 assertEquals(2, session!!.bands.size)
                 assertEquals(listOf("am", "wfm", "cw", "usb"), session!!.serverModes.map { it.id })
                 session!!.requestMode(DemodulationMode.USB)
@@ -265,7 +266,7 @@ class OpenWebRxSessionTest {
             main {
                 runtime.selectSource(ReceiverSource.OPEN_WEB_RX)
                 runtime.select(runtime.openWebRxReceiver?.takeIf { it.url == address }
-                    ?: WebSdrReceiver(address!!, java.net.URI(address).host, "", 0f, 0f, null, emptyList()))
+                    ?: InternetServer(address!!, java.net.URI(address).host, "", 0f, 0f, null, emptyList()))
                 runtime.connect()
             }
             await("Live server did not provide audio and FFT: ${runtime.session.error}", 40_000) {

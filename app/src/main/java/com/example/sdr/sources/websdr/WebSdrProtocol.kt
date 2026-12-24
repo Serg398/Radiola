@@ -1,9 +1,14 @@
 package com.example.sdr.sources.websdr
 
+import com.example.sdr.receiver.WaterfallFormat
+
 /** MSB-first bit reader. Network messages are bounded before reaching a decoder. */
 internal class WebSdrBits(private val data: ByteArray, var position: Int = 0) {
+    class Truncated : IllegalArgumentException("Truncated WebSDR bitstream")
+
     fun read(count: Int): Int {
-        require(count in 0..24 && position + count <= data.size * 8) { "Truncated WebSDR bitstream" }
+        require(count in 0..24)
+        if (position + count > data.size * 8) throw Truncated()
         var value = 0
         repeat(count) { value = (value shl 1) or ((data[position / 8].toInt() ushr (7 - position++ % 8)) and 1) }
         return value
@@ -56,7 +61,13 @@ internal class WebSdrAudioDecoder {
                 }
                 tag == 0x82 -> { available(3); quantizer = (byte(offset + 1) shl 8) or byte(offset + 2); offset += 3 }
                 tag == 0x83 -> { available(2); flags = byte(offset + 1); offset += 2 }
-                tag == 0x84 -> { output(sampleRate, ShortArray(128)); reset(); offset++ }
+                tag == 0x84 -> {
+                    output(sampleRate, ShortArray(128))
+                    reset()
+                    offset++
+                    // A band change can end the silence sequence with a single NUL padding byte.
+                    if (offset == data.lastIndex && byte(offset) == 0) return
+                }
                 tag == 0x85 || tag == 0x87 -> { available(7); offset += 7 }
                 tag == 0x86 -> offset++
                 tag < 0x80 || tag in 0x90..0xdf -> {
@@ -111,16 +122,30 @@ internal class WebSdrAudioDecoder {
     }
 }
 
-/** Formats 9/10: context-coded differences; format 10 adds per-bin small-delta refinement. */
-internal class WebSdrWaterfallDecoder(private val width: Int = 1024, private val format: Int = 9) {
-    private val levels = IntArray(width)
-    private val refinement = IntArray(width)
+internal interface WaterfallRowDecoder {
+    fun onPositionChanged() {}
+    fun reset()
+    fun decode(data: ByteArray): IntArray?
+    fun writeDb(levels: IntArray, dest: FloatArray, offset: Int)
+}
+
+/** Each socket owns its own predictor, independent of the shared display window. */
+internal class WebSdrWaterfallDecoder(
+    private val width: Int = 1024,
+    format: WaterfallFormat = WaterfallFormat.PALETTE,
+) {
+    private val rows = when (format) {
+        WaterfallFormat.WFC4 -> Wfc4Decoder(width)
+        WaterfallFormat.PALETTE, WaterfallFormat.REFINED -> PaletteDecoder(width, format)
+    }
+    val unsupportedWfc4 get() = rows is Wfc4Decoder && rows.unsupportedHeader
     var zoom = 0
         private set
     var start = 0
         private set
     var positionKnown = false
         private set
+    /** Borrowed predictor storage, only valid until the next packet on this socket. */
     fun decode(packet: ByteArray): IntArray? {
         require(packet.isNotEmpty() && packet.size <= 65536)
         var data = packet
@@ -130,6 +155,7 @@ internal class WebSdrWaterfallDecoder(private val width: Int = 1024, private val
                 255 -> data = packet.copyOfRange(1, packet.size)
                 1 -> {
                     require(packet.size >= 8)
+                    rows.onPositionChanged()
                     val z = packet[2].toInt() and 255
                     if (z < 128) zoom = z
                     start = (packet[3].toInt() and 255) or ((packet[4].toInt() and 255) shl 8) or
@@ -139,27 +165,49 @@ internal class WebSdrWaterfallDecoder(private val width: Int = 1024, private val
                 }
                 2 -> {
                     require(packet.size >= 4 && ((packet[2].toInt() and 255) or ((packet[3].toInt() and 255) shl 8)) == width)
-                    levels.fill(8); refinement.fill(0); return null
+                    rows.reset()
+                    return null
                 }
                 else -> error("Unknown WebSDR waterfall metadata")
             }
         }
+        return rows.decode(data)
+    }
+
+    fun writeDb(levels: IntArray, dest: FloatArray, offset: Int) = rows.writeDb(levels, dest, offset)
+}
+
+/** Formats 9/10 use context-coded differences and optional small-delta refinement. */
+private class PaletteDecoder(private val width: Int, private val format: WaterfallFormat) : WaterfallRowDecoder {
+    private val levels = IntArray(width)
+    private val refinement = IntArray(width)
+
+    override fun writeDb(levels: IntArray, dest: FloatArray, offset: Int) {
+        for (i in levels.indices) dest[offset + i] = -94f + levels[i] * (69f / 255)
+    }
+
+    override fun reset() {
+        levels.fill(8)
+        refinement.fill(0)
+    }
+
+    override fun decode(data: ByteArray): IntArray {
         val bits = WebSdrBits(data)
         var context = 0
         var accumulated = 0
         for (bin in 0 until width) {
             val delta = delta(bits, context)
             context = when (kotlin.math.abs(delta)) { 0 -> 0; 1 -> 1; else -> 2 }
-            val change = if (format == 9) {
+            val change = if (format == WaterfallFormat.PALETTE) {
                 accumulated += delta shl 4
                 accumulated
             } else if (kotlin.math.abs(delta) == 1) (delta shl 4) shr refinement[bin] else delta shl 4
             val value = levels[bin] + change
-            levels[bin] = if (format == 9) when { value < 0 -> 8; value > 255 -> 248; else -> value }
+            levels[bin] = if (format == WaterfallFormat.PALETTE) when { value < 0 -> 8; value > 255 -> 248; else -> value }
                 else value.coerceIn(0, 255)
             refinement[bin] = if (delta == 0) (refinement[bin] + 1).coerceAtMost(4) else 0
         }
-        return levels.copyOf()
+        return levels
     }
     private fun delta(bits: WebSdrBits, context: Int): Int {
         if (bits.read(1) == 0) return 0

@@ -22,10 +22,9 @@ internal fun kiwiAddress(input: String): HttpUrl? {
 }
 
 internal class KiwiServers(private val prefs: SharedPreferences) {
-    var entries by mutableStateOf(prefs.getString("kiwi_servers", null).orEmpty()
-        .lines().mapNotNull { kiwiAddress(it)?.toString() }.distinct())
+    var selected by mutableStateOf(prefs.getString("kiwi_selected", null)?.let { kiwiAddress(it)?.toString() })
         private set
-    var selected by mutableStateOf(prefs.getString("kiwi_selected", null)?.takeIf { it in entries })
+    var selectedName by mutableStateOf(prefs.getString("kiwi_selected_name", null).orEmpty())
         private set
 
     // Passwords stay in process memory and never enter preferences or favorites.
@@ -38,27 +37,17 @@ internal class KiwiServers(private val prefs: SharedPreferences) {
         prefs.edit { putString("kiwi_id_$url", callsign.trim().ifEmpty { null }) }
     }
 
-    fun add(url: String) {
-        if (url !in entries) {
-            entries = entries + url
-            persist()
-        }
-    }
-
-    fun select(url: String?) {
+    fun select(url: String?, name: String = "") {
         selected = url
-        prefs.edit { putString("kiwi_selected", url) }
+        selectedName = name
+        prefs.edit {
+            putString("kiwi_selected", url)
+            putString("kiwi_selected_name", name)
+        }
     }
 
     fun remove(url: String) {
         setAccess(url, "", "")
-        entries = entries - url
-        if (selected == url) selected = null
-        persist()
-    }
-
-    private fun persist() = prefs.edit {
-        putString("kiwi_servers", entries.joinToString("\n"))
-        putString("kiwi_selected", selected)
+        if (selected == url) select(null)
     }
 }

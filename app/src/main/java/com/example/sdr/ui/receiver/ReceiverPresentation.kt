@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.sources.OnlinePage
 import com.example.sdr.receiver.LocalBand
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.favorites.FavoriteDecoder
@@ -82,7 +83,7 @@ internal class ReceiverPresentation(
                     }
                     if (value.source.online) {
                         val url = requireNotNull(value.serverUrl) { "No server saved" }
-                        online.select(com.example.sdr.sources.websdr.WebSdrReceiver(url, value.serverName, "", 0f, 0f, null, emptyList()))
+                        online.select(com.example.sdr.sources.InternetServer(url, value.serverName, "", 0f, 0f, null, emptyList()))
                         online.connect()
                         val session = online.session
                         while (!session.tuningReady || session.bands.isEmpty()) {
@@ -109,7 +110,7 @@ internal class ReceiverPresentation(
                         if (session.frequencyAxis != null) session.setBandwidth(value.bandwidthHz)
                         check(session.accepts(value.frequencyHz)) { "Frequency outside saved band" }
                         session.tune(value.frequencyHz)
-                        online.selectPage("Radio")
+                        online.selectPage(OnlinePage.RADIO)
                     } else {
                         online.disconnect()
                         if (value.source == ReceiverSource.RTL_TCP && value.serverUrl != null) {
@@ -124,9 +125,7 @@ internal class ReceiverPresentation(
                     val decoder = saved?.selection
                     if (decoder != null && decoder in DecoderSelection.forSource(value.source) &&
                         decoder.transport(state.mode, audioModes) == state.mode) {
-                        saved.configure(decoders)
-                        activateDecoder(decoder)
-                        if (decoder == DecoderSelection.Fax) decoders.fax.enable(true)
+                        activateDecoder(decoder, saved)
                     }
                     if (activeDecoder.input != DecoderInput.IQ) changeBandwidth(value.bandwidthHz)
                     onReady()
@@ -249,9 +248,14 @@ internal class ReceiverPresentation(
         return true
     }
 
-    private fun activateDecoder(decoder: DecoderSelection) {
+    private fun activateDecoder(decoder: DecoderSelection, saved: FavoriteDecoder? = null) {
+        saved?.configure(decoders)
         decoders.select(decoder)
-        if (decoder == DecoderSelection.Sstv) decoders.sstv.enable(true)
+        when (decoder) {
+            DecoderSelection.Sstv -> decoders.sstv.enable(true)
+            DecoderSelection.Fax -> if (saved != null) decoders.fax.enable(true)
+            else -> Unit
+        }
         decoder.ftx?.let(onFtxChange)
     }
 

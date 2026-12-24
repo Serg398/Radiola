@@ -9,6 +9,13 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,7 +47,24 @@ private val badge = Modifier
     .padding(horizontal = 6.dp, vertical = 3.dp)
 
 @Composable
-internal fun BoxScope.WaterfallBadges(fps: Int, rds: RdsInformation?) {
+private fun waterfallFps(draws: WaterfallDrawCounter): Int {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val fps by produceState(0, draws, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            value = 0
+            draws.reset(SystemClock.elapsedRealtime())
+            while (true) {
+                delay(1000)
+                value = draws.sample(SystemClock.elapsedRealtime())
+            }
+        }
+    }
+    return fps
+}
+
+@Composable
+internal fun BoxScope.WaterfallBadges(draws: WaterfallDrawCounter?, rds: RdsInformation?) {
+    val fps = if (draws == null) 0 else waterfallFps(draws)
     Text("$fps FPS", Modifier.align(Alignment.BottomEnd).padding(end = badgeInset, bottom = badgeInset).then(badge), style = badgeStyle)
     if (rds == null) return
     Row(

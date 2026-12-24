@@ -1,0 +1,5 @@
+<resources>
+    <string name="server_favorite">Favorite server</string>
+    <string name="server_favorites_only">Favorite servers only</string>
+    <string name="server_favorites_empty">No favorites in this directory. Tap the heart above to show all servers.</string>
+</resources>

@@ -6,8 +6,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxSize
+import com.example.sdr.audio.ReceiverVolume
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,7 +45,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -180,6 +181,47 @@ internal fun SignalMeter(
     remote: Boolean = false, signalAvailable: Boolean = true, analog: Boolean = true,
     inertia: SignalMeterInertia = SignalMeterInertia.MEDIUM,
 ) {
+    val squelchDescription = stringResource(R.string.ui_squelch_access,
+        stringResource(if (squelch.enabled) R.string.ui_on else R.string.ui_off_access))
+    Row(modifier.background(RadiolaColors.surface, RoundedCornerShape(5.dp)), verticalAlignment = Alignment.CenterVertically) {
+
+        Column(
+            Modifier.width(38.dp).height(28.dp)
+                .toolbarButtonSurface(squelch.enabled)
+                .clickable { onSquelchChange(squelch.copy(enabled = !squelch.enabled)) }
+                .semantics { contentDescription = squelchDescription },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+        ) {
+            Text("SQL", Modifier.height(10.dp), color = if (squelch.enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 8.sp, fontWeight = FontWeight.Normal,
+                style = ToolbarCaptionStyle)
+            Text(if (!squelch.enabled) stringResource(R.string.ui_off) else if (open) stringResource(R.string.ui_open) else stringResource(R.string.ui_mute), Modifier.height(13.dp),
+                color = if (squelch.enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 11.sp,
+                style = ToolbarValueStyle)
+        }
+        Spacer(Modifier.width(if (analog) 4.dp else 6.dp))
+        Crossfade(
+            targetState = ReceiverVolume.showVolume,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            animationSpec = tween(160),
+            label = "Receiver meter",
+        ) { volume ->
+            if (volume) VolumePanel()
+            else SignalScale(dbfs, squelch, open, onSquelchChange, remote, signalAvailable, analog, inertia)
+        }
+    }
+}
+
+@Composable
+private fun SignalScale(
+    dbfs: () -> Float,
+    squelch: ReceiverSquelch,
+    open: Boolean,
+    onSquelchChange: (ReceiverSquelch) -> Unit,
+    remote: Boolean,
+    signalAvailable: Boolean,
+    analog: Boolean,
+    inertia: SignalMeterInertia,
+) {
     val currentSquelch by rememberUpdatedState(squelch)
     val currentSignal by rememberUpdatedState(dbfs)
     val currentInertia by rememberUpdatedState(inertia)
@@ -228,63 +270,37 @@ internal fun SignalMeter(
         val over = (level - 54f).roundToInt()
         return if (over == 0) "S9" else "S9 +$over"
     }
-    val squelchDescription = stringResource(R.string.ui_squelch_access,
-        stringResource(if (squelch.enabled) R.string.ui_on else R.string.ui_off_access))
     val resources = androidx.compose.ui.platform.LocalResources.current
     val labelPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = android.graphics.Paint.Align.CENTER
         }
     }
-    Row(modifier.background(RadiolaColors.surface, RoundedCornerShape(5.dp)), verticalAlignment = Alignment.CenterVertically) {
-
-        Column(
-            Modifier.width(38.dp).height(28.dp)
-                .toolbarButtonSurface(squelch.enabled)
-                .clickable { onSquelchChange(squelch.copy(enabled = !squelch.enabled)) }
-                .semantics { contentDescription = squelchDescription },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-        ) {
-            Text("SQL", Modifier.height(10.dp), color = if (squelch.enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 8.sp, fontWeight = FontWeight.Normal,
-                style = ToolbarCaptionStyle)
-            Text(if (!squelch.enabled) stringResource(R.string.ui_off) else if (open) stringResource(R.string.ui_open) else stringResource(R.string.ui_mute), Modifier.height(13.dp),
-                color = if (squelch.enabled) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 11.sp,
-                style = ToolbarValueStyle)
-        }
-        Spacer(Modifier.width(if (analog) 4.dp else 6.dp))
-        Canvas(
-            Modifier.weight(1f).fillMaxHeight().onSizeChanged { meterWidth = it.width }
-                .pointerInput(remote) { detectTapGestures(onTap = { setThreshold(it.x) }) }
-                .pointerInput(remote) {
-                    detectDragGestures(
-                        onDragStart = { setThreshold(it.x) },
-                        onDrag = { change, _ -> change.consume(); setThreshold(change.position.x) }
-                    )
+    Canvas(
+        Modifier.fillMaxSize().onSizeChanged { meterWidth = it.width }
+            .meterInput(stringResource(R.string.meter_show_volume), ::setThreshold, ::setThreshold)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(squelch.thresholdDbfs,
+                    ReceiverSquelch.MIN_THRESHOLD..ReceiverSquelch.MAX_THRESHOLD, 123)
+                setProgress { changeSquelch(currentSquelch.copy(thresholdDbfs =
+                    it.coerceIn(ReceiverSquelch.MIN_THRESHOLD, ReceiverSquelch.MAX_THRESHOLD))); true }
+            }
+            .background(RadiolaColors.surface, RoundedCornerShape(5.dp))
+            .then(if (analog) remember(RadiolaColors.selected) { Modifier.analogDial() } else Modifier)
+            .semantics {
+                contentDescription = when {
+                    !signalAvailable -> resources.getString(R.string.ui_signal_unavailable)
+                    remote -> resources.getString(R.string.ui_signal_remote, reading(level()), (dbfs() - 37f).roundToInt())
+                    else -> resources.getString(R.string.ui_signal_relative, reading(level()), dbfs().roundToInt())
                 }
-                .semantics {
-                    run {
-                    progressBarRangeInfo = ProgressBarRangeInfo(squelch.thresholdDbfs,
-                        ReceiverSquelch.MIN_THRESHOLD..ReceiverSquelch.MAX_THRESHOLD, 123)
-                    setProgress { changeSquelch(currentSquelch.copy(thresholdDbfs =
-                        it.coerceIn(ReceiverSquelch.MIN_THRESHOLD, ReceiverSquelch.MAX_THRESHOLD))); true }
-                    }
-                }
-                .background(RadiolaColors.surface, RoundedCornerShape(5.dp))
-                .then(if (analog) remember(RadiolaColors.selected) { Modifier.analogDial() } else Modifier)
-                .semantics {
-                    contentDescription = when {
-                        !signalAvailable -> resources.getString(R.string.ui_signal_unavailable)
-                        remote -> resources.getString(R.string.ui_signal_remote, reading(level()), (dbfs() - 37f).roundToInt())
-                        else -> resources.getString(R.string.ui_signal_relative, reading(level()), dbfs().roundToInt())
-                    }
-                }
-        ) {
-            // Observe the needle in the draw phase without recomposing the toolbar.
-            val level = level()
-            val left = 10.dp.toPx()
-            val right = maxOf(left + 1f, size.width - ScaleRightInset.toPx())
-            val width = right - left
-            if (analog) {
+            }
+    ) {
+        // Observe the needle in the draw phase without recomposing the toolbar.
+        val level = level()
+        val left = 10.dp.toPx()
+        val right = maxOf(left + 1f, size.width - ScaleRightInset.toPx())
+        val width = right - left
+        if (analog) {
             val glassTop = 1.dp.toPx()
             val glassBottom = size.height - 1.dp.toPx()
             val fraction = position(if (signalAvailable) level else 0f)
@@ -313,7 +329,7 @@ internal fun SignalMeter(
                 close()
             }
             drawPath(triangle, sqlColor)
-            } else {
+        } else {
             val barHeight = 5.dp.toPx()
             val barTop = (size.height - barHeight) / 2f + 2.dp.toPx()
             val labelY = barTop - 4.dp.toPx()
@@ -352,7 +368,6 @@ internal fun SignalMeter(
                 close()
             }
             drawPath(triangle, sqlColor)
-            }
             }
         }
     }

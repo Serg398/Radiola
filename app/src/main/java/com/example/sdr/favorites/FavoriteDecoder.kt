@@ -13,6 +13,7 @@ internal data class FavoriteDecoder(
     val fax: FaxFormat? = null,
     val sstvMode: String? = null,
     val lora: LoraProfile? = null,
+    private val unknownPayload: String? = null,
 ) {
     val selection = DecoderSelection.entries.firstOrNull { it.name == id }
 
@@ -22,7 +23,7 @@ internal data class FavoriteDecoder(
         lora?.let(controls::configureLora)
     }
 
-    fun toJson() = JSONObject().apply {
+    fun toJson() = unknownPayload?.let { JSONObject(it) } ?: JSONObject().apply {
         put("id", id)
         fax?.let { put("lpm", it.lpm).put("ioc", it.ioc) }
         put("sstvMode", sstvMode)
@@ -56,11 +57,12 @@ internal data class FavoriteDecoder(
                     val width = data?.optInt("bandwidth") ?: 0
                     val sync = data?.optInt("sync", -1) ?: -1
                     FavoriteDecoder(id, lora = LoraProfile(
-                        if (sf in 7..12) sf else 0,
-                        if (width in listOf(62500, 125000, 250000, 500000)) width else 0,
+                        if (sf in LoraProfile.factors) sf else 0,
+                        if (width in LoraProfile.widths) width else 0,
                         if (sync in 0..255) sync else -1))
                 }
-                else -> FavoriteDecoder(id)
+                else -> if (DecoderSelection.entries.any { it.name == id }) FavoriteDecoder(id)
+                    else FavoriteDecoder(id, unknownPayload = data?.toString())
             }
         }
     }

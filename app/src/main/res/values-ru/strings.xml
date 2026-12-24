@@ -93,9 +93,6 @@
     <string name="ui_radio">РАДИО</string>
     <string name="ui_refresh">Обновить</string>
     <string name="ui_map_unavailable">Карта недоступна</string>
-    <string name="ui_loading_receivers">Загрузка серверов…</string>
-    <string name="ui_load_receivers_failed">Не удалось загрузить серверы</string>
-    <string name="ui_saved">из кэша</string>
     <string name="ui_no_receivers">Нет серверов</string>
     <string name="ui_apply">Применить</string>
     <string name="ui_custom">Своя…</string>
@@ -155,7 +152,8 @@
     <string name="ui_delete_favorite_access">Удалить из избранного</string>
     <string name="ui_edit_favorite_access">Изменить избранное; удерживайте 1 секунду для удаления</string>
     <string name="ui_show_radio">Показать приёмник</string>
-    <string name="ui_show_map">Показать карту серверов</string>
+    <string name="ui_servers">СЕРВЕРЫ</string>
+    <string name="ui_show_servers">Показать серверы</string>
     <string name="ui_signal_unavailable">Уровень сигнала недоступен</string>
     <string name="ui_battery_unavailable">Заряд батареи недоступен</string>
     <string name="ui_expand_sstv">Развернуть изображение SSTV</string>
@@ -168,8 +166,6 @@
     <string name="ui_default_bandwidth">По умолчанию / %1$s</string>
     <string name="ui_mode_bandwidth">Полоса %1$s</string>
     <string name="ui_band_number">Диапазон %1$d</string>
-    <string name="ui_receiver_count">Серверов: %1$d</string>
-    <string name="ui_update_failed_saved">Ошибка обновления · в кэше: %1$d</string>
     <string name="ui_listener_count">Слушателей: %1$d</string>
     <string name="ui_line_count">Строк: %1$d</string>
     <string name="ui_message_count">Сообщений: %1$d</string>
@@ -334,4 +330,9 @@
     <string name="kiwi_redirect">На другой адрес пароль не отправлен</string>
     <string name="kiwi_duplicate">Уже есть в списке</string>
     <string name="kiwi_invalid">Неверный адрес сервера</string>
+    <string name="meter_volume">Громкость приёмника</string>
+    <string name="meter_show_volume">Показать громкость</string>
+    <string name="meter_show_signal">Показать S-метр</string>
+    <string name="meter_mute">Выключить звук</string>
+    <string name="meter_unmute">Включить звук</string>
 </resources>

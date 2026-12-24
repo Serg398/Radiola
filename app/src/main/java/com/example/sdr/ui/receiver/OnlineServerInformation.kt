@@ -36,7 +36,7 @@ import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.ui.theme.RadiolaColors
 
 @Composable
-internal fun OnlineServerInformation(sourceName: String, name: String, session: OnlineReceiverSession, startError: String?, listOnly: Boolean) {
+internal fun OnlineServerInformation(sourceName: String, name: String, session: OnlineReceiverSession, startError: String?, listOnly: Boolean, modifier: Modifier = Modifier) {
     val reconnecting = session.reconnecting
     val failed = startError != null || session.state == ReceiverConnectionState.Error
     val status = when {
@@ -52,7 +52,7 @@ internal fun OnlineServerInformation(sourceName: String, name: String, session: 
         session.state == ReceiverConnectionState.Connected -> RadiolaColors.primary
         else -> RadiolaColors.secondaryText
     }
-    Column(Modifier.width(180.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.width(180.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ConnectionDot(color, reconnecting)
             Text("$sourceName / ${optionLabel(status)}", color = color, fontSize = 8.sp, lineHeight = 10.sp,

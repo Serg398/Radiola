@@ -49,24 +49,21 @@ class KiwiServersTest {
         val second = "https://two.example.org/"
         try {
             val servers = KiwiServers(prefs)
-            servers.add(first)
-            servers.add(first)
-            servers.add(second)
-            servers.select(first)
+            servers.select(first, "Kiwi one")
             servers.setAccess(first, "R1ABC", "test password")
             assertEquals("test password", servers.access(first).password)
             assertEquals("", servers.access(second).password)
             assertEquals("", KiwiServers(prefs).access(first).password)
             assertEquals("R1ABC", KiwiServers(prefs).access(first).callsign)
             assertFalse(prefs.all.values.any { "test password" in it.toString() })
-            assertEquals(listOf(first, second), KiwiServers(prefs).entries)
+            assertEquals("Kiwi one", KiwiServers(prefs).selectedName)
             servers.remove(second)
             assertEquals(first, KiwiServers(prefs).selected)
             servers.remove(first)
             assertEquals("", servers.access(first).password)
             assertEquals("", KiwiServers(prefs).access(first).callsign)
             assertNull(KiwiServers(prefs).selected)
-            assertTrue(KiwiServers(prefs).entries.isEmpty())
+            assertTrue(KiwiServers(prefs).selectedName.isEmpty())
         } finally {
             context.deleteSharedPreferences("kiwi_test")
         }

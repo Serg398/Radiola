@@ -34,7 +34,6 @@ internal interface OnlineReceiverSession {
     val signalDbm: Float?
     val frame: SpectrumFrame?
     val waterfallHistory: WaterfallHistory
-    val visualFps: Int
     val active: Boolean
     val audioMetrics: ReceiverAudioMetrics
     val bandwidthLimit: Int

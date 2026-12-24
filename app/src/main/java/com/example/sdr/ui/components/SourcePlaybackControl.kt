@@ -51,6 +51,7 @@ internal fun AdaptiveButtonLabel(
 internal fun SourcePlaybackControl(
     source: ReceiverSource,
     onSourceChange: (ReceiverSource) -> Unit,
+    onInternetSelect: () -> Unit,
     connected: Boolean,
     action: String,
     enabled: Boolean,
@@ -59,7 +60,12 @@ internal fun SourcePlaybackControl(
     onServerSelect: () -> Unit = {},
 ) {
     val rtlSdrLabel = "RTL-SDR"
-    val selectedLabel = if (source == ReceiverSource.USB) rtlSdrLabel else source.storedValue
+    val internetLabel = stringResource(R.string.internet_sdr)
+    val selectedLabel = when {
+        source.online -> internetLabel
+        source == ReceiverSource.USB -> rtlSdrLabel
+        else -> source.storedValue
+    }
     val clientLabel = stringResource(R.string.ui_rtl_tcp_client)
     val serverLabel = stringResource(R.string.ui_rtl_tcp_server_source)
     val sourceDescription = stringResource(R.string.ui_choose_source,
@@ -77,8 +83,8 @@ internal fun SourcePlaybackControl(
     ) {
         Box {
             Row(
-                Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape)
-                    .clip(shape).background(RadiolaColors.surface)
+                Modifier.width(if (source.online && !serverSelected) 86.dp else 72.dp).fillMaxHeight()
+                    .border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape).background(RadiolaColors.surface)
                     .semantics { contentDescription = sourceDescription }
                     .clickable { expanded = !expanded }.padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -112,14 +118,9 @@ internal fun SourcePlaybackControl(
                 }
                 val selected = source.takeUnless { serverSelected }
                 CompactMenuEntry(rtlSdrLabel, selected == ReceiverSource.USB) { select(ReceiverSource.USB) }
-                CompactMenuEntry(ReceiverSource.WEB_SDR.storedValue, selected == ReceiverSource.WEB_SDR) {
-                    select(ReceiverSource.WEB_SDR)
-                }
-                CompactMenuEntry(ReceiverSource.OPEN_WEB_RX.storedValue, selected == ReceiverSource.OPEN_WEB_RX) {
-                    select(ReceiverSource.OPEN_WEB_RX)
-                }
-                CompactMenuEntry(ReceiverSource.KIWI_SDR.storedValue, selected == ReceiverSource.KIWI_SDR) {
-                    select(ReceiverSource.KIWI_SDR)
+                CompactMenuEntry(internetLabel, selected?.online == true) {
+                    expanded = false
+                    onInternetSelect()
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), color = RadiolaColors.border)
                 CompactMenuEntry(clientLabel, selected == ReceiverSource.RTL_TCP) { select(ReceiverSource.RTL_TCP) }
@@ -130,7 +131,7 @@ internal fun SourcePlaybackControl(
             }
         }
         Box(
-            Modifier.width(72.dp).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape)
+            Modifier.weight(1f).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape)
                 .background(if (enabled) warm else RadiolaColors.surface)
                 .semantics { contentDescription = if (action == "ACCESS") accessDescription else actionLabel }
                 .clickable(enabled = enabled, onClick = onAction),

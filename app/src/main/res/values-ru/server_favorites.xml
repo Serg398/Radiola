@@ -1,0 +1,5 @@
+<resources>
+    <string name="server_favorite">Любимый сервер</string>
+    <string name="server_favorites_only">Только любимые серверы</string>
+    <string name="server_favorites_empty">В каталоге нет любимых серверов. Нажмите на сердечко вверху, чтобы показать все.</string>
+</resources>

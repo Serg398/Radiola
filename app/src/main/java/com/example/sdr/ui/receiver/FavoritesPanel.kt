@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -93,13 +92,14 @@ private enum class FavoriteSort { NAME, FREQUENCY, MODE }
 
 /** Shared by the header and every row so column edges cannot drift apart. */
 private object FavoriteColumns {
-    val frequency = 124.dp
-    val modulation = 88.dp
-    val bandwidth = 104.dp
-    val source = 80.dp
+    val frequency = 116.dp
+    val modulation = 84.dp
+    val bandwidth = 96.dp
+    val source = 86.dp
     val actions = 32.dp
-    const val nameWeight = 1.2f
-    const val serverWeight = 1.5f
+    val minimumWidth = frequency + modulation + bandwidth + source + actions + 220.dp
+    const val nameWeight = .38f
+    const val serverWeight = .62f
 }
 
 @Composable
@@ -125,25 +125,48 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
     fun heading(label: String, column: FavoriteSort) = label + if (sort == column) {
         if (descending) " \u2193" else " \u2191"
     } else ""
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.ui_favorites), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
-            listOf<ReceiverSource?>(null, *ReceiverSource.entries.toTypedArray()).forEach { source ->
-                Text(source?.storedValue ?: stringResource(R.string.ui_all), color = if (source == ReceiverSource.USB && !usbConnected) C.secondaryText.copy(alpha = .38f)
-                    else if (filter == source) C.primary else C.secondaryText,
-                    fontSize = 12.sp, modifier = Modifier.clickable { filter = source }.padding(horizontal = 10.dp, vertical = 10.dp))
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.ui_favorites),
+                modifier = Modifier.weight(1f),
+                color = C.text, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            val sources = remember { listOf(null) + ReceiverSource.entries }
+            sources.forEach { source ->
+                val active = filter == source
+                Text(
+                    source?.storedValue ?: stringResource(R.string.ui_all),
+                    modifier = Modifier.clickable { filter = source }
+                        .padding(vertical = 4.dp)
+                        .background(if (active) C.primaryTint else Color.Transparent, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    color = when {
+                        active -> C.primary
+                        source == ReceiverSource.USB && !usbConnected -> C.secondaryText.copy(alpha = .38f)
+                        else -> C.secondaryText
+                    },
+                    fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1,
+                )
             }
         }
         presentation.favoriteError?.let { Text(receiverMessage(it), color = C.warning, fontSize = 12.sp) }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             // Header and rows share one horizontal viewport on narrower screens.
-            val tableWidth = maxOf(maxWidth, 680.dp)
+            val tableWidth = maxOf(maxWidth, FavoriteColumns.minimumWidth)
             Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                 Column(Modifier.width(tableWidth).fillMaxHeight()) {
-                    Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
                         FavoriteCell(heading(stringResource(R.string.ui_name), FavoriteSort.NAME), Modifier.weight(FavoriteColumns.nameWeight).clickable { sortBy(FavoriteSort.NAME) }, header = true, active = sort == FavoriteSort.NAME)
                         FavoriteCell(heading(stringResource(R.string.ui_frequency), FavoriteSort.FREQUENCY), Modifier.width(FavoriteColumns.frequency).clickable { sortBy(FavoriteSort.FREQUENCY) }, header = true,
-                            active = sort == FavoriteSort.FREQUENCY, right = true)
+                            active = sort == FavoriteSort.FREQUENCY)
                         FavoriteCell(heading(stringResource(R.string.ui_modulation_column), FavoriteSort.MODE), Modifier.width(FavoriteColumns.modulation).clickable { sortBy(FavoriteSort.MODE) }, header = true, active = sort == FavoriteSort.MODE)
                         FavoriteCell(stringResource(R.string.ui_bw), Modifier.width(FavoriteColumns.bandwidth), header = true)
                         FavoriteCell(stringResource(R.string.ui_source), Modifier.width(FavoriteColumns.source), header = true)
@@ -159,13 +182,13 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
                             val loading = presentation.applyingFavorite == value.id
                             val enabled = presentation.applyingFavorite == null
                             val actionDescription = stringResource(R.string.ui_actions_for, value.name)
-                            Row(Modifier.fillMaxWidth().height(44.dp)
+                            Row(Modifier.fillMaxWidth().height(40.dp)
                                 .background(if (loading) C.primary.copy(alpha = .07f) else Color.Transparent)
-                                .clickable(enabled = enabled) { onActivate(); presentation.activateFavorite(value, onClose) }
-                                .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                .clickable(enabled = enabled) { onActivate(); presentation.activateFavorite(value, onClose) },
+                                verticalAlignment = Alignment.CenterVertically) {
                                 FavoriteCell(value.name, Modifier.weight(FavoriteColumns.nameWeight), color = C.text)
                                 FavoriteCell(String.format(Locale.US, "%.6f", value.frequencyHz / 1e6) + " " + stringResource(R.string.ui_mhz),
-                                    Modifier.width(FavoriteColumns.frequency), color = C.primary, right = true, numeric = true)
+                                    Modifier.width(FavoriteColumns.frequency), color = C.primary, numeric = true)
                                 FavoriteCell(value.modeLabel, Modifier.width(FavoriteColumns.modulation))
                                 val bandwidth = value.bandwidthHz?.let { hz ->
                                     if (hz < 1000) "$hz Hz" else "${String.format(Locale.US, "%.3f", hz / 1000.0).trimEnd('0').trimEnd('.')} kHz"
@@ -173,17 +196,13 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
                                 FavoriteCell(optionLabel(bandwidth), Modifier.width(FavoriteColumns.bandwidth))
                                 FavoriteCell(value.source.storedValue, Modifier.width(FavoriteColumns.source),
                                     color = if (value.source == ReceiverSource.USB && !usbConnected) C.secondaryText.copy(alpha = .38f) else C.secondaryText)
-                                val server = remember(value.serverName, value.bandName) {
-                                    listOf(android.text.Html.fromHtml(value.serverName, android.text.Html.FROM_HTML_MODE_LEGACY).toString(), value.bandName)
-                                        .filter { it.isNotBlank() }.joinToString(" / ").ifEmpty { "\u2014" }
-                                }
-                                FavoriteCell(server, Modifier.weight(FavoriteColumns.serverWeight))
+                                FavoriteServerCell(value, Modifier.weight(FavoriteColumns.serverWeight))
                                 Box(Modifier.width(FavoriteColumns.actions).fillMaxHeight()
                                     .background(if (menu) C.primaryTint else Color.Transparent, RoundedCornerShape(4.dp)),
                                     contentAlignment = Alignment.Center) {
                                     if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = C.primary, strokeWidth = 1.5.dp)
                                     else {
-                                        Text("\u22ee", color = if (menu) C.primary else C.secondaryText, fontSize = 21.sp,
+                                        Text("\u22ee", color = if (menu) C.primary else C.secondaryText, fontSize = 18.sp, lineHeight = 20.sp,
                                             modifier = Modifier.fillMaxSize().semantics { contentDescription = actionDescription }
                                                 .clickable(enabled = enabled) { menu = true }.wrapContentSize())
                                         DropdownMenu(menu, onDismissRequest = { menu = false },
@@ -246,14 +265,32 @@ private fun FavoriteMenuAction(label: String, color: Color, onClick: () -> Unit)
 }
 
 @Composable
+private fun FavoriteServerCell(station: FavoriteStation, modifier: Modifier) {
+    val server = remember(station.serverName) {
+        android.text.Html.fromHtml(station.serverName, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+    }
+    val band = station.bandName
+    if (server.isBlank() || band.isBlank() || server == band) {
+        FavoriteCell(server.ifBlank { band.ifBlank { "—" } }, modifier)
+        return
+    }
+    Column(modifier.padding(horizontal = 6.dp)) {
+        Text(server, color = C.secondaryText, fontSize = 12.sp, lineHeight = 15.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(band, color = C.secondaryText, fontSize = 10.sp, lineHeight = 13.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun FavoriteCell(text: String, modifier: Modifier, header: Boolean = false, active: Boolean = false,
-    right: Boolean = false, numeric: Boolean = false, color: Color = C.secondaryText) {
+    numeric: Boolean = false, color: Color = C.secondaryText) {
     Box(modifier.fillMaxHeight().padding(horizontal = 6.dp),
-        contentAlignment = if (right) Alignment.CenterEnd else Alignment.CenterStart) {
+        contentAlignment = Alignment.CenterStart) {
         Text(text, color = if (header && active) C.primary else color, fontSize = if (header) 10.sp else 12.sp,
             fontWeight = if (header) FontWeight.Medium else FontWeight.Normal,
             style = TextStyle(fontFeatureSettings = if (numeric) "tnum" else null),
-            textAlign = if (right) TextAlign.End else TextAlign.Start, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

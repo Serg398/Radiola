@@ -40,7 +40,6 @@ internal data class ReceiverVisualState(
     val spectrumSpanHz: Int,
     val spectrumState: State<SpectrumFrame?>,
     val waterfallHistory: WaterfallHistory,
-    val actualWaterfallFps: Int,
     val signalDbfs: State<Float>,
     val setMeterOnly: (Boolean) -> Unit,
 )

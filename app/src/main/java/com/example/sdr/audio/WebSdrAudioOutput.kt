@@ -42,7 +42,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
     private fun playback() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         var track: AudioTrack? = null
-        var trackMuted = false
+        var trackGain = 1f
         var rate = 0
         var announced = false
         var playing = false
@@ -80,7 +80,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
         fun release() {
             runCatching { track?.pause() }; runCatching { track?.flush() }; runCatching { track?.release() }
             noiseReduction.close()
-            track = null; trackMuted = false; playing = false; written = 0; previousHead = 0; headWrap = 0
+            track = null; trackGain = 1f; playing = false; written = 0; previousHead = 0; headWrap = 0
             meter.clear(); gateTimeline.clear(); gate = WebSdrSquelch(); playedPcm.clear()
             if (reportedSignal != null) { reportedSignal = null; onSignal(null) }
         }
@@ -148,8 +148,11 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
                 for (i in playbackSamples.indices) scratch[i] = (playbackSamples[i] * .65536f).toInt().toShort()
                 val gateOpen = gate.process(scratch, block.samples.size, rate, squelchSetting(), block.signalDbm)
                 val audible = noiseReduction.process(scratch, block.samples.size, rate, 1, noiseModel())
-                val mute = plugins?.replacesReceiverAudio == true
-                if (mute != trackMuted) { track!!.setVolume(if (mute) 0f else 1f); trackMuted = mute }
+                val gain = ReceiverVolume.outputGain(plugins?.replacesReceiverAudio == true)
+                if (gain != trackGain) {
+                    track!!.setVolume(gain)
+                    trackGain = gain
+                }
                 var offset = 0
                 while (running && offset < block.samples.size) {
                     val count = try { track!!.write(audible, offset, block.samples.size - offset, AudioTrack.WRITE_NON_BLOCKING) }
