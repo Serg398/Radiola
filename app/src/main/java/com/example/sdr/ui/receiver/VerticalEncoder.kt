@@ -90,7 +90,7 @@ internal fun VerticalEncoder(
     // One visible rib interval is one tuning step at any interface scale.
     val pitch = with(density) { 18.dp.toPx() }
     val scope = rememberCoroutineScope()
-    var flingJob by remember { mutableStateOf<Job?>(null) }
+    var rotationJob by remember { mutableStateOf<Job?>(null) }
     var idleJob by remember { mutableStateOf<Job?>(null) }
     var motionIdleJob by remember { mutableStateOf<Job?>(null) }
     var lastRotationSpeed by remember { mutableFloatStateOf(0f) }
@@ -98,8 +98,8 @@ internal fun VerticalEncoder(
     var carrySpeed by remember { mutableFloatStateOf(0f) }
     var lastRotationDirection by remember { mutableFloatStateOf(0f) }
     fun brake() {
-        flingJob?.cancel()
-        flingJob = null
+        rotationJob?.cancel()
+        rotationJob = null
         idleJob?.cancel()
         motionIdleJob?.cancel()
         carrySpeed = 0f
@@ -109,6 +109,22 @@ internal fun VerticalEncoder(
     }
     LaunchedEffect(brakeRequest) {
         if (brakeRequest != 0) brake()
+    }
+    fun turnWheel(delta: Long) {
+        brake()
+        currentStep(delta)
+        currentTick()
+        // A whole pitch looks identical at rest. Animate only the ribs, never the tuning.
+        val startPhase = phase
+        val distance = if (delta > 0) -pitch else pitch
+        val startTime = System.nanoTime()
+        rotationJob = scope.launch {
+            do {
+                val elapsed = withFrameNanos { it } - startTime
+                val fraction = (elapsed / 120_000_000f).coerceIn(0f, 1f)
+                phase = (startPhase + distance * fraction) % pitch
+            } while (fraction < 1f)
+        }
     }
     fun rotate(amount: Float, speed: Float) {
         if (amount != 0f) {
@@ -131,11 +147,7 @@ internal fun VerticalEncoder(
     Column(
         modifier.border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))
             .background(RadiolaColors.surface, RoundedCornerShape(6.dp))
-            .tuningWheel(stepAt = { currentMode.fixedHz ?: 1_000L }) { delta ->
-                brake()
-                currentStep(delta)
-                currentTick()
-            }
+            .tuningWheel(stepAt = { currentMode.fixedHz ?: 1_000L }, onStep = ::turnWheel)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     // Brake on contact, before drag detection waits for touch slop.
@@ -146,8 +158,8 @@ internal fun VerticalEncoder(
                     val continuing = currentMode == TuningStep.AUTO && activeStepHz > 1_000L
                         && android.os.SystemClock.uptimeMillis() - lastRotationTime <= 200
                     carrySpeed = if (continuing) lastRotationSpeed else 0f
-                    flingJob?.cancel()
-                    flingJob = null
+                    rotationJob?.cancel()
+                    rotationJob = null
                     currentBrake()
                     idleJob?.cancel()
                     motionIdleJob?.cancel()
@@ -229,7 +241,7 @@ internal fun VerticalEncoder(
                             var velocity = if (freshRelease) (-tracker.calculateVelocity().y)
                                 .coerceIn(-4500f * density.density, 4500f * density.density) else 0f
                             if (abs(velocity) > 120f * density.density) {
-                                flingJob = scope.launch {
+                                rotationJob = scope.launch {
                                     // Start integrating on the very next frame, without a two-frame pause.
                                     var previousTime = System.nanoTime()
                                     while (abs(velocity) > 20f * density.density) {
@@ -284,7 +296,7 @@ internal fun VerticalEncoder(
                         Column(Modifier.width(90.dp).padding(vertical = 4.dp).verticalScroll(rememberScrollState())) {
                             TuningStep.entries.forEach { option ->
                                 CompactMenuEntry(option.label, selected = option == tuningStep, rowHeight = 22.dp) {
-                                    flingJob?.cancel()
+                                    rotationJob?.cancel()
                                     idleJob?.cancel()
                                     motionIdleJob?.cancel()
                                     currentBrake()
