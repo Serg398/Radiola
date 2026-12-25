@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Для обычной иконки вернуть @drawable/radiola_icon_classic и отступ 16%. -->
+    <item name="radiola_icon_art" type="drawable">@drawable/radiola_icon_new_year</item>
+    <fraction name="launcher_icon_inset">19.5%</fraction>
+</resources>
