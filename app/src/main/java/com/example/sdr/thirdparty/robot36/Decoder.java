@@ -31,7 +31,6 @@ public class Decoder {
 	private final float[] visCodeBitFrequencies;
 	private final int pulseFilterDelay;
 	private final int scanLineMinSamples;
-	private final int syncPulseToleranceSamples;
 	private final int scanLineToleranceSamples;
 	private final int leaderToneSamples;
 	private final int leaderToneToleranceSamples;
@@ -51,6 +50,22 @@ public class Decoder {
 	private int currentScanLineSamples;
 	private float lastFrequencyOffset;
 	private boolean inputEnded;
+	private long frameSequence;
+	private boolean withoutVis;
+
+	long getFrameSequence() { return frameSequence; }
+	boolean isWithoutVis() { return withoutVis; }
+
+	private void beginImage(Mode mode, boolean withoutVis) {
+		mode.reset();
+		currentMode = mode;
+		imageBuffer.width = mode.getWidth();
+		imageBuffer.height = mode.getHeight();
+		Arrays.fill(imageBuffer.pixels, 0, imageBuffer.width * imageBuffer.height, 0xff000000);
+		imageBuffer.line = 0;
+		this.withoutVis = withoutVis;
+		++frameSequence;
+	}
 
 	Decoder(PixelBuffer scopeBuffer, PixelBuffer imageBuffer, String rawName, int sampleRate) {
 		this.sampleRate = sampleRate;
@@ -93,8 +108,6 @@ public class Decoder {
 		last20msFrequencyOffsets = new float[syncPulseCount];
 		double scanLineMinSeconds = 0.05;
 		scanLineMinSamples = (int) Math.round(scanLineMinSeconds * sampleRate);
-		double syncPulseToleranceSeconds = 0.03;
-		syncPulseToleranceSamples = (int) Math.round(syncPulseToleranceSeconds * sampleRate);
 		double scanLineToleranceSeconds = 0.001;
 		scanLineToleranceSamples = (int) Math.round(scanLineToleranceSeconds * sampleRate);
 		rawMode = new RawDecoder(rawName, sampleRate);
@@ -335,11 +348,7 @@ public class Decoder {
 		}
 		if (lockMode && mode != currentMode)
 			return false;
-		mode.reset();
-		imageBuffer.width = mode.getWidth();
-		imageBuffer.height = mode.getHeight();
-		imageBuffer.line = 0;
-		currentMode = mode;
+		beginImage(mode, false);
 		lastSyncPulseIndex = syncPulseIndex + mode.getFirstSyncPulseIndex();
 		currentScanLineSamples = mode.getScanLineSamples();
 		lastFrequencyOffset = leaderFreqOffset;
@@ -355,6 +364,27 @@ public class Decoder {
 		return true;
 	}
 
+	// Bridge missed syncs only if a real pulse confirms the line clock and
+	// all intervening audio is still buffered. Silence alone never advances a partial frame.
+	private boolean followPartialFrame(int index) {
+		if (lastSyncPulseIndex + currentMode.getBegin() < 0)
+			return false;
+		int elapsed = index - lastSyncPulseIndex;
+		int count = Math.round((float) elapsed / currentScanLineSamples);
+		if (count <= 0 || Math.abs(elapsed - count * currentScanLineSamples) > scanLineToleranceSamples * count)
+			return false;
+		int previous = lastSyncPulseIndex;
+		for (int i = 1; i <= count; ++i) {
+			int next = lastSyncPulseIndex + (int) ((long) elapsed * i / count);
+			copyLines(currentMode.decodeScanLine(pixelBuffer, scratchBuffer, scanLineBuffer,
+					scopeBuffer.width, previous, next - previous, lastFrequencyOffset));
+			previous = next;
+		}
+		lastSyncPulseIndex = index;
+		shiftSamples(index + currentMode.getBegin());
+		return true;
+	}
+
 	private boolean processSyncPulse(ArrayList<Mode> modes, float[] freqOffs, int[] pulses, int[] lines, int index) {
 		for (int i = 1; i < pulses.length; ++i)
 			pulses[i - 1] = pulses[i];
@@ -365,6 +395,9 @@ public class Decoder {
 		for (int i = 1; i < freqOffs.length; ++i)
 			freqOffs[i - 1] = freqOffs[i];
 		freqOffs[pulses.length - 1] = demodulator.frequencyOffset;
+		boolean receiving = imageBuffer.line >= 0 && imageBuffer.line < imageBuffer.height;
+		if (receiving && withoutVis && modes.contains(currentMode) && followPartialFrame(index))
+			return true;
 		if (lines[0] == 0)
 			return false;
 		double mean = scanLineMean(lines);
@@ -373,31 +406,21 @@ public class Decoder {
 			return false;
 		if (scanLineStdDev(lines, mean) > scanLineToleranceSamples)
 			return false;
-		boolean pictureChanged = false;
-		if (lockMode || imageBuffer.line >= 0 && imageBuffer.line < imageBuffer.height) {
-			if (currentMode != rawMode && Math.abs(scanLineSamples - currentMode.getScanLineSamples()) > scanLineToleranceSamples)
-				return false;
-		} else {
-			Mode prevMode = currentMode;
-			currentMode = detectMode(modes, scanLineSamples);
-			pictureChanged = currentMode != prevMode
-				|| Math.abs(currentScanLineSamples - scanLineSamples) > scanLineToleranceSamples
-				|| Math.abs(lastSyncPulseIndex + scanLineSamples - pulses[pulses.length - 1]) > syncPulseToleranceSamples;
-		}
-		if (pictureChanged) {
-			drawLines(0xff000000, 10);
-			drawLines(0xff00ffff, 8);
-			drawLines(0xff000000, 10);
-		}
+		Mode detected = detectMode(modes, scanLineSamples);
+		if (receiving && withoutVis && lastSyncPulseIndex + currentMode.getBegin() < 0)
+			receiving = false;
+		boolean raw = lockMode && currentMode == rawMode;
+		if (!raw && (detected == rawMode || ((lockMode || receiving) && detected != currentMode)))
+			return false;
+		// Require five observed pulses. The initial zero in the history isn't a pulse.
+		if (!receiving && pulses[0] <= 0)
+			return false;
+		boolean start = !receiving && !raw;
+		if (start)
+			beginImage(detected, true);
 		float frequencyOffset = (float) frequencyOffsetMean(freqOffs);
-		if (pulses[0] >= scanLineSamples && pictureChanged) {
-			int endPulse = pulses[0];
-			int extrapolate = endPulse / scanLineSamples;
-			int firstPulse = endPulse - extrapolate * scanLineSamples;
-			for (int pulseIndex = firstPulse; pulseIndex < endPulse; pulseIndex += scanLineSamples)
-				copyLines(currentMode.decodeScanLine(pixelBuffer, scratchBuffer, scanLineBuffer, scopeBuffer.width, pulseIndex, scanLineSamples, frequencyOffset));
-		}
-		for (int i = pictureChanged ? 0 : lines.length - 1; i < lines.length; ++i)
+		// Replay only the intervals bounded by real sync pulses, never preceding audio.
+		for (int i = start ? 0 : lines.length - 1; i < lines.length; ++i)
 			copyLines(currentMode.decodeScanLine(pixelBuffer, scratchBuffer, scanLineBuffer, scopeBuffer.width, pulses[i], lines[i], frequencyOffset));
 		lastSyncPulseIndex = pulses[pulses.length - 1];
 		currentScanLineSamples = scanLineSamples;
@@ -433,7 +456,8 @@ public class Decoder {
 		}
 		if (handleHeader())
 			return true;
-		if (currentSample > lastSyncPulseIndex + (currentScanLineSamples * 5) / 4) {
+		if (!withoutVis && imageBuffer.line >= 0 && imageBuffer.line < imageBuffer.height &&
+				currentSample > lastSyncPulseIndex + (currentScanLineSamples * 5) / 4) {
 			copyLines(currentMode.decodeScanLine(pixelBuffer, scratchBuffer, scanLineBuffer, scopeBuffer.width, lastSyncPulseIndex, currentScanLineSamples, lastFrequencyOffset));
 			lastSyncPulseIndex += currentScanLineSamples;
 			return true;

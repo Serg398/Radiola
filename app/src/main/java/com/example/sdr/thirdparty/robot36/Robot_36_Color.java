@@ -105,6 +105,9 @@ public class Robot_36_Color implements Mode {
 		boolean even = separator < 0;
 		if (separator < -1.1 || separator > -0.9 && separator < 0.9 || separator > 1.1)
 			even = !lastEven;
+		// A late entry may begin on the second half of a pair, without stored chroma.
+		if (!even && !lastEven)
+			return false;
 		lastEven = even;
 		lowPassFilter.cutoff(horizontalPixels, 2 * luminanceSamples, 2);
 		lowPassFilter.reset();

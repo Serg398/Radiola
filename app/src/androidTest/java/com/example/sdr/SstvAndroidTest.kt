@@ -28,6 +28,20 @@ class SstvAndroidTest {
             Thread.sleep(5)
         }
     }
+    @Test fun workerPublishesPartialScottieAndThenSwitchesToVis() {
+        SstvDecodeWorker().use { worker ->
+            worker.configure(true, 14_230_000)
+            worker.enable(true)
+            feed(worker, SstvTestSignal.scottie(lines = 20, s2 = true), start = 24000)
+            await { (worker.snapshot().image?.lines ?: 0) >= 8 }
+            val partial = worker.snapshot().image!!
+            assertEquals("Scottie 2", partial.mode)
+            assertTrue(partial.withoutVis)
+            feed(worker, SstvTestSignal.martin(m2 = true))
+            await { worker.snapshot().image?.withoutVis == false }
+            assertEquals("Martin 2", worker.snapshot().image!!.mode)
+        }
+    }
     @Test fun receivesImmutablePictureAndRetuneCannotPublishOldWork() {
         SstvDecodeWorker().use { worker ->
             worker.configure(true, 14_230_000)

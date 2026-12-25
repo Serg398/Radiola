@@ -30,6 +30,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@Composable
+private fun SstvImage.modeLabel() =
+    if (withoutVis) stringResource(R.string.ui_sstv_without_vis, mode) else mode
+
 private val sstvTransports = listOf(DemodulationMode.USB, DemodulationMode.LSB, DemodulationMode.NFM)
 
 @Composable
@@ -92,7 +96,7 @@ internal fun SstvInformationPanel(info: SstvInformation, decoder: SstvControls,
             if (image != null) {
                 Image(image.bitmap.asImageBitmap(), stringResource(R.string.ui_sstv_image),
                     Modifier.fillMaxSize().clickable(enabled = image.lines > 0, onClick = onExpand), contentScale = ContentScale.Fit)
-                Text(image.mode, Modifier.align(Alignment.BottomStart).background(RadiolaColors.surface.copy(alpha = .8f)).padding(3.dp),
+                Text(image.modeLabel(), Modifier.align(Alignment.BottomStart).background(RadiolaColors.surface.copy(alpha = .8f)).padding(3.dp),
                     color = RadiolaColors.secondaryText, fontSize = 10.sp)
             } else Text(stringResource(R.string.ui_sstv_waiting), color = RadiolaColors.secondaryText, fontSize = 12.sp)
             ExpandImageButton((image?.lines ?: 0) > 0, stringResource(R.string.ui_expand_sstv), onExpand)
@@ -105,7 +109,7 @@ internal fun SstvImageViewer(info: SstvInformation, onClose: () -> Unit) {
     val image = info.image
     val lines = if (image == null) stringResource(R.string.ui_sstv_waiting)
         else stringResource(R.string.ui_image_lines, image.lines, image.bitmap.height)
-    DecoderImageViewer("SSTV", image?.mode.orEmpty(), lines, onClose) {
+    DecoderImageViewer("SSTV", image?.modeLabel().orEmpty(), lines, onClose) {
         if (image != null) SstvPicture(image)
     }
 }

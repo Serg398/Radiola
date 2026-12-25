@@ -85,10 +85,10 @@ internal class SstvDecodeWorker : SstvControls, AutoCloseable {
         val bitmap = current.readPixels { pixels ->
             Bitmap.createBitmap(pixels, current.width, current.height, Bitmap.Config.ARGB_8888)
         }
-        val image = SstvImage(bitmap, current.mode, "", current.lines, ++revision)
+        val image = SstvImage(bitmap, current.mode, "", current.lines, ++revision, current.isWithoutVis)
         synchronized(this) {
             if (token != epoch) return
-            val status = if (current.lines == current.height) SstvStatus.COMPLETE else SstvStatus.RECEIVING
+            val status = if (!current.isWithoutVis && current.lines == current.height) SstvStatus.COMPLETE else SstvStatus.RECEIVING
             info = SstvInformation(image, status)
             lastFrame = current.frameSequence
             lastLine = current.lines

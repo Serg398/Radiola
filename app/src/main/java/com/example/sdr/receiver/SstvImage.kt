@@ -9,4 +9,5 @@ internal data class SstvImage(
     val timestamp: String,
     val lines: Int,
     val revision: Long,
+    val withoutVis: Boolean = false,
 )

@@ -271,7 +271,8 @@
     <string name="ui_tcp_transfer_diagram">IQ data flows from the phone to the client</string>
     <string name="ui_tcp_clients">Clients</string>
     <string name="ui_tcp_no_connections">No connections</string>
-    <string name="ui_sstv_waiting">Waiting for SSTV header</string>
+    <string name="ui_sstv_waiting">Waiting for SSTV sync</string>
+    <string name="ui_sstv_without_vis">%1$s · No VIS</string>
     <string name="ui_sstv_paused">Paused</string>
     <string name="ui_sstv_audio_gap">Audio gap — restart Decode</string>
     <string name="ui_sstv_low_rate">SSTV needs audio at 6 kHz or higher</string>

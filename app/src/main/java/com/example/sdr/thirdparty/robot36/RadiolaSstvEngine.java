@@ -8,7 +8,6 @@ public final class RadiolaSstvEngine {
     private final Decoder decoder;
     private final float[] block;
     private int used;
-    private long frameSequence;
 
     public RadiolaSstvEngine(int rate, String mode) {
         if (rate < 6000 || rate > 96000) throw new IllegalArgumentException("Unsupported SSTV audio rate");
@@ -25,12 +24,7 @@ public final class RadiolaSstvEngine {
             block[used++] = channels == 1 ? samples[i] / 32768f :
                     (samples[i] + (int) samples[i + 1]) / 65536f;
             if (used == block.length) {
-                int previousLine = image.line;
                 decoder.process(block, 0); // The upstream core overwrites its float input.
-                if (image.line == 0 && previousLine != 0) {
-                    ++frameSequence;
-                    Arrays.fill(image.pixels, 0xff000000);
-                }
                 used = 0;
             }
         }
@@ -39,7 +33,8 @@ public final class RadiolaSstvEngine {
     public int getWidth() { return image.width; }
     public int getHeight() { return image.height; }
     public int getLines() { return image.line; }
-    public long getFrameSequence() { return frameSequence; }
+    public long getFrameSequence() { return decoder.getFrameSequence(); }
+    public boolean isWithoutVis() { return decoder.isWithoutVis(); }
     public String getMode() { return decoder.currentMode.getName(); }
     /** The reader must consume the active rectangle synchronously and never retain the buffer. */
     public <T> T readPixels(java.util.function.Function<int[], T> reader) {
