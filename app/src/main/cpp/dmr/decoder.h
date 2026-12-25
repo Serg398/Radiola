@@ -41,7 +41,7 @@ private:
         int64_t next = 0;
         float offset = 0, deviation = 648;
         int remaining = 0;
-        bool privacy = false, clearVoice = false;
+        bool privacy = false, embeddedPrivacy = false, clearVoice = false;
     };
     struct Candidate {
         int64_t start = 0;
@@ -53,6 +53,7 @@ private:
     size_t pos_ = 0;
     std::array<float,2048> ring_{};
     std::array<uint32_t,symbol> signs_{};
+    float syncCenter_ = 0;
     std::array<Slot,3> channels_{};
     Snapshot state_{};
     Candidate candidate_{};
