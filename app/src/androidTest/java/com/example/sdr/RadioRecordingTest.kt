@@ -3,6 +3,7 @@ package com.example.sdr
 import android.media.MediaExtractor
 import android.os.Build
 import androidx.test.filters.SdkSuppress
+import com.example.sdr.audio.deleteRecording
 import com.example.sdr.audio.recordings
 import com.example.sdr.audio.saveRecording
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ class RadioRecordingTest {
         val name = "2026-12-25_11-15-58_7.100MHz_$mode.m4a"
         val earlier = name.replace("11-15-58", "11-15-57")
         var created = false
+        var removedNewest = false
         try {
             withTimeout(10000) {
                 resolver.recordings().first { entries ->
@@ -49,14 +51,17 @@ class RadioRecordingTest {
                                 }
                             }
                         }
-                        entry != null && entries.count { it.mode == mode } == 2 -> {
+                        !removedNewest && entry != null && entries.count { it.mode == mode } == 2 -> {
                             assertEquals(entry, entries.first())
                             assertEquals("7.100", entry.title)
                             assertEquals("25.12.2026", entry.date)
                             assertEquals("11:15:58", entry.time)
-                            entries.filter { it.mode == mode }.forEach {
-                                assertEquals(1, resolver.delete(it.uri, null, null))
-                            }
+                            assertTrue(resolver.deleteRecording(entry))
+                            removedNewest = true
+                        }
+                        removedNewest && entry != null && entries.count { it.mode == mode } == 1 -> {
+                            assertEquals("11:15:57", entry.time)
+                            assertTrue(resolver.deleteRecording(entry))
                             return@first true
                         }
                     }

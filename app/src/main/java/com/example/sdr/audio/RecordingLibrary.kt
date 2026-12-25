@@ -7,14 +7,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore.Audio.Media
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 internal data class Recording(
     val uri: Uri,
@@ -24,6 +27,16 @@ internal data class Recording(
     val time: String,
     val durationMs: Long,
 )
+
+internal suspend fun ContentResolver.deleteRecording(entry: Recording): Boolean = withContext(Dispatchers.IO) {
+    try {
+        delete(entry.uri, null, null) == 1
+    } catch (error: Exception) {
+        ensureActive()
+        Log.w("RecordingLibrary", "Could not delete recording", error)
+        false
+    }
+}
 
 private val recordingName = Regex(
     """(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_([\d.]+)MHz_(\w+)(?: \(\d+\))?\.m4a""",

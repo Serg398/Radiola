@@ -12,6 +12,10 @@
     <string name="record_access">Разрешить доступ к записям</string>
     <string name="record_list_error">Не удалось загрузить записи</string>
     <string name="record_play_error">Не удалось воспроизвести запись</string>
+    <string name="record_delete">Удалить запись %1$s</string>
+    <string name="record_delete_question">Удалить файл записи?</string>
+    <string name="record_delete_error">Не удалось удалить запись</string>
+    <string name="record_delete_permission">Для удаления записи нужен доступ к хранилищу</string>
     <string name="record_date">Дата</string>
     <string name="record_time">Время</string>
     <string name="record_duration">Длительность</string>

@@ -3,6 +3,7 @@ package com.example.sdr.ui.receiver
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,10 +50,13 @@ import com.example.sdr.R
 import com.example.sdr.audio.ReceiverVolume
 import com.example.sdr.audio.Recording
 import com.example.sdr.audio.RecordingPlayer
+import com.example.sdr.audio.deleteRecording
 import com.example.sdr.audio.recordings
+import com.example.sdr.ui.components.DeleteConfirmation
 import com.example.sdr.ui.theme.RadiolaColors as C
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun rememberRecordingPlayer(receiverHasFocus: Boolean): RecordingPlayer {
@@ -117,6 +124,21 @@ internal fun RecordingsPanel(player: RecordingPlayer) {
 
 @Composable
 private fun RecordingList(entries: List<Recording>, player: RecordingPlayer) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var deleteTarget by remember { mutableStateOf<Recording?>(null) }
+    deleteTarget?.let { entry ->
+        ConfirmRecordingDeletion(entry, onDismiss = { deleteTarget = null }) {
+            deleteTarget = null
+            scope.launch {
+                if (!context.contentResolver.deleteRecording(entry)) {
+                    Toast.makeText(context, R.string.record_delete_error, Toast.LENGTH_SHORT).show()
+                } else if (player.selected == entry.uri) {
+                    player.close()
+                }
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val newest = entries.first().uri
     LaunchedEffect(newest) {
@@ -124,10 +146,10 @@ private fun RecordingList(entries: List<Recording>, player: RecordingPlayer) {
         listState.requestScrollToItem(0)
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxWidth < 490.dp
+        val compact = maxWidth < 490.dp + DeleteSize - RowInset
         Column {
             if (!compact) {
-                Row(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = RowInset),
+                Row(Modifier.fillMaxWidth().height(26.dp).padding(start = RowInset, end = DeleteSize),
                     verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(PlaySize + PlayGap))
                     RecordingColumns(null)
@@ -135,7 +157,7 @@ private fun RecordingList(entries: List<Recording>, player: RecordingPlayer) {
             }
             LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(entries, key = { it.uri }) { entry ->
-                    RecordingRow(entry, player, player.selected == entry.uri, compact)
+                    RecordingRow(entry, player, player.selected == entry.uri, compact) { deleteTarget = entry }
                 }
             }
         }
@@ -145,32 +167,52 @@ private fun RecordingList(entries: List<Recording>, player: RecordingPlayer) {
 private val RowInset = 14.dp
 private val PlaySize = 28.dp
 private val PlayGap = 12.dp
+private val DeleteSize = 48.dp
 
 @Composable
-private fun RecordingRow(entry: Recording, player: RecordingPlayer, selected: Boolean, compact: Boolean) {
+private fun ConfirmRecordingDeletion(entry: Recording, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    val permission = Manifest.permission.WRITE_EXTERNAL_STORAGE
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onDelete() else {
+            onDismiss()
+            Toast.makeText(context, R.string.record_delete_permission, Toast.LENGTH_SHORT).show()
+        }
+    }
+    DeleteConfirmation(stringResource(R.string.record_delete_question), entry.description(), onDismiss) {
+        if (Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            request.launch(permission)
+        } else onDelete()
+    }
+}
+
+@Composable
+private fun Recording.description(): String = if (mode == null) title else
+    "$title ${stringResource(R.string.ui_mhz)} · $mode\n$date · $time"
+
+@Composable
+private fun RecordingRow(entry: Recording, player: RecordingPlayer, selected: Boolean, compact: Boolean,
+    onDelete: () -> Unit) {
     val playing = selected && player.playing
     val action = stringResource(if (playing) R.string.record_pause else R.string.record_play)
     val shape = RoundedCornerShape(8.dp)
     Column(Modifier.fillMaxWidth().clip(shape)
         .background(if (selected) C.primaryTint else C.surface)
         .border(1.dp, if (selected) C.primary.copy(alpha = .36f) else C.border.copy(alpha = .45f), shape)) {
-        Row(Modifier.fillMaxWidth().height(if (compact) 58.dp else 48.dp)
-            .clickable(role = Role.Button, onClickLabel = action) { player.toggle(entry.uri) }
-            .padding(horizontal = RowInset), verticalAlignment = Alignment.CenterVertically) {
-            PlayIcon(playing, selected)
-            Spacer(Modifier.width(PlayGap))
-            if (compact) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RecordingTitle(entry, Modifier.weight(1f, fill = false), selected)
-                        entry.mode?.let { ModeLabel(it, Modifier.padding(start = 8.dp)) }
-                    }
-                    if (entry.date.isNotEmpty()) {
-                        Text("${entry.date}   ${entry.time}", color = C.secondaryText, fontSize = 11.sp, maxLines = 1)
-                    }
-                }
-                Text(recordingTime(entry.durationMs), color = C.text, fontSize = 12.sp)
-            } else RecordingColumns(entry, selected)
+        Row(Modifier.fillMaxWidth().height(if (compact) 58.dp else 48.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).fillMaxHeight()
+                .clickable(role = Role.Button, onClickLabel = action) { player.toggle(entry.uri) }
+                .padding(start = RowInset), verticalAlignment = Alignment.CenterVertically) {
+                PlayIcon(playing, selected)
+                Spacer(Modifier.width(PlayGap))
+                if (compact) RecordingSummary(entry, selected) else RecordingColumns(entry, selected)
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(DeleteSize)) {
+                Icon(painterResource(R.drawable.ic_delete),
+                    contentDescription = stringResource(R.string.record_delete, entry.description()),
+                    tint = C.secondaryText)
+            }
         }
         val expanded = selected && player.duration > 0
         AnimatedVisibility(
@@ -183,6 +225,20 @@ private fun RecordingRow(entry: Recording, player: RecordingPlayer, selected: Bo
             PlaybackProgress(player, expanded)
         }
     }
+}
+
+@Composable
+private fun RowScope.RecordingSummary(entry: Recording, selected: Boolean) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RecordingTitle(entry, Modifier.weight(1f, fill = false), selected)
+            entry.mode?.let { ModeLabel(it, Modifier.padding(start = 8.dp)) }
+        }
+        if (entry.date.isNotEmpty()) {
+            Text("${entry.date}   ${entry.time}", color = C.secondaryText, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+    Text(recordingTime(entry.durationMs), color = C.text, fontSize = 12.sp)
 }
 
 @Composable

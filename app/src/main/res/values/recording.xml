@@ -12,6 +12,10 @@
     <string name="record_access">Allow access to recordings</string>
     <string name="record_list_error">Could not load recordings</string>
     <string name="record_play_error">Could not play recording</string>
+    <string name="record_delete">Delete recording %1$s</string>
+    <string name="record_delete_question">Delete recording from device?</string>
+    <string name="record_delete_error">Could not delete recording</string>
+    <string name="record_delete_permission">Allow storage access to delete recordings</string>
     <string name="record_date">Date</string>
     <string name="record_time">Time</string>
     <string name="record_duration">Duration</string>

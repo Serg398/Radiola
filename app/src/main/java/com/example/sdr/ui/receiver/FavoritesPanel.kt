@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.favorites.FavoriteStation
 import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.ui.components.DeleteConfirmation
 import com.example.sdr.ui.theme.RadiolaColors as C
 import java.util.Locale
 
@@ -225,34 +226,8 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
         }
     }
     deleting?.let { value ->
-        FavoriteDeleteConfirmation(value.name, onDismiss = { deleting = null },
+        DeleteConfirmation(stringResource(R.string.ui_delete_favorite), value.name, onDismiss = { deleting = null },
             onDelete = { presentation.favorites.delete(value.id); deleting = null })
-    }
-}
-
-@Composable
-private fun FavoriteDeleteConfirmation(name: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(240.dp).background(C.surface, RoundedCornerShape(10.dp))
-            .border(.5.dp, C.border.copy(alpha = .7f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.ui_delete_favorite), color = C.text, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
-            Text(name, color = C.secondaryText, fontSize = 12.sp, lineHeight = 16.sp,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.fillMaxWidth().height(.5.dp).background(C.border.copy(alpha = .5f)))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.height(30.dp).clickable(role = Role.Button, onClick = onDismiss)
-                    .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.ui_cancel), color = C.secondaryText, fontSize = 12.sp)
-                }
-                Box(Modifier.height(30.dp).background(C.warning.copy(alpha = .1f), RoundedCornerShape(4.dp))
-                    .clickable(role = Role.Button, onClick = onDelete).padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.ui_delete), color = C.warning, fontSize = 12.sp)
-                }
-            }
-        }
     }
 }
 
