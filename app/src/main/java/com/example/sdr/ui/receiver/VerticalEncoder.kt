@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.receiver.TuningStep
+import com.example.sdr.ui.components.rememberImmersiveMenu
 import com.example.sdr.ui.components.CompactMenuEntry
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlin.math.abs
@@ -289,8 +289,10 @@ internal fun VerticalEncoder(
                         }
                     }
                 }
+                val menu = rememberImmersiveMenu()
                 Popup(position, onDismissRequest = { menuExpanded = false },
-                    properties = PopupProperties(focusable = true)) {
+                    properties = menu.properties) {
+                    menu.ApplyWindowFlags()
                     Surface(shape = RoundedCornerShape(8.dp), color = RadiolaColors.surface,
                         border = BorderStroke(1.dp, RadiolaColors.border), shadowElevation = 6.dp) {
                         Column(Modifier.width(90.dp).padding(vertical = 4.dp).verticalScroll(rememberScrollState())) {

@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import com.example.sdr.receiver.LocalBand
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -118,7 +117,7 @@ private fun BandMenu(label: String, enabled: Boolean, expanded: Boolean, onExpan
             ToolbarValue(label.ifBlank { "—" },
                 color = if (enabled) RadiolaColors.primary else RadiolaColors.text.copy(alpha = 0.5f))
         }
-        DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { onExpanded(false) },
+        RadiolaDropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { onExpanded(false) },
             modifier = Modifier.width(width).heightIn(max = menuAnchor.maxHeight),
             containerColor = RadiolaColors.surface, content = content)
     }

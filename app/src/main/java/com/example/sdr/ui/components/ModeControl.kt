@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,7 +71,7 @@ internal fun ModeControl(
             Text(stringResource(R.string.ui_mode_short), Modifier.height(10.dp), color = RadiolaColors.secondaryText, fontSize = 8.sp, style = ToolbarCaptionStyle)
             ToolbarValue(selected)
         }
-        DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
+        RadiolaDropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
             modifier = Modifier.width(252.dp)
                 .heightIn(max = menuAnchor.maxHeight), containerColor = RadiolaColors.surface) {
             ModeHeader(stringResource(R.string.ui_modulation))

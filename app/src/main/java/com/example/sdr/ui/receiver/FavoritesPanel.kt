@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sdr.favorites.FavoriteStation
 import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.ui.components.RadiolaDropdownMenu
 import com.example.sdr.ui.components.DeleteConfirmation
 import com.example.sdr.ui.theme.RadiolaColors as C
 import java.util.Locale
@@ -206,7 +207,7 @@ internal fun FavoritesPanel(presentation: ReceiverPresentation, onEdit: (Favorit
                                         Text("\u22ee", color = if (menu) C.primary else C.secondaryText, fontSize = 18.sp, lineHeight = 20.sp,
                                             modifier = Modifier.fillMaxSize().semantics { contentDescription = actionDescription }
                                                 .clickable(enabled = enabled) { menu = true }.wrapContentSize())
-                                        DropdownMenu(menu, onDismissRequest = { menu = false },
+                                        RadiolaDropdownMenu(menu, onDismissRequest = { menu = false },
                                             modifier = Modifier.width(132.dp), containerColor = C.surface,
                                             shape = RoundedCornerShape(8.dp), tonalElevation = 0.dp, shadowElevation = 4.dp,
                                             border = BorderStroke(.5.dp, C.border.copy(alpha = .7f))) {

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sdr.ui.components.RadiolaDropdownMenu
 import com.example.sdr.ui.components.CompactMenuEntry
 import com.example.sdr.ui.components.ToolbarCaptionStyle
 import com.example.sdr.ui.components.ToolbarMenuOffset
@@ -82,7 +83,7 @@ internal fun PluginPicker(manager: PluginManager, source: ReceiverSource) {
                 fontSize = 8.sp, style = ToolbarCaptionStyle)
             ToolbarValue(selected?.name ?: "Off")
         }
-        DropdownMenu(offset = ToolbarMenuOffset, expanded = open, onDismissRequest = { open = false },
+        RadiolaDropdownMenu(offset = ToolbarMenuOffset, expanded = open, onDismissRequest = { open = false },
             modifier = Modifier.width(140.dp).heightIn(max = anchor.maxHeight),
             containerColor = RadiolaColors.surface) {
             for (plugin in listOf(null) + manager.installed.filter { source in it.sources }) {
