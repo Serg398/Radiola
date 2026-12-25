@@ -44,7 +44,6 @@ internal fun ReceiverDecoderCard(
     rdsInformation: RdsInformation,
     tunedHz: Long,
     receiving: Boolean,
-    wfmStereoEnabled: Boolean,
     wfmStereoLocked: Boolean,
     signalDbfs: State<Float>,
     source: ReceiverSource,
@@ -82,7 +81,7 @@ internal fun ReceiverDecoderCard(
             decoderSnapshot(decoders.fax) { snapshot() }, decoders.fax, onExpand = { onExpandChange(true) })
         else ModulationInformationPanel(
             card.second, rdsInformation, tunedHz, receiving,
-            wfmStereoEnabled && wfmStereoLocked, signalDbfs.value,
+            wfmStereoLocked, signalDbfs.value,
             if (card.second == DemodulationMode.CW) decoderSnapshot(decoders, 100) { cwInformation() }
             else decoders.cwInformation(), decoders::clearCw,
             decoders.cwDecodingEnabled,

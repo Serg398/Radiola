@@ -51,7 +51,6 @@ class ReceiverViewModel(application: Application, private val savedState: SavedS
     var demodulationMode by mutableStateOf(runtime.mode)
     var receiverGain by mutableStateOf(runtime.gain)
     var gainSteps by mutableStateOf(ReceiverGain.defaultSteps)
-    var wfmStereoEnabled by mutableStateOf(false)
     var wfmStereoLocked by mutableStateOf(false)
     var receiverSquelch by mutableStateOf(ReceiverSquelch())
     var squelchOpen by mutableStateOf(true)

@@ -35,7 +35,6 @@ object NativeSdr {
     external fun rds(): RdsFrame
     external fun receiverRates(): IntArray
     external fun setFrequency(frequencyHz: Long): Int
-    external fun setWfmStereo(enabled: Boolean)
     external fun wfmStereoLocked(): Boolean
     external fun setBandwidth(mode: Int, hz: Int)
     external fun setDemodulation(mode: Int): Int

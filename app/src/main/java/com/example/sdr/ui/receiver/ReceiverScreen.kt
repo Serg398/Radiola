@@ -415,10 +415,6 @@ internal fun ReceiverScreen(
                         presentation.selectLocalBand(it)
                     }
                     if (com.example.sdr.BuildConfig.PLUGINS_ENABLED) PluginPicker(plugins, source)
-                    if (!remote && activeMode == DemodulationMode.WFM) StereoToggle(
-                        radio.wfmStereoEnabled, radio.wfmStereoLocked,
-                        controls.onWfmStereoChange
-                    )
                     Spacer(Modifier.weight(1f))
                     com.example.sdr.ui.components.NoiseReductionControl(activeMode)
                     Row(Modifier.width(meterWidth).fillMaxHeight(),
@@ -515,7 +511,7 @@ internal fun ReceiverScreen(
                             )
                             ReceiverDecoderCard(
                                 presentation, activeMode, ftxMode, plugin != null, radio.rdsInformation,
-                                tunedHz, receiving, radio.wfmStereoEnabled, radio.wfmStereoLocked, plots.signalDbfs, source,
+                                tunedHz, receiving, radio.wfmStereoLocked, plots.signalDbfs, source,
                                 webSdrReceiverUrl, loraExpanded = loraExpanded, onExpandChange = { decoderExpanded = it },
                             )
                             if (plugin != null) {

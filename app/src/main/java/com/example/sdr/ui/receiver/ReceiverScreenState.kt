@@ -31,7 +31,6 @@ internal data class ReceiverRadioState(
     val tuningStep: TuningStep,
     val receiverSquelch: ReceiverSquelch,
     val squelchOpen: Boolean,
-    val wfmStereoEnabled: Boolean,
     val wfmStereoLocked: Boolean,
     val rdsInformation: RdsInformation,
 )
@@ -65,7 +64,6 @@ internal data class ReceiverActions(
     val onTune: () -> Boolean,
     val onFrequencyInput: (String) -> Unit,
     val onReceiverGainChange: (ReceiverGain) -> Unit,
-    val onWfmStereoChange: (Boolean) -> Unit,
     val onSquelchChange: (ReceiverSquelch) -> Unit,
     val onTuningStepChange: (TuningStep) -> Unit,
     val onEncoderTick: () -> Unit,

@@ -113,9 +113,6 @@ class MainActivity : ComponentActivity() {
         get() = model.gainSteps
         set(value) { model.gainSteps = value }
 
-    private var wfmStereoEnabled
-        get() = model.wfmStereoEnabled
-        set(value) { model.wfmStereoEnabled = value }
     private var wfmStereoLocked
         get() = model.wfmStereoLocked
         set(value) { model.wfmStereoLocked = value }
@@ -212,9 +209,6 @@ class MainActivity : ComponentActivity() {
         tuningStep = displaySettings.tuningStep()
         encoderFeedback = displaySettings.encoderFeedback()
         receiverGain = displaySettings.receiverGain()
-        wfmStereoEnabled = displaySettings.wfmStereoEnabled()
-        NativeSdr.setWfmStereo(wfmStereoEnabled)
-        runtime.stereo = wfmStereoEnabled
         receiverSquelch = displaySettings.receiverSquelch()
         NativeSdr.setSquelch(receiverSquelch.enabled, receiverSquelch.thresholdDbfs)
         signalMeterInertia = displaySettings.signalMeterInertia()
@@ -245,7 +239,6 @@ class MainActivity : ComponentActivity() {
                         tuningStep = tuningStep,
                         receiverSquelch = receiverSquelch,
                         squelchOpen = streaming && squelchOpen,
-                        wfmStereoEnabled = wfmStereoEnabled,
                         wfmStereoLocked = streaming && wfmStereoLocked,
                         rdsInformation = runtime.rds,
                     ),
@@ -278,12 +271,6 @@ class MainActivity : ComponentActivity() {
                         onTune = model::applyFrequency,
                         onFrequencyInput = model::editFrequency,
                         onReceiverGainChange = model::changeReceiverGain,
-                        onWfmStereoChange = {
-                            wfmStereoEnabled = it
-                            NativeSdr.setWfmStereo(it)
-                            runtime.stereo = it
-                            displaySettings.saveWfmStereo(it)
-                        },
                         onSquelchChange = {
                             receiverSquelch = it
                             NativeSdr.setSquelch(it.enabled, it.thresholdDbfs)

@@ -1,11 +1,13 @@
 package com.example.sdr.ui.receiver
 
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.sdr.receiver.LocalBand
 
 /** Shared dimensions for RF-coordinate drawing and touch handling. */
 internal object ReceiverPlotGeometry {
-    val frequencyInset = 31.dp
+    val frequencyInset = 24.dp
+    val axisTextSize = 10.sp
     val encoderWidth = 74.dp
     val encoderGap = 4.dp
     val encoderReserve = encoderWidth + encoderGap

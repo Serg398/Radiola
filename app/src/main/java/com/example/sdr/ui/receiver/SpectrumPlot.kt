@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.sdr.SpectrumFrame
 import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.telemetry.RenderTimings
@@ -41,6 +40,7 @@ internal fun AmberSpectrum(
     val axisPaint = remember {
         android.graphics.Paint().apply {
             color = RadiolaColors.secondaryText.toArgb()
+            textAlign = android.graphics.Paint.Align.RIGHT
             isAntiAlias = true
         }
     }
@@ -66,11 +66,12 @@ internal fun AmberSpectrum(
                 drawLine(RadiolaColors.plotGrid, Offset(x, top), Offset(x, bottom), 1f)
             }
         }
-        axisPaint.textSize = 11.sp.toPx()
+        axisPaint.textSize = ReceiverPlotGeometry.axisTextSize.toPx()
+        val labelRight = left - 2.dp.toPx()
         for (step in 0..3) {
             drawContext.canvas.nativeCanvas.drawText(
                 if (relative && displayRange == null) "${100 - (100f * step / 3).roundToInt()}"
-                else "${(high - (high - low) * step / 3).roundToInt()}", 2.dp.toPx(), top + height * step / 3f + 3.dp.toPx(),
+                else "${(high - (high - low) * step / 3).roundToInt()}", labelRight, top + height * step / 3f + 3.dp.toPx(),
                 axisPaint
             )
         }

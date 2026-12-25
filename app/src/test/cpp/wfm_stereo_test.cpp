@@ -14,7 +14,8 @@ Result receive(bool stereo, bool pilot, double pilotHz = 19000.) {
     WfmDemodulator demod;
     demod.reset();
     demod.setFrequencyOffset(250000);
-    demod.setStereo(stereo);
+    // Exercise the same automatic stereo default as the receiver.
+    if (!stereo) demod.setStereo(false);
     std::vector<int16_t> output;
     output.reserve(192000);
     std::array<uint8_t, 32768> iq;

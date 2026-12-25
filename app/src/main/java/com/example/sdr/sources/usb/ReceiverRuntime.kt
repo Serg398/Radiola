@@ -41,7 +41,6 @@ class ReceiverRuntime(private val context: Context) {
     var rds by mutableStateOf(RdsInformation())
         private set
     var gain = DisplaySettings(context).receiverGain()
-    var stereo = DisplaySettings(context).wfmStereoEnabled()
     var squelch = DisplaySettings(context).receiverSquelch()
     var bandwidths by mutableStateOf(DemodulationMode.entries.associateWith { DisplaySettings(context).bandwidth(it) })
         private set
@@ -144,7 +143,6 @@ class ReceiverRuntime(private val context: Context) {
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
-        NativeSdr.setWfmStereo(stereo)
         NativeSdr.setSquelch(squelch.enabled, squelch.thresholdDbfs)
     }
     fun observe(observer: (ReceiverSnapshot) -> Unit) { observers += observer; observer(snapshot) }

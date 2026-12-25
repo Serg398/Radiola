@@ -97,12 +97,6 @@ class DisplaySettings(context: Context) {
         preferences.edit { putString("encoder_feedback", feedback.name) }
     }
 
-    fun wfmStereoEnabled(): Boolean = preferences.getBoolean("wfm_stereo", false)
-
-    fun saveWfmStereo(enabled: Boolean) {
-        preferences.edit { putBoolean("wfm_stereo", enabled) }
-    }
-
     fun receiverSquelch() = ReceiverSquelch(
         preferences.getBoolean("squelch_enabled", false),
         preferences.getFloat("squelch_threshold", -65f).coerceIn(ReceiverSquelch.MIN_THRESHOLD, ReceiverSquelch.MAX_THRESHOLD)

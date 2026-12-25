@@ -239,8 +239,8 @@ private fun ReceiverPlotHeader(
     var controlsWidth by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxWidth().height(ReceiverPlotGeometry.headerHeight)) {
         if (axisLabel != null) {
-            Text(axisLabel, Modifier.align(Alignment.CenterStart).padding(start = 5.dp),
-                color = muted, fontSize = 11.sp)
+            Text(axisLabel, Modifier.align(Alignment.CenterStart).padding(start = 1.dp),
+                color = muted, fontSize = ReceiverPlotGeometry.axisTextSize)
         }
         FavoriteFrequencyMarkers(stations, centerHz, spanHz,
             Modifier.fillMaxSize().padding(start = ReceiverPlotGeometry.frequencyInset),

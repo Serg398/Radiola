@@ -72,7 +72,6 @@ struct StreamState {
     std::atomic<TuningPlan> tuning{TuningPlan{}};
     std::atomic<uint64_t> hardware_tunes{0};
     std::atomic<uint64_t> digital_tunes{0};
-    std::atomic<bool> wfm_stereo_enabled{false};
     std::atomic<bool> wfm_stereo_locked{false};
     WfmDemodulator wfm;
     std::mutex rds_mutex;
@@ -201,7 +200,6 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     } else if (mode == RadioMode::WFM) {
         stream.wfm.setBandwidth(bandwidth);
         stream.wfm.setFrequencyOffset(offsetHz);
-        stream.wfm.setStereo(stream.wfm_stereo_enabled.load(std::memory_order_relaxed));
         audio_count = stream.wfm.process(samples, length, pcm.data(), pcm.size(), iqTap);
     } else if (mode == RadioMode::NFM) {
         stream.nfm.setBandwidth(bandwidth);
@@ -829,10 +827,6 @@ Java_com_example_sdr_NativeSdr_squelchOpen(JNIEnv *, jobject) {
     return stream.squelch_open.load(std::memory_order_relaxed);
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_example_sdr_NativeSdr_setWfmStereo(JNIEnv *, jobject, jboolean enabled) {
-    stream.wfm_stereo_enabled.store(enabled, std::memory_order_relaxed);
-}
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_example_sdr_NativeSdr_wfmStereoLocked(JNIEnv *, jobject) {
     return stream.wfm_stereo_locked.load(std::memory_order_relaxed);

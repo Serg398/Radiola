@@ -39,5 +39,5 @@ private:
     float lastPhase_ = 0.0f;
     FmStereoDecoder decoder_;
     RdsDecoder rds_;
-    bool stereoEnabled_ = false;
+    bool stereoEnabled_ = true;
 };
