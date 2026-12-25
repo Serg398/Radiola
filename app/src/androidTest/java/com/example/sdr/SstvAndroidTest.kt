@@ -37,6 +37,9 @@ class SstvAndroidTest {
             val partial = worker.snapshot().image!!
             assertEquals("Scottie 2", partial.mode)
             assertTrue(partial.withoutVis)
+            feed(worker, SstvTestSignal.martin(lines = 18, m2 = true), start = 24000)
+            await { worker.snapshot().image?.mode == "Martin 2" }
+            assertTrue(worker.snapshot().image!!.withoutVis)
             feed(worker, SstvTestSignal.martin(m2 = true))
             await { worker.snapshot().image?.withoutVis == false }
             assertEquals("Martin 2", worker.snapshot().image!!.mode)

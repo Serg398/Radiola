@@ -102,6 +102,28 @@ class SstvEngineTest {
         assertEquals(1L, engine.frameSequence)
         colorBars(engine)
     }
+    @Test fun consecutivePicturesDoNotRequireClearingTheDecoder() {
+        val complete = SstvTestSignal.scottie(lines = 256, s2 = true)
+        val partial = SstvTestSignal.scottie(lines = 30, s2 = true).let { it.copyOfRange(24000, it.size) }
+        val nextPictures = listOf(
+            "Scottie 2" to SstvTestSignal.scottie(lines = 18, s2 = true),
+            "Martin 2" to SstvTestSignal.martin(lines = 18, m2 = true)
+        )
+        for (first in listOf(complete, partial)) {
+            for ((name, second) in nextPictures) {
+                for (offset in listOf(0, 24000)) {
+                    val engine = decode(first)
+                    assertEquals(1L, engine.frameSequence)
+                    engine.process(second, offset, second.size - offset, 1)
+                    assertEquals(2L, engine.frameSequence)
+                    assertEquals(name, engine.mode)
+                    assertEquals(offset != 0, engine.isWithoutVis)
+                    colorBars(engine)
+                    assertEquals(0xff000000.toInt(), engine.copyPixels()[24 * engine.width])
+                }
+            }
+        }
+    }
     @Test fun validVisReplacesPartialFrameEvenForTheSameMode() {
         val engine = decode(SstvTestSignal.martin(lines = 24, badParity = true))
         assertTrue(engine.isWithoutVis)

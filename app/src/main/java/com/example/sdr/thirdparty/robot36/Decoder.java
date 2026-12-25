@@ -407,7 +407,9 @@ public class Decoder {
 		if (scanLineStdDev(lines, mean) > scanLineToleranceSamples)
 			return false;
 		Mode detected = detectMode(modes, scanLineSamples);
-		if (receiving && withoutVis && lastSyncPulseIndex + currentMode.getBegin() < 0)
+		// The previous partial frame didn't match this pulse. A full window of
+		// fresh, stable pulses can establish a new frame even before the old PCM expires.
+		if (receiving && withoutVis && pulses[0] > lastSyncPulseIndex)
 			receiving = false;
 		boolean raw = lockMode && currentMode == rawMode;
 		if (!raw && (detected == rawMode || ((lockMode || receiving) && detected != currentMode)))
