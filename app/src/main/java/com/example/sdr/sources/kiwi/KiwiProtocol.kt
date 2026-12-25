@@ -11,10 +11,16 @@ internal object KiwiProtocol {
         val fields = status.lineSequence().associate { it.substringBefore('=') to it.substringAfter('=', "") }
         require(fields["sdr_hw"]?.contains("KiwiSDR", ignoreCase = true) == true || fields.containsKey("rx_chans"))
         val offset = ((fields["freq_offset"]?.toDoubleOrNull() ?: 0.0) * 1000).roundToLong()
-        val high = fields["bands"]?.substringAfter('-')?.toLongOrNull() ?: 30_000_000L
-        val span = (if (high > 32_000_000) high - offset else high).toInt()
-        require(offset in 0..100_000_000_000L && span in 1_000_000..32_000_000)
-        return ReceiverBand(0, "Kiwi SDR", offset + span / 2, span, offset + minOf(7_100_000, span / 2), 14, 6000)
+        val limits = fields["bands"].orEmpty()
+        val low = limits.substringBefore('-').toLongOrNull() ?: 0L
+        val high = limits.substringAfter('-').toLongOrNull() ?: 30_000_000L
+        // With a transverter the advertised endpoints may already include its offset.
+        val base = if (high > 32_000_000) 0L else offset
+        val first = maxOf(offset, low + base)
+        val last = high + base
+        require(offset in 0..100_000_000_000L && last - first in 250..32_000_000)
+        return ReceiverBand(0, "Kiwi SDR", first + (last - first) / 2, (last - first).toInt(),
+            (offset + 7_100_000).coerceIn(first, last), 14, 6000, frequencyOffsetHz = offset)
     }
 
     fun bandwidthLimit(mode: DemodulationMode, band: ReceiverBand): Int =
@@ -60,5 +66,5 @@ internal object KiwiProtocol {
 
     fun start(packet: ByteString) = packet.u8(4) or (packet.u8(5) shl 8) or (packet.u8(6) shl 16) or (packet.u8(7) shl 24)
     fun zoom(packet: ByteString) = packet.u8(8) or (packet.u8(9) shl 8)
-    fun bins(packet: ByteString, calibration: Int) = FloatArray(1024) { packet.u8(16 + it) - 255f + calibration }
+    fun bins(packet: ByteString, calibration: Int) = FloatArray(packet.size - 16) { packet.u8(16 + it) - 255f + calibration }
 }

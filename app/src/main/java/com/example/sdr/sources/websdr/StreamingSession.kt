@@ -105,6 +105,8 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
     private var hasTuned = false
     private var sound: AudioStream? = null
     private var water: WaterfallStream? = null
+    private var waterfallBand: ReceiverBand? = null
+    private var tileSize = 1024
     @Volatile private var window: WebSdrWaterfallWindow? = null
     @Volatile private var windowConfirmed = false
     private var output: WebSdrAudioOutput? = null
@@ -242,8 +244,9 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
             .header("Origin", "${host.scheme}://${host.host}${if (host.port == 80 || host.port == 443) "" else ":${host.port}"}")
             .build()
     }
-    protected fun audioReady(rate: Int? = null) {
+    protected fun audioReady(rate: Int? = null, available: ReceiverBand? = null) {
         if (rate != null) audioSampleRate = rate
+        if (available != null && available != captureBand) applyAxis(null, available)
         sendTuning()
         tuning.flush()
         if (pairedStreams) openWaterfall()
@@ -304,17 +307,31 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
     }
 
     private fun desiredWindow(previous: WebSdrWaterfallWindow? = window) =
-        WebSdrWaterfallWindow.forViewport(captureBand, viewportCenterHz ?: frequencyHz,
-            viewportSpanHz ?: bands[currentBand].spanHz, previous, singleTile = pairedStreams)
+        WebSdrWaterfallWindow.forViewport(waterfallBand ?: captureBand, viewportCenterHz ?: frequencyHz,
+            viewportSpanHz ?: bands[currentBand].spanHz, previous, singleTile = pairedStreams, tileSize = tileSize)
 
-    protected fun applyAxis(axis: FrequencyAxis?) {
-        if (frequencyAxis?.segments == axis?.segments) return
-        val receiver = captureBand
+    // Paired receivers announce the FFT grid after the waterfall socket opens.
+    protected fun configureWaterfall(grid: ReceiverBand, available: ReceiverBand, bins: Int): WebSdrWaterfallWindow {
+        viewport.clear()
+        waterfallBand = grid
+        tileSize = bins
+        if (available != captureBand) applyAxis(null, available)
+        val initial = desiredWindow(null)
+        window = initial
+        windowConfirmed = false
+        windowRequestedAt = SystemClock.elapsedRealtime()
+        return initial
+    }
+
+    protected fun applyAxis(axis: FrequencyAxis?, receiver: ReceiverBand = captureBand) {
+        if (frequencyAxis?.segments == axis?.segments && receiver == captureBand) return
+        val centerOnSetup = receiver != captureBand && frequencyHz == captureBand.centerHz
         frequencyAxis = axis
         bands = axis?.bands ?: listOf(receiver)
         currentBand = axis?.nearestIndex(frequencyHz) ?: 0
         restoreFilter()
-        val target = frequencyHz.coerceIn(bands[currentBand].lowHz, bands[currentBand].highHz)
+        val target = if (centerOnSetup) receiver.centerHz else
+            frequencyHz.coerceIn(bands[currentBand].lowHz, bands[currentBand].highHz)
         if (target != frequencyHz) {
             frequencyHz = target
             saveSoon()
@@ -467,6 +484,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
     private fun closeStreams() {
         generation++; audioGeneration++; waterGeneration++
         onStreamsClosed()
+        waterfallBand = null; tileSize = 1024
         tuning.clear(); viewport.clear()
         handler.removeCallbacks(reconnect); handler.removeCallbacks(retryAudio); handler.removeCallbacks(retryWater)
         metadata?.cancel(); metadata = null

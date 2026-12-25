@@ -30,6 +30,8 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
     override val receiverRoot = "./"
     override val metadataPath = "status"
     private var channel = 0L
+    private lateinit var advertised: ReceiverBand
+    private lateinit var soundSetup: KiwiSetup
     private var redirects = 0
     private var masksReady by mutableStateOf(false)
     private var problem by mutableStateOf<KiwiFailure?>(null)
@@ -60,11 +62,13 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
 
     override fun createAudio(versioned: Boolean, audio: AudioSink, post: SessionPost,
         failure: (String, Int?) -> Unit): AudioStream {
+        advertised = captureBand
         channel = System.currentTimeMillis()
         return KiwiAudioStream(client, socketRequest("ws/kiwi/$channel/SND"),
-            onReady = { rate -> post {
+            onReady = { rate, setup -> post {
+                soundSetup = setup
                 redirects = 0
-                audioReady(rate)
+                audioReady(rate, setup.resolve(advertised)?.available)
             } },
             onAudio = audio,
             onRedirect = { url -> post {
@@ -79,8 +83,10 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
 
     override fun createWaterfall(band: ReceiverBand, target: WebSdrWaterfallWindow,
         row: WaterfallSink, post: SessionPost, failure: (String) -> Unit): WaterfallStream =
-        KiwiWaterfallStream(client, socketRequest("ws/kiwi/$channel/W/F"), captureBand, target,
-            onSetup = { post {
+        KiwiWaterfallStream(client, socketRequest("ws/kiwi/$channel/W/F"), advertised, soundSetup,
+            onSetup = { stream, spectrum -> post {
+                val initial = configureWaterfall(spectrum.capture, spectrum.available, spectrum.fftSize)
+                stream.begin(initial, spectrum.available)
                 handler.removeCallbacks(maskTimeout)
                 if (!masksReady) handler.postDelayed(maskTimeout, 5_000)
             } },
@@ -99,7 +105,10 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
                 else post { stopWith(reason) }
             })
 
-    override fun tuningCommand() = KiwiProtocol.tune(mode, frequencyHz - captureBand.lowHz, bandwidthHz)
+    override fun tuningCommand() = KiwiProtocol.tune(mode, frequencyHz - captureBand.frequencyOffsetHz, bandwidthHz)
+    override fun accepts(hz: Long) = bands.getOrNull(currentBand)?.let {
+        frequencyAxis?.contains(hz) ?: it.contains(hz)
+    } ?: true
     override fun onBandChanged() = restoreFilter()
     override fun centeredWidth(band: ReceiverBand) = KiwiProtocol.centeredWidth(band, mode, bandwidthHz)
     override fun limitFor(band: ReceiverBand?): Int {

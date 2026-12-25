@@ -8,13 +8,14 @@ import kotlin.math.log2
 internal data class WebSdrWaterfallWindow(val width: Int, val zoom: Int, val start: Int) {
     companion object {
         fun forViewport(band: ReceiverBand, centerHz: Long, spanHz: Int,
-                        previous: WebSdrWaterfallWindow? = null, singleTile: Boolean = false): WebSdrWaterfallWindow {
-            val width = if (!singleTile && band.maxZoom > 0) 2048 else 1024
-            val zoom = floor(log2(band.spanHz.toDouble() * width / 1024 / spanHz.coerceAtLeast(1)))
+                        previous: WebSdrWaterfallWindow? = null, singleTile: Boolean = false,
+                        tileSize: Int = 1024): WebSdrWaterfallWindow {
+            val width = if (!singleTile && band.maxZoom > 0) tileSize * 2 else tileSize
+            val zoom = floor(log2(band.spanHz.toDouble() * width / tileSize / spanHz.coerceAtLeast(1)))
                 .toInt().coerceIn(0, band.maxZoom)
             if (previous != null && previous.width == width && previous.zoom == zoom) {
-                val capturedSpan = band.spanHz.toDouble() * width / 1024 / (1L shl zoom)
-                val capturedLow = band.lowHz + previous.start.toDouble() / (1024L shl band.maxZoom) * band.spanHz
+                val capturedSpan = band.spanHz.toDouble() * width / tileSize / (1L shl zoom)
+                val capturedLow = band.lowHz + previous.start.toDouble() / (tileSize.toLong() shl band.maxZoom) * band.spanHz
                 // Keep real FFT resolution, but use the spare coverage before moving the server window.
                 // A small margin requests the next window before its edge enters the viewport.
                 val margin = minOf((capturedSpan - spanHz).coerceAtLeast(0.0) / 4, spanHz * .1)
@@ -26,7 +27,7 @@ internal data class WebSdrWaterfallWindow(val width: Int, val zoom: Int, val sta
                 if (viewLow >= safeLow && viewHigh <= safeHigh) return previous
             }
             val window = width.toLong() shl (band.maxZoom - zoom)
-            val extent = 1024L shl band.maxZoom
+            val extent = tileSize.toLong() shl band.maxZoom
             val start = (((centerHz - band.lowHz).toDouble() / band.spanHz * extent - window / 2)
                 .toLong().coerceIn(0L, (extent - window).coerceAtLeast(0)) shr (band.maxZoom - zoom) shl (band.maxZoom - zoom)).toInt()
             if (previous != null && previous.width == width && previous.zoom == zoom) {

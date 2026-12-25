@@ -2,6 +2,7 @@ package com.example.sdr
 
 import com.example.sdr.sources.kiwi.KiwiAccess
 import com.example.sdr.sources.kiwi.KiwiProtocol
+import com.example.sdr.sources.kiwi.KiwiSetup
 import com.example.sdr.sources.kiwi.kiwiAddress
 import com.example.sdr.sources.websdr.WebSdrWaterfallWindow
 import okio.ByteString.Companion.toByteString
@@ -65,5 +66,64 @@ class KiwiProtocolTest {
         assertEquals(view.start, KiwiProtocol.start(row))
         assertEquals(view.zoom, KiwiProtocol.zoom(row))
         assertEquals(-113f, KiwiProtocol.bins(row, -13)[0], 0f)
+    }
+
+    @Test fun dorohoiUses32MHzGridAndKeeps30MHzTuningLimit() {
+        val status = KiwiProtocol.band("rx_chans=4\nbands=0-30000000")
+        val scale = KiwiSetup().apply {
+            accept("center_freq", "16000000")
+            accept("bandwidth", "32000000")
+        }.resolve(status)!!
+        assertEquals(status, scale.available)
+        val view = WebSdrWaterfallWindow.forViewport(scale.capture, 1_494_000, 30_000, singleTile = true)
+        assertEquals(10, view.zoom)
+        assertEquals(31_250, scale.capture.spanHz shr view.zoom)
+        assertTrue(kotlin.math.abs(scale.centerHz(view) - 1_494_000) < 32)
+        val full = WebSdrWaterfallWindow(1024, 0, 0)
+        assertEquals(16_000_000L, scale.centerHz(full))
+    }
+
+    @Test fun ea2rcfClipsTheAdvertised32MHzToThe30MHzStream() {
+        val status = KiwiProtocol.band("rx_chans=4\nbands=0-32000000")
+        val sound = KiwiSetup().apply { accept("bandwidth", "30000000") }
+        val scale = KiwiSetup().resolve(status, sound)!!
+        assertEquals(30_000_000L, scale.available.highHz)
+        assertEquals(15_000_000L, scale.capture.centerHz)
+        val edge = WebSdrWaterfallWindow.forViewport(scale.capture, 30_000_000, 30_000, singleTile = true)
+        val span = scale.capture.spanHz shr edge.zoom
+        assertTrue(scale.centerHz(edge) - span / 2 + span in 29_999_999L..30_000_000L)
+    }
+
+    @Test fun waterfallSetupOverridesSoundAndUsesItsOwnFftSizeAndZoom() {
+        val status = KiwiProtocol.band("rx_chans=4\nbands=50000-32000000")
+        val sound = KiwiSetup().apply { accept("bandwidth", "30000000") }
+        val scale = KiwiSetup().apply {
+            accept("bandwidth", "32000000")
+            accept("zoom_max", "8")
+            accept("wf_fft_size", "2048")
+        }.resolve(status, sound)!!
+        assertEquals(50_000L, scale.available.lowHz)
+        assertEquals(0L, scale.capture.lowHz)
+        val view = WebSdrWaterfallWindow.forViewport(scale.capture, 8_000_000, 1000,
+            singleTile = true, tileSize = scale.fftSize)
+        assertEquals(WebSdrWaterfallWindow(2048, 8, 130048), view)
+        assertEquals(8_000_000L, scale.centerHz(view))
+        assertEquals(2048, KiwiProtocol.bins(ByteArray(2064).toByteString(), 0).size)
+    }
+
+    @Test fun transverterAndMissingStreamMetadataKeepTheDialOriginSeparate() {
+        val status = KiwiProtocol.band("rx_chans=4\nbands=50000000-52000000\nfreq_offset=45066.565")
+        val scale = KiwiSetup().apply { accept("bandwidth", "30000000") }.resolve(status)!!
+        assertEquals(45_066_565L, scale.capture.lowHz)
+        assertEquals(50_000_000L, scale.available.lowHz)
+        assertEquals(52_000_000L, scale.available.highHz)
+        val ordinary = KiwiProtocol.band("rx_chans=4")
+        val fallback = KiwiSetup().apply {
+            accept("bandwidth", "0")
+            accept("zoom_max", "-1")
+            accept("wf_fft_size", "65535")
+        }.resolve(ordinary)!!
+        assertEquals(ordinary, fallback.capture)
+        assertEquals(1024, fallback.fftSize)
     }
 }

@@ -19,6 +19,7 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
     @Volatile private var authenticated = false
     // Tuning is re-sent on audio_rate, and wf_setup reads the latest viewport.
     private var nextKeepAlive = 0L
+    protected val setup = KiwiSetup()
 
     protected fun start(client: OkHttpClient, request: Request) {
         socket = client.newWebSocket(request, this)
@@ -46,11 +47,16 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
         // Ignore large configuration messages unrelated to playback.
         if (bytes.size > 8192) return
         val msg = bytes.substring(4).utf8()
+        // Read the whole MSG before using the setup fields, regardless of token order.
+        var ready: String? = null
+        var readyValue = ""
         for (pair in msg.split(' ')) {
             if (closed.get()) return
             val key = pair.substringBefore('=')
             val value = pair.substringAfter('=', "")
             when (key) {
+                "bandwidth", "center_freq", "zoom_max", "wf_fft_size" -> setup.accept(key, value)
+                "audio_rate", "wf_setup" -> { ready = key; readyValue = value }
                 "badp" -> when (value) {
                     "0" -> authenticated = true
                     "1" -> fail(KiwiFailure.PASSWORD)
@@ -65,6 +71,7 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
                 else -> control(webSocket, key, value)
             }
         }
+        if (!closed.get() && ready != null) control(webSocket, ready, readyValue)
     }
     protected open fun markers(json: String) {}
     protected abstract fun control(ws: WebSocket, key: String, value: String)
@@ -82,7 +89,7 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
         closed.set(true)
         socket.cancel()
     }
-    private fun fail(message: KiwiFailure) {
+    protected fun fail(message: KiwiFailure) {
         if (closed.compareAndSet(false, true)) failure(message)
     }
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -100,7 +107,7 @@ internal abstract class KiwiSocket(protected val access: KiwiAccess, private val
 }
 
 internal class KiwiAudioStream(client: OkHttpClient, request: Request,
-    private val onReady: (Int) -> Unit,
+    private val onReady: (Int, KiwiSetup) -> Unit,
     private val onAudio: (Int, ShortArray, Float?) -> Unit,
     private val onRedirect: (HttpUrl) -> Unit,
     access: KiwiAccess,
@@ -117,7 +124,7 @@ internal class KiwiAudioStream(client: OkHttpClient, request: Request,
         ws.send(access.identity(endpoint))
         ws.send("SET compression=0")
         ws.send("SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50")
-        onReady(rate)
+        onReady(rate, setup.copy())
     }
     override fun packet(bytes: ByteString) {
         if (rate == 0 || !bytes.startsWith(SND)) return
@@ -129,18 +136,21 @@ internal class KiwiAudioStream(client: OkHttpClient, request: Request,
     override fun keepAlive() = heartbeat()
 }
 
-internal class KiwiWaterfallStream(client: OkHttpClient, request: Request, private val band: ReceiverBand,
-    initial: WebSdrWaterfallWindow,
-    private val onSetup: () -> Unit,
+internal class KiwiWaterfallStream(client: OkHttpClient, request: Request,
+    private val status: ReceiverBand,
+    private val soundSetup: KiwiSetup,
+    private val onSetup: (KiwiWaterfallStream, KiwiSpectrum) -> Unit,
     private val onAxis: (FrequencyAxis?) -> Unit,
     private val onRow: (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit,
     access: KiwiAccess,
     onFailure: (KiwiFailure) -> Unit,
 ) : KiwiSocket(access, onFailure), WaterfallStream {
-    @Volatile private var target = initial
+    @Volatile private var target: WebSdrWaterfallWindow? = null
     private var calibration = 0
-    private var ready = false
+    private var spectrum: KiwiSpectrum? = null
+
     override fun markers(json: String) {
+        val band = spectrum?.available ?: return
         // A malformed/unsupported response must not terminate either stream.
         val axis = runCatching { KiwiMasks.parse(band, json) }.getOrElse { return }
         onAxis(axis)
@@ -150,31 +160,34 @@ internal class KiwiWaterfallStream(client: OkHttpClient, request: Request, priva
     override fun control(ws: WebSocket, key: String, value: String) {
         when (key) {
             "wf_cal" -> calibration = value.toIntOrNull() ?: 0
-            "request_dx_update" -> if (ready) ws.send(KiwiMasks.query(band))
+            "request_dx_update" -> spectrum?.let { ws.send(KiwiMasks.query(it.available)) }
             "wf_setup" -> {
-                ready = true
-                onSetup()
-                ws.send("SET wf_comp=0")
-                ws.send(zoomCommand(target))
-                ws.send("SET maxdb=-10 mindb=-130")
-                ws.send("SET wf_speed=4")
-                ws.send(KiwiMasks.query(band))
+                val resolved = setup.resolve(status, soundSetup) ?: return fail(KiwiFailure.NO_BANDS)
+                spectrum = resolved
+                onSetup(this, resolved)
             }
         }
     }
-    override fun packet(bytes: ByteString) {
-        val window = target
-        if (bytes.size != 1040 || !bytes.startsWith(WF) ||
-            KiwiProtocol.zoom(bytes) != window.zoom || KiwiProtocol.start(bytes) != window.start) return
-        val extent = 1024L shl band.maxZoom
-        val span = band.spanHz shr window.zoom
-        val center = band.lowHz + window.start.toLong() * band.spanHz / extent + span / 2
-        onRow(KiwiProtocol.bins(bytes, calibration), center, span, System.nanoTime(), window)
+
+    fun begin(window: WebSdrWaterfallWindow, band: ReceiverBand) {
+        sendCommand("SET wf_comp=0")
+        update(window)
+        sendCommand("SET maxdb=-10 mindb=-130")
+        sendCommand("SET wf_speed=4")
+        sendCommand(KiwiMasks.query(band))
     }
-    private fun zoomCommand(w: WebSdrWaterfallWindow) = "SET zoom=${w.zoom} start=${w.start}"
+
+    override fun packet(bytes: ByteString) {
+        val window = target ?: return
+        val scale = spectrum ?: return
+        if (bytes.size != 16 + scale.fftSize || !bytes.startsWith(WF) ||
+            KiwiProtocol.zoom(bytes) != window.zoom || KiwiProtocol.start(bytes) != window.start) return
+        onRow(KiwiProtocol.bins(bytes, calibration), scale.centerHz(window),
+            scale.capture.spanHz shr window.zoom, System.nanoTime(), window)
+    }
     override fun update(window: WebSdrWaterfallWindow): Boolean {
         target = window
-        return sendCommand(zoomCommand(window))
+        return sendCommand("SET zoom=${window.zoom} start=${window.start}")
     }
     override fun close() = stop()
     override fun keepAlive() = heartbeat()

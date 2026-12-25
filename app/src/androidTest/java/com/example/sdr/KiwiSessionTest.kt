@@ -55,16 +55,20 @@ class KiwiSessionTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
-                if (path == "/status") return MockResponse().setBody("rx_chans=4")
+                // Reverse the mismatch on reconnect to detect stale FFT coordinates.
+                val first = water.get() == null
+                val advertised = if (first) 30_000_000 else 32_000_000
+                val span = if (first) 32_000_000 else 30_000_000
+                if (path == "/status") return MockResponse().setBody("rx_chans=4\nbands=0-$advertised")
                 val audio = path.endsWith("/SND")
                 return MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
                     override fun onMessage(webSocket: WebSocket, text: String) {
                         if (!text.startsWith("SET auth")) return
                         if (audio) {
-                            webSocket.send("MSG badp=0 audio_rate=12000".encodeUtf8())
+                            webSocket.send("MSG badp=0 audio_rate=12000 bandwidth=$span center_freq=${span / 2}".encodeUtf8())
                             sound.set(webSocket)
                         } else {
-                            webSocket.send("MSG badp=0 wf_setup".encodeUtf8())
+                            webSocket.send("MSG badp=0 wf_setup wf_fft_size=1024 zoom_max=14".encodeUtf8())
                             water.set(webSocket)
                         }
                     }
@@ -88,6 +92,10 @@ class KiwiSessionTest {
             }
             await("audio and waterfall") { session.state == ReceiverConnectionState.Connected && session.frame != null }
             main {
+                assertEquals(32_000_000, session.frame!!.spanHz)
+                assertEquals(16_000_000L, session.frame!!.centerFrequencyHz)
+                assertEquals(30_000_000L, session.bands.single().highHz)
+                assertFalse(session.accepts(31_000_000))
                 assertTrue(session.tuningReady)
                 assertFalse(session.favoriteReady)
             }
@@ -101,8 +109,13 @@ class KiwiSessionTest {
             assertTrue(sound.getAndSet(null).close(1001, "restarting"))
             await("new waterfall") { water.get() !== previous }
             water.get().send(masks)
-            await("session resumed") { session.favoriteReady && session.state == ReceiverConnectionState.Connected }
+            await("session resumed") {
+                session.favoriteReady && session.state == ReceiverConnectionState.Connected &&
+                    session.frame?.spanHz == 30_000_000
+            }
             main {
+                assertEquals(15_000_000L, session.frame!!.centerFrequencyHz)
+                assertEquals(30_000_000L, session.bands.last().highHz)
                 assertEquals(7100000L, session.frequencyHz)
                 assertFalse(session.accepts(1000000))
                 if (testRecording) assertTrue(RadioRecording.active)
