@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sdr.ui.components.RadiolaDropdownMenu
 import com.example.sdr.R
 import com.example.sdr.sources.InternetServer
 import com.example.sdr.ui.theme.RadiolaColors
@@ -179,7 +179,7 @@ private fun ServerActions(name: String, url: String, onEdit: () -> Unit, onRemov
         Text("⋮", color = if (expanded) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 18.sp,
             modifier = Modifier.size(32.dp, 40.dp).semantics { contentDescription = description }
                 .clickable(role = Role.Button) { expanded = true }.wrapContentSize())
-        DropdownMenu(
+        RadiolaDropdownMenu(
             expanded = expanded, onDismissRequest = { expanded = false },
             modifier = Modifier.width(124.dp), shape = RoundedCornerShape(6.dp),
             containerColor = RadiolaColors.surface, tonalElevation = 0.dp, shadowElevation = 3.dp,

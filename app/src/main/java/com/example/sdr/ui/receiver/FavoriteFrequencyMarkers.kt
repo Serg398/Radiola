@@ -1,5 +1,6 @@
 package com.example.sdr.ui.receiver
 
+import com.example.sdr.ui.components.RadiolaDropdownMenu
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
@@ -8,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -93,7 +93,7 @@ internal fun FavoriteFrequencyMarkers(stations: List<FavoriteStation>, centerHz:
                             .semantics { contentDescription = description }
                             .clickable { if (multiple) expanded = true else onSelect(group.stations.first()) }
                             .padding(horizontal = 5.dp, vertical = 1.dp))
-                    if (multiple) DropdownMenu(expanded, onDismissRequest = { expanded = false }, containerColor = RadiolaColors.surface) {
+                    if (multiple) RadiolaDropdownMenu(expanded, onDismissRequest = { expanded = false }, containerColor = RadiolaColors.surface) {
                         group.stations.forEach { station ->
                             DropdownMenuItem(text = { Text("${station.name}  /  ${station.source.storedValue}", color = RadiolaColors.text) },
                                 onClick = { expanded = false; onSelect(station) })

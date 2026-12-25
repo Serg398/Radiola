@@ -13,7 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -124,7 +123,7 @@ internal fun SourcePlaybackControl(
                 }
                 Text(if (expanded) "▴" else "▾", color = warm, fontSize = 11.sp)
             }
-            DropdownMenu(
+            RadiolaDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 offset = ToolbarMenuOffset,

@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -53,7 +52,7 @@ fun BandwidthControl(mode: DemodulationMode, hz: Int, isDefault: Boolean, onChan
             Text(stringResource(R.string.ui_bw).uppercase(Locale.ROOT), Modifier.height(10.dp), color = muted, fontSize = 8.sp, style = ToolbarCaptionStyle)
             ToolbarValue(bandwidthLabel(hz), arrow = enabled)
         }
-        DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
+        RadiolaDropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false },
             modifier = Modifier.heightIn(max = menuAnchor.maxHeight), containerColor = surface) {
             Column(Modifier.width(164.dp)) {
                 CompactMenuEntry(stringResource(R.string.ui_default_bandwidth, optionLabel(bandwidthLabel(options.defaultHz))), isDefault) {

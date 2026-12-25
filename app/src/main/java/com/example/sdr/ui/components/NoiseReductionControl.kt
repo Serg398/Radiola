@@ -6,7 +6,6 @@ import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,7 +36,7 @@ internal fun NoiseReductionControl(mode: DemodulationMode) {
             Text(if (active) optionLabel(selected.name) else stringResource(R.string.ui_off), Modifier.height(13.dp),
                 color = if (active) RadiolaColors.primary else RadiolaColors.secondaryText, fontSize = 11.sp, style = ToolbarValueStyle)
         }
-        DropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false; HamNoiseSettings.save() },
+        RadiolaDropdownMenu(offset = ToolbarMenuOffset, expanded = expanded, onDismissRequest = { expanded = false; HamNoiseSettings.save() },
             modifier = Modifier.width(120.dp).heightIn(max = menuAnchor.maxHeight), containerColor = RadiolaColors.surface) {
             Text(if (mode == DemodulationMode.CW) stringResource(R.string.ui_nr_cw) else stringResource(R.string.ui_nr_voice), color = RadiolaColors.secondaryText, fontSize = 10.sp,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))

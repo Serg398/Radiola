@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -17,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sdr.ui.components.RadiolaDropdownMenu
 import com.example.sdr.ui.components.CompactMenuEntry
 import com.example.sdr.ui.components.ToolbarMenuOffset
 import com.example.sdr.ui.theme.RadiolaColors as C
@@ -57,7 +57,7 @@ internal fun <T> SidebarMenu(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (open) "▴" else "▾", color = C.primary)
         }
-        DropdownMenu(
+        RadiolaDropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
             offset = ToolbarMenuOffset,
