@@ -8,7 +8,13 @@ import org.junit.Test
 
 class EncoderDynamicsTest {
     @Test fun manualStepsKeepTheirValueAtAnySpeed() {
-        for ((step, hz) in listOf(TuningStep.KHZ_5 to 5000L, TuningStep.KHZ_9 to 9000L)) {
+        val steps = listOf(
+            TuningStep.KHZ_5 to 5_000L,
+            TuningStep.KHZ_9 to 9_000L,
+            TuningStep.KHZ_500 to 500_000L,
+            TuningStep.MHZ_1 to 1_000_000L,
+        )
+        for ((step, hz) in steps) {
             assertEquals(step, TuningStep.fromStored(step.name))
             assertEquals(hz, step.hzForSpeed(0f))
             assertEquals(hz, step.hzForSpeed(5000f))

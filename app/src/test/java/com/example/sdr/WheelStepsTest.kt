@@ -1,5 +1,6 @@
 package com.example.sdr
 
+import com.example.sdr.receiver.TuningStep
 import com.example.sdr.ui.WheelSteps
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -7,7 +8,7 @@ import org.junit.Test
 class WheelStepsTest {
     @Test fun amplifiedWheelEventsTuneOneSelectedStepEach() {
         val wheel = WheelSteps()
-        for (step in listOf(100L, 500L, 1_000L, 12_500L, 100_000L)) {
+        for (step in TuningStep.entries.mapNotNull { it.fixedHz }) {
             assertEquals(step, wheel.delta(8f, step))
             assertEquals(step, wheel.delta(1f, step))
             assertEquals(-step, wheel.delta(-8f, step))
