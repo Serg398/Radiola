@@ -3,6 +3,11 @@ package com.example.sdr.ui.components
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
 import com.example.sdr.ui.localization.optionLabel
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -71,7 +77,11 @@ internal fun SourcePlaybackControl(
     val sourceDescription = stringResource(R.string.ui_choose_source,
         if (serverSelected) serverLabel else if (source == ReceiverSource.RTL_TCP) clientLabel else selectedLabel)
     val actionLabel = optionLabel(action).uppercase(java.util.Locale.ROOT)
-    val accessDescription = stringResource(R.string.ui_usb_access)
+    val actionDescription = when (action) {
+        "ACCESS" -> stringResource(R.string.ui_usb_access)
+        "PAUSED" -> stringResource(R.string.receiver_resume)
+        else -> actionLabel
+    }
     val shape = RoundedCornerShape(4.dp)
     val warm = RadiolaColors.primary
     val muted = RadiolaColors.secondaryText
@@ -130,10 +140,21 @@ internal fun SourcePlaybackControl(
                 }
             }
         }
+        val buttonColor = if (enabled) warm else RadiolaColors.surface
+        val pulse = if (enabled && action == "PAUSED") {
+            rememberInfiniteTransition(label = "Receiver pause").animateFloat(
+                initialValue = 0f, targetValue = .30f,
+                animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                label = "Button dimming",
+            )
+        } else null
         Box(
             Modifier.weight(1f).fillMaxHeight().border(.65.dp, RadiolaColors.border.copy(alpha = .65f), shape).clip(shape)
-                .background(if (enabled) warm else RadiolaColors.surface)
-                .semantics { contentDescription = if (action == "ACCESS") accessDescription else actionLabel }
+                .drawBehind {
+                    drawRect(buttonColor)
+                    if (pulse != null) drawRect(Color.Black, alpha = pulse.value)
+                }
+                .semantics { contentDescription = actionDescription }
                 .clickable(enabled = enabled, onClick = onAction),
             contentAlignment = Alignment.Center,
         ) {

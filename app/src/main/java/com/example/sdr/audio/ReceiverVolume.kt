@@ -45,5 +45,6 @@ internal object ReceiverVolume {
         preferences.edit { putInt("percent", percent).putInt("previous", previous) }
     }
 
-    fun outputGain(replaced: Boolean) = if (replaced) 0f else gain
+    @Volatile var playingRecording = false
+    fun outputGain(replaced: Boolean) = if (replaced || playingRecording) 0f else gain
 }

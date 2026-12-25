@@ -36,12 +36,13 @@ import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.ui.theme.RadiolaColors
 
 @Composable
-internal fun OnlineServerInformation(sourceName: String, name: String, session: OnlineReceiverSession, startError: String?, listOnly: Boolean, modifier: Modifier = Modifier) {
+internal fun OnlineServerInformation(sourceName: String, name: String, session: OnlineReceiverSession, startError: String?, listOnly: Boolean, paused: Boolean, modifier: Modifier = Modifier) {
     val reconnecting = session.reconnecting
     val failed = startError != null || session.state == ReceiverConnectionState.Error
     val status = when {
         failed -> "DISCONNECTED"
         reconnecting -> "RECONNECTING…"
+        paused -> "PAUSED"
         session.state == ReceiverConnectionState.Connected -> "LIVE"
         session.state == ReceiverConnectionState.Connecting -> "CONNECTING…"
         else -> "OFFLINE"

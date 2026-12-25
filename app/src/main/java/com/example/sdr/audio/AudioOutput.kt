@@ -126,7 +126,8 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     samples.fill(0); samples.size
                 }
                 if (count == 0) { Thread.sleep(4); continue }
-                val gain = ReceiverVolume.outputGain(muted())
+                val replaced = muted()
+                val gain = ReceiverVolume.outputGain(replaced)
                 if (gain != trackGain) {
                     track.setVolume(gain)
                     trackGain = gain
@@ -154,6 +155,7 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     }
                     if (written == 0) { if (playing) playbackHead(); Thread.sleep(2); continue }
                     if (syncToPlayback) playedPcm.record(writtenFrames, decoderSamples, offset / 2, written / 2)
+                    if (receiving && !replaced) RadioRecording.offer(audible, offset, written, 48000, 2)
                     offset += written; writtenFrames += written / 2
                     if (!playing && writtenFrames >= 960) {
                         try { output!!.play(); playing = true }
@@ -189,12 +191,14 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
         return request.await(300, TimeUnit.MILLISECONDS)
     }
     @Synchronized fun setReceiving(enabled: Boolean) {
+        if (!enabled && active?.receiving == true) RadioRecording.endStream()
         if (enabled) active?.receivingSince = SystemClock.elapsedRealtime()
         active?.receiving = enabled
         flushForModeChange()
     }
     @Synchronized fun stop() {
         val run = active ?: return
+        if (run.receiving) RadioRecording.endStream()
         run.receiving = false; run.running = false
         run.thread.interrupt(); run.thread.join(1000)
         check(!run.thread.isAlive) { "Audio worker did not stop" }

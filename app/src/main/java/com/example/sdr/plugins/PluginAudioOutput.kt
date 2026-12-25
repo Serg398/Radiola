@@ -66,6 +66,7 @@ internal class PluginAudioOutput {
     private fun playback() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         var track: AudioTrack? = null
+        var playbackMuted = false
         var rate = 0; var channels = 0; var activeGeneration = -1L
         try {
             while (running) {
@@ -89,6 +90,11 @@ internal class PluginAudioOutput {
                     check(track.state == AudioTrack.STATE_INITIALIZED) { "Plugin audio initialization failed" }
                     activeGeneration = -1
                 }
+                val muted = com.example.sdr.audio.ReceiverVolume.playingRecording
+                if (muted != playbackMuted || activeGeneration == -1L) {
+                    track.setVolume(if (muted) 0f else 1f)
+                    playbackMuted = muted
+                }
                 if (activeGeneration != entry.generation) {
                     track.pause(); track.flush(); track.play(); activeGeneration = entry.generation
                 }
@@ -100,7 +106,11 @@ internal class PluginAudioOutput {
                     if (written == 0) {
                         check(android.os.SystemClock.elapsedRealtime() - lastProgress < 1000) { "Plugin audio output stalled" }
                         Thread.sleep(2)
-                    } else { offset += written; lastProgress = android.os.SystemClock.elapsedRealtime() }
+                    } else {
+                        com.example.sdr.audio.RadioRecording.offer(packet.samples, offset, written, rate, channels)
+                        offset += written
+                        lastProgress = android.os.SystemClock.elapsedRealtime()
+                    }
                 }
             }
         } catch (_: InterruptedException) {

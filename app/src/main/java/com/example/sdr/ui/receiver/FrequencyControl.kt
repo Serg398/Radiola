@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
@@ -67,6 +69,7 @@ import java.util.Locale
 private val FavoriteStarWidth = 32.dp
 private val FrequencyGap = 2.dp
 private val FrequencyUnitRowHeight = 18.dp
+private val ActionOuterPadding = ReceiverHeaderHeight / 2 - FrequencyUnitRowHeight
 private val FrequencyStyle = TextStyle(
     fontSize = 52.sp, fontWeight = FontWeight.Light, fontFeatureSettings = "tnum",
     lineHeight = 1.em,
@@ -79,6 +82,7 @@ private val RoundingStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp)
 internal fun FrequencyControl(
     tunedHz: Long, activeInput: String, editingFrequency: Boolean,
     changeInput: (String) -> Unit, applyInput: () -> Boolean,
+    receiving: Boolean, mode: String,
     onEditingChange: (Boolean) -> Unit, step: (Long) -> Unit, modifier: Modifier = Modifier, inputError: String? = null, tuningStep: TuningStep = TuningStep.AUTO, favorite: Boolean = false, favoriteEnabled: Boolean = true, onFavorite: () -> Unit = {}, onRemoveFavorite: () -> Unit = {},
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -99,11 +103,11 @@ internal fun FrequencyControl(
         val roundingHz = tuningStep.fixedHz ?: 1_000L
         val snapLabel = "\u2248${tuningStep.shortLabel(roundingHz)}"
         val roundDescription = stringResource(R.string.ui_round_frequency, tuningStep.shortLabel(roundingHz))
-        val snapLabelWidth = remember(textMeasurer, snapLabel) {
-            textMeasurer.measure(snapLabel, RoundingStyle, softWrap = false).size.width
+        val snapLayout = remember(textMeasurer, snapLabel) {
+            textMeasurer.measure(snapLabel, RoundingStyle, softWrap = false)
         }
-        val unitsWidth = if (editingFrequency) 32.dp else maxOf(32.dp, with(LocalDensity.current) { snapLabelWidth.toDp() } + 2.dp)
-        val starSize = (maxWidth * .065f).coerceIn(20.dp, 26.dp)
+        val unitsWidth = if (editingFrequency) 32.dp else maxOf(32.dp, with(LocalDensity.current) { snapLayout.size.width.toDp() } + 2.dp)
+        val starSize = (maxWidth * .065f).coerceIn(20.dp, 26.dp) - 3.dp
         val available = maxWidth - unitsWidth - FavoriteStarWidth - FrequencyGap * 2
         val density = LocalDensity.current
         val scale = with(density) {
@@ -197,10 +201,11 @@ internal fun FrequencyControl(
                 }
             }
             if (!editingFrequency) {
-                FavoriteStar(
-                    favorite, favoriteEnabled, tunedHz, onFavorite, onRemoveFavorite,
-                    iconSize = starSize,
-                )
+                Column(Modifier.width(FavoriteStarWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                    FavoriteStar(favorite, favoriteEnabled, tunedHz, onFavorite, onRemoveFavorite, starSize,
+                        baselineFromCenter = snapLayout.firstBaseline - snapLayout.size.height / 2f)
+                    RecordButton(receiving, tunedHz, mode, ActionOuterPadding, FrequencyUnitRowHeight)
+                }
             }
         }
     }
@@ -210,7 +215,7 @@ internal fun FrequencyControl(
 @Composable
 private fun FavoriteStar(
     favorite: Boolean, enabled: Boolean, frequencyHz: Long,
-    onClick: () -> Unit, onRemove: () -> Unit, iconSize: Dp,
+    onClick: () -> Unit, onRemove: () -> Unit, iconSize: Dp, baselineFromCenter: Float,
 ) {
     val click by rememberUpdatedState(onClick)
     val remove by rememberUpdatedState(onRemove)
@@ -219,7 +224,7 @@ private fun FavoriteStar(
     val deleteDescription = stringResource(R.string.ui_delete_favorite_access)
     var pressed by remember { mutableStateOf(false) }
     val tint = if (favorite || pressed) RadiolaColors.primary else RadiolaColors.secondaryText
-    Box(Modifier.width(FavoriteStarWidth).height(40.dp)
+    Box(Modifier.fillMaxWidth()
         .semantics {
             role = Role.Button
             contentDescription = actionDescription
@@ -247,8 +252,8 @@ private fun FavoriteStar(
                 },
                 onTap = { if (!held) click() },
             )
-        }, contentAlignment = Alignment.Center) {
-        Spacer(Modifier.size(iconSize).drawWithCache {
+        }.padding(top = ActionOuterPadding).height(FrequencyUnitRowHeight), contentAlignment = Alignment.Center) {
+        Spacer(Modifier.requiredSize(iconSize).drawWithCache {
             val u = size.minDimension / 24f
             val star = Path().apply {
                 moveTo(12f * u, 2f * u)
@@ -264,6 +269,9 @@ private fun FavoriteStar(
                 close()
             }
             val outline = Stroke(1.6f * u, join = StrokeJoin.Round)
+            // Align the bottom tips, including their rounded stroke, with the rounding label.
+            val bottom = star.getBounds().bottom + outline.width / 2
+            star.translate(Offset(0f, size.height / 2 + baselineFromCenter - bottom))
             val color = if (favorite || enabled) tint else tint.copy(alpha = .4f)
             onDrawBehind {
                 if (favorite) drawPath(star, color)

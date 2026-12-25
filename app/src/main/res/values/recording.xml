@@ -1,0 +1,20 @@
+<resources>
+    <string name="record_start">Record audio</string>
+    <string name="record_stop">Stop recording</string>
+    <string name="record_permission">Storage access is required to save recordings</string>
+    <string name="record_saved">Recording saved · Music/Radiola/%1$s</string>
+    <string name="record_partial">Recording interrupted. Saved · Music/Radiola/%1$s</string>
+    <string name="record_error">Could not save recording</string>
+    <string name="ui_recordings">Recordings</string>
+    <string name="record_play">Play recording</string>
+    <string name="record_pause">Pause</string>
+    <string name="record_empty">No recordings yet</string>
+    <string name="record_access">Allow access to recordings</string>
+    <string name="record_list_error">Could not load recordings</string>
+    <string name="record_play_error">Could not play recording</string>
+    <string name="record_date">Date</string>
+    <string name="record_time">Time</string>
+    <string name="record_duration">Duration</string>
+    <string name="receiver_paused">Paused</string>
+    <string name="receiver_resume">Return to live audio</string>
+</resources>

@@ -219,6 +219,8 @@ internal fun ReceiverScreen(
     val visibleSpanHz = (captureSpanHz / effectiveZoom).roundToInt().coerceAtLeast(1)
     LaunchedEffect(webSession, radio.receiverSquelch) { webSession.squelchSetting = radio.receiverSquelch }
     val receiving = uiState.receiving
+    val recordingPlayer = if (selected == "Recordings") rememberRecordingPlayer(receiving) else null
+    val pausedForPlayback = receiving && recordingPlayer?.playing == true
     val pluginPlayable = com.example.sdr.plugins.canRunAudioPlugin(
         plugin, source, receiving,
     )
@@ -303,12 +305,13 @@ internal fun ReceiverScreen(
                 if (!serverMode) {
                 if (remote) {
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
-                        webSdrReceiverName, webSession, online.startError, listOnly = kiwi,
+                        webSdrReceiverName, webSession, online.startError, listOnly = kiwi, paused = pausedForPlayback,
                         modifier = if (kiwi && webSdrReceiverUrl != null)
                             Modifier.clickable(onClickLabel = stringResource(R.string.kiwi_settings)) { accessSettings = true }
                         else Modifier)
                 } else GainPanel(radio.receiverGain, radio.gainSteps, controls.onReceiverGainChange, Modifier.width(164.dp))
                 FrequencyControl(tunedHz, activeInput, editingFrequency, changeInput, applyInput,
+                    receiving = receiving, mode = activeMode.name,
                     inputError = if (remote) remoteInputError else radio.frequencyInputError,
                     onEditingChange = { editingFrequency = it }, step = {
                         encoderBrakeRequest++
@@ -341,7 +344,7 @@ internal fun ReceiverScreen(
                         },
                         connected = if (serverMode) usbServer.state.phase in listOf(com.example.sdr.sources.rtltcp.UsbServerPhase.LISTENING, com.example.sdr.sources.rtltcp.UsbServerPhase.CONNECTED)
                             else if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else device.connected && device.permitted,
-                        action = if (serverMode) {
+                        action = if (pausedForPlayback) "PAUSED" else if (serverMode) {
                             if (usbServer.state.phase == com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING) "STOPPING" else if (usbServer.active) "STOP" else "START"
                         } else if (remote) {
                             if (online.pending) "CANCEL" else when (webSession.state) {
@@ -355,7 +358,9 @@ internal fun ReceiverScreen(
                             else !usbServer.active && (if (remote) webSdrReceiverUrl != null || webSession.active || online.pending
                             else ((!streamPending && (device.connected || rtlTcp)) || starting || rtlTcpReconnecting)),
                         onAction = {
-                        if (serverMode) {
+                        if (pausedForPlayback) {
+                            recordingPlayer.pause()
+                        } else if (serverMode) {
                             if (usbServer.active) usbServer.stop()
                             else { controls.onPlaybackStart(); usbServer.start() }
                         } else if (remote) {
@@ -444,6 +449,8 @@ internal fun ReceiverScreen(
                         tuningStep = radio.tuningStep, onStepChange = controls.onTuningStepChange,
                         onClose = { selected = "Receiver" }
                     )
+                } else if (recordingPlayer != null) {
+                    RecordingsPanel(recordingPlayer)
                 } else if (selected == "Favorites") {
                     FavoritesPanel(presentation, onEdit = { favoriteEditor = it }, onClose = { selected = "Receiver" }, usbConnected = device.connected,
                         onActivate = { if (usbServer.active) usbServer.stop(); serverMode = false })

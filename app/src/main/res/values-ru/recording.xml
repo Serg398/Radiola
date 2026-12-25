@@ -1,0 +1,20 @@
+<resources>
+    <string name="record_start">Записать эфир</string>
+    <string name="record_stop">Остановить запись</string>
+    <string name="record_permission">Для сохранения записи нужен доступ к хранилищу</string>
+    <string name="record_saved">Запись сохранена · Music/Radiola/%1$s</string>
+    <string name="record_partial">Запись прервана. Сохранено · Music/Radiola/%1$s</string>
+    <string name="record_error">Не удалось сохранить запись эфира</string>
+    <string name="ui_recordings">Записи</string>
+    <string name="record_play">Воспроизвести запись</string>
+    <string name="record_pause">Пауза</string>
+    <string name="record_empty">Записей пока нет</string>
+    <string name="record_access">Разрешить доступ к записям</string>
+    <string name="record_list_error">Не удалось загрузить записи</string>
+    <string name="record_play_error">Не удалось воспроизвести запись</string>
+    <string name="record_date">Дата</string>
+    <string name="record_time">Время</string>
+    <string name="record_duration">Длительность</string>
+    <string name="receiver_paused">Пауза</string>
+    <string name="receiver_resume">Вернуться к эфиру</string>
+</resources>

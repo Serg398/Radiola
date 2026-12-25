@@ -77,7 +77,7 @@ internal fun Sidebar(selected: String, onSelect: (String) -> Unit) {
                 modifier = Modifier.alpha(labelAlpha), color = RadiolaColors.primary, fontSize = 18.sp,
                 fontWeight = FontWeight.Light, letterSpacing = 0.3.sp, maxLines = 1)
         }
-        listOfNotNull("Receiver", "Favorites",
+        listOfNotNull("Receiver", "Favorites", "Recordings",
             "Plugins".takeIf { com.example.sdr.BuildConfig.PLUGINS_ENABLED }, "Settings").forEach { name ->
             val active = selected == name
             val displayName = optionLabel(name)
@@ -129,6 +129,9 @@ private fun SidebarIcon(name: String, tint: Color) {
                     close()
                 }
                 drawPath(star, tint, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            } else if (name == "Recordings") {
+                drawCircle(tint, 9.5f * unit, style = Stroke(stroke))
+                drawCircle(tint, 4f * unit)
             } else {
                 val gear = Path().apply {
                     // Eight rounded teeth, with the same visual bounds as the receiver icon.

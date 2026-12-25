@@ -148,7 +148,8 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
                 for (i in playbackSamples.indices) scratch[i] = (playbackSamples[i] * .65536f).toInt().toShort()
                 val gateOpen = gate.process(scratch, block.samples.size, rate, squelchSetting(), block.signalDbm)
                 val audible = noiseReduction.process(scratch, block.samples.size, rate, 1, noiseModel())
-                val gain = ReceiverVolume.outputGain(plugins?.replacesReceiverAudio == true)
+                val replaced = plugins?.replacesReceiverAudio == true
+                val gain = ReceiverVolume.outputGain(replaced)
                 if (gain != trackGain) {
                     track!!.setVolume(gain)
                     trackGain = gain
@@ -173,6 +174,7 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
                         gateTimeline.record(written, if (gateOpen) 1f else 0f)
                     }
                     if (needsPlayedPcm()) playedPcm.record(written, block.samples, offset, count)
+                    if (!replaced) RadioRecording.offer(audible, offset, count, rate, 1)
                     offset += count; written += count
                     if (!playing && (queuedTrackMs() >= buffer.targetMs ||
                         SystemClock.elapsedRealtime() - prebufferAt >= 250)) { track!!.play(); playing = true }
@@ -184,6 +186,9 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
             // close() interrupts waits and write recovery.
         } catch (error: Exception) {
             if (running) onError(error.message ?: "Audio output failed")
-        } finally { release() }
+        } finally {
+            RadioRecording.endStream()
+            release()
+        }
     }
 }
