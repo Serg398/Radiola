@@ -16,6 +16,14 @@ class FrequencyAxisTest {
         assertNull(FrequencyAxis.create(band, listOf(12000L..15000L)))
     }
 
+    @Test fun fullyMaskedOrTooNarrowIsNotAnUnrestrictedBand() {
+        for (mask in listOf(0L..10000L, 50L..9900L)) {
+            val blocked = requireNotNull(FrequencyAxis.create(band, listOf(mask)))
+            assertTrue(blocked.bands.isEmpty())
+            assertFalse(blocked.contains(5000))
+        }
+    }
+
     @Test fun mergedMasksKeepReceiverNameAndExactEdges() {
         assertTrue(axis.bands.all { it.name == "Kiwi SDR" })
         assertEquals(listOf(0L..1999L, 5000L..6999L, 7500L..10000L), axis.bands.map { it.lowHz..it.highHz })

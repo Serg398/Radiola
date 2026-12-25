@@ -1,6 +1,10 @@
 package com.example.sdr
 
 import android.content.ContextWrapper
+import android.os.Build
+import android.provider.MediaStore
+import com.example.sdr.audio.RadioRecording
+import java.util.UUID
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverConnectionState
@@ -46,6 +50,8 @@ class KiwiSessionTest {
         val water = AtomicReference<WebSocket>()
         val timer = Executors.newSingleThreadScheduledExecutor()
         val server = MockWebServer()
+        val mode = "TEST" + UUID.randomUUID().toString().replace("-", "")
+        val testRecording = Build.VERSION.SDK_INT >= 29
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
@@ -88,18 +94,30 @@ class KiwiSessionTest {
             val previous = water.get()
             previous.send(masks)
             await("mask applied") { session.favoriteReady && !session.accepts(1000000) }
-            main { session.tune(7100000) }
+            main {
+                session.tune(7100000)
+                if (testRecording) RadioRecording.start(target, 7100000, mode)
+            }
             assertTrue(sound.getAndSet(null).close(1001, "restarting"))
             await("new waterfall") { water.get() !== previous }
             water.get().send(masks)
-            await("session resumed") { session.favoriteReady }
+            await("session resumed") { session.favoriteReady && session.state == ReceiverConnectionState.Connected }
             main {
                 assertEquals(7100000L, session.frequencyHz)
                 assertFalse(session.accepts(1000000))
+                if (testRecording) assertTrue(RadioRecording.active)
             }
+            water.get().send("""MSG mkr=[{"t":4},{"fl":65264,"f":15000,"lo":-15000000,"hi":15000000}]""".encodeUtf8())
+            await("fully masked receiver rejected") { session.state == ReceiverConnectionState.Error }
+            main { assertEquals("Kiwi no available frequencies", session.error) }
         } finally {
             timer.shutdownNow()
             main { session.disconnect() }
+            if (testRecording) {
+                await("recording finalized") { !RadioRecording.active && !RadioRecording.saving }
+                target.contentResolver.delete(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    MediaStore.Audio.Media.DISPLAY_NAME + " LIKE ?", arrayOf("%$mode.m4a"))
+            }
             server.shutdown()
             prefs.edit().clear().commit()
         }

@@ -187,7 +187,6 @@ internal class WebSdrAudioOutput(private val onPlaying: () -> Unit, private val 
         } catch (error: Exception) {
             if (running) onError(error.message ?: "Audio output failed")
         } finally {
-            RadioRecording.endStream()
             release()
         }
     }

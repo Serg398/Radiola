@@ -48,13 +48,15 @@ import com.example.sdr.audio.Recording
 import com.example.sdr.audio.RecordingPlayer
 import com.example.sdr.audio.recordings
 import com.example.sdr.ui.theme.RadiolaColors as C
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.catch
 
 @Composable
-internal fun rememberRecordingPlayer(receiving: Boolean): RecordingPlayer {
+internal fun rememberRecordingPlayer(receiverHasFocus: Boolean): RecordingPlayer {
     val context = LocalContext.current
-    val player = remember(receiving, context) { RecordingPlayer(context.applicationContext, receiving) }
+    val scope = rememberCoroutineScope()
+    val player = remember(context, scope) { RecordingPlayer(context.applicationContext, scope) }
+    LaunchedEffect(player, receiverHasFocus) { player.receiverFocusChanged(receiverHasFocus) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, player) {
         val observer = LifecycleEventObserver { _, event ->
@@ -244,13 +246,24 @@ private fun PlaybackProgress(player: RecordingPlayer, expanded: Boolean) {
     // Keep the outgoing row on its own timeline while the next file starts.
     val duration = remember { player.duration }
     var position by remember { mutableIntStateOf(player.position) }
+    var drawPosition by remember { mutableFloatStateOf(position.toFloat()) }
     var drag by remember { mutableStateOf<Float?>(null) }
     val playing = expanded && player.playing
-    LaunchedEffect(player, playing) {
-        while (playing) {
-            player.updatePosition()
-            position = player.position
-            delay(250)
+    LaunchedEffect(player, expanded, playing, drag != null) {
+        if (!expanded || drag != null) return@LaunchedEffect
+        position = player.position
+        drawPosition = position.toFloat()
+        if (!playing) return@LaunchedEffect
+        val clock = PlaybackClock(position)
+        while (isActive) {
+            withFrameMillis { now ->
+                if (clock.needsSample(now)) {
+                    player.updatePosition()
+                    position = player.position
+                    clock.sync(now, position)
+                }
+                drawPosition = clock.positionAt(now).coerceAtMost(duration.toFloat())
+            }
         }
     }
     val current = drag ?: position.toFloat()
@@ -272,9 +285,9 @@ private fun PlaybackProgress(player: RecordingPlayer, expanded: Boolean) {
             },
             // Let Slider handle gestures and semantics. Draw all three parts on one axis.
             thumb = { Spacer(Modifier.size(thumbSize)) },
-            track = { state ->
+            track = { _ ->
                 Canvas(Modifier.fillMaxWidth().height(thumbSize)) {
-                    val fraction = (state.value / duration).coerceIn(0f, 1f)
+                    val fraction = ((drag ?: drawPosition) / duration).coerceIn(0f, 1f)
                     val start = Offset(0f, center.y)
                     val end = Offset(size.width, center.y)
                     val handle = Offset(size.width * fraction, center.y)

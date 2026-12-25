@@ -47,6 +47,7 @@ private fun Resources.receiverMessage(value: String): String {
         "Profile change timed out" -> getString(R.string.ui_profile_timeout)
         "Cannot reach OpenWebRX" -> getString(R.string.ui_cannot_reach_openwebrx)
         "Kiwi credential redirect" -> getString(R.string.kiwi_redirect)
+        "Kiwi no available frequencies" -> getString(R.string.kiwi_no_frequencies)
         "Kiwi password required" -> getString(R.string.kiwi_password)
         "Kiwi connection rejected" -> getString(R.string.kiwi_rejected)
         "Server is busy" -> getString(R.string.ui_server_busy)

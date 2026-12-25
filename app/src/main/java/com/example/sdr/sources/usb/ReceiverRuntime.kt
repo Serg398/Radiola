@@ -77,7 +77,8 @@ class ReceiverRuntime(private val context: Context) {
     }
 
     private var visible = 0
-    private var focusHeld = false
+    internal var focusHeld by mutableStateOf(false)
+        private set
     private var lastMetricsAt = 0L
     var onIdle: (() -> Unit)? = null
     internal var serviceOwner: Any? = null
@@ -190,6 +191,7 @@ class ReceiverRuntime(private val context: Context) {
     }
     fun stop(error: String? = null) {
         pendingStart = null; pendingTcpStart = null
+        if (focusHeld || tcpReconnecting) com.example.sdr.audio.RadioRecording.stop()
         val cancelling = tcpReconnecting
         clearTcpRetry()
         session.stop(error, cancelRetry = cancelling)
@@ -214,8 +216,10 @@ class ReceiverRuntime(private val context: Context) {
         }
         if (stateChanged && value.state in listOf(ReceiverState.Idle, ReceiverState.Error)) {
             rds = RdsInformation()
+            val retry = tcpReconnecting && serviceOwner != null && value.failure?.retryable == true
+            if (!retry && (focusHeld || tcpReconnecting)) com.example.sdr.audio.RadioRecording.stop()
             if (focusHeld) { audioManager.abandonAudioFocusRequest(focus); focusHeld = false }
-            if (tcpReconnecting && serviceOwner != null && value.failure?.retryable == true) {
+            if (retry) {
                 handler.removeCallbacks(retryTcp)
                 handler.postDelayed(retryTcp, tcpBackoff.nextDelayMs())
             } else {

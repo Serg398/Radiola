@@ -66,7 +66,7 @@ internal class PluginAudioOutput {
     private fun playback() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         var track: AudioTrack? = null
-        var playbackMuted = false
+        var trackGain = -1f
         var rate = 0; var channels = 0; var activeGeneration = -1L
         try {
             while (running) {
@@ -90,10 +90,10 @@ internal class PluginAudioOutput {
                     check(track.state == AudioTrack.STATE_INITIALIZED) { "Plugin audio initialization failed" }
                     activeGeneration = -1
                 }
-                val muted = com.example.sdr.audio.ReceiverVolume.playingRecording
-                if (muted != playbackMuted || activeGeneration == -1L) {
-                    track.setVolume(if (muted) 0f else 1f)
-                    playbackMuted = muted
+                val gain = com.example.sdr.audio.ReceiverVolume.outputGain(replaced = false)
+                if (gain != trackGain || activeGeneration == -1L) {
+                    track.setVolume(gain)
+                    trackGain = gain
                 }
                 if (activeGeneration != entry.generation) {
                     track.pause(); track.flush(); track.play(); activeGeneration = entry.generation

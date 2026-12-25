@@ -19,6 +19,7 @@ internal enum class KiwiFailure(val description: String, val retryable: Boolean 
     CREDENTIAL_REDIRECT("Kiwi credential redirect"),
     REJECTED("Kiwi connection rejected"),
     BUSY("Server is busy"),
+    NO_BANDS("Kiwi no available frequencies"),
     CLOSED("Connection closed", true),
     NETWORK("Connection failed", true)
 }
@@ -85,8 +86,12 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
             } },
             onAxis = { axis -> post {
                 handler.removeCallbacks(maskTimeout)
-                applyAxis(axis)
-                masksReady = true
+                if (axis != null && axis.segments.isEmpty()) {
+                    stopWith(KiwiFailure.NO_BANDS)
+                } else {
+                    applyAxis(axis)
+                    masksReady = true
+                }
             } },
             onRow = row, access = servers.access(sourceUrl),
             onFailure = { reason ->

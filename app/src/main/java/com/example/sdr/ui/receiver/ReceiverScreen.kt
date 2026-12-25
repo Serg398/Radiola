@@ -59,6 +59,7 @@ import com.example.sdr.receiver.offsetForBandwidth
 import com.example.sdr.ui.components.BandwidthControl
 import com.example.sdr.ui.components.LocalBandControl
 import com.example.sdr.ui.components.ModeControl
+import com.example.sdr.ui.components.PlaybackAction
 import com.example.sdr.ui.components.SourcePlaybackControl
 import com.example.sdr.ui.components.WebSdrBandControl
 import com.example.sdr.ui.map.ServerBrowser
@@ -219,7 +220,7 @@ internal fun ReceiverScreen(
     val visibleSpanHz = (captureSpanHz / effectiveZoom).roundToInt().coerceAtLeast(1)
     LaunchedEffect(webSession, radio.receiverSquelch) { webSession.squelchSetting = radio.receiverSquelch }
     val receiving = uiState.receiving
-    val recordingPlayer = if (selected == "Recordings") rememberRecordingPlayer(receiving) else null
+    val recordingPlayer = if (selected == "Recordings") rememberRecordingPlayer(presentation.receiverHasFocus) else null
     val pausedForPlayback = receiving && recordingPlayer?.playing == true
     val pluginPlayable = com.example.sdr.plugins.canRunAudioPlugin(
         plugin, source, receiving,
@@ -344,15 +345,22 @@ internal fun ReceiverScreen(
                         },
                         connected = if (serverMode) usbServer.state.phase in listOf(com.example.sdr.sources.rtltcp.UsbServerPhase.LISTENING, com.example.sdr.sources.rtltcp.UsbServerPhase.CONNECTED)
                             else if (remote) webSession.state == ReceiverConnectionState.Connected else if (rtlTcp) streaming else device.connected && device.permitted,
-                        action = if (pausedForPlayback) "PAUSED" else if (serverMode) {
-                            if (usbServer.state.phase == com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING) "STOPPING" else if (usbServer.active) "STOP" else "START"
-                        } else if (remote) {
-                            if (online.pending) "CANCEL" else when (webSession.state) {
-                                ReceiverConnectionState.Connecting -> "CANCEL"
-                                ReceiverConnectionState.Connected -> "DISCONNECT"
-                                else -> "CONNECT"
+                        action = when {
+                            pausedForPlayback -> PlaybackAction.PAUSED
+                            serverMode -> when {
+                                usbServer.state.phase == com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING -> PlaybackAction.STOPPING
+                                usbServer.active -> PlaybackAction.STOP
+                                else -> PlaybackAction.START
                             }
-                        } else if (rtlTcpReconnecting) "CANCEL" else if (streaming || starting) "STOP" else if (streamPending) "STOPPING" else if (!device.permitted && !rtlTcp) "ACCESS" else "START",
+                            remote && (online.pending || webSession.state == ReceiverConnectionState.Connecting) -> PlaybackAction.CANCEL
+                            remote && webSession.state == ReceiverConnectionState.Connected -> PlaybackAction.DISCONNECT
+                            remote -> PlaybackAction.CONNECT
+                            rtlTcpReconnecting -> PlaybackAction.CANCEL
+                            streaming || starting -> PlaybackAction.STOP
+                            streamPending -> PlaybackAction.STOPPING
+                            !device.permitted && !rtlTcp -> PlaybackAction.ACCESS
+                            else -> PlaybackAction.START
+                        },
                         enabled = if (serverMode) usbServer.state.phase != com.example.sdr.sources.rtltcp.UsbServerPhase.STOPPING &&
                             (usbServer.active || usbServer.state.addresses.isNotEmpty())
                             else !usbServer.active && (if (remote) webSdrReceiverUrl != null || webSession.active || online.pending

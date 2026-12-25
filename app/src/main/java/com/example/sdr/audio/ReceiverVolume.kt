@@ -45,6 +45,13 @@ internal object ReceiverVolume {
         preferences.edit { putInt("percent", percent).putInt("previous", previous) }
     }
 
-    @Volatile var playingRecording = false
-    fun outputGain(replaced: Boolean) = if (replaced || playingRecording) 0f else gain
+    // Only the player that took over the output may release it.
+    @Volatile private var playbackOwner: Any? = null
+
+    fun acquireOutput(owner: Any) { playbackOwner = owner }
+    fun releaseOutput(owner: Any) {
+        if (playbackOwner === owner) playbackOwner = null
+    }
+
+    fun outputGain(replaced: Boolean) = if (replaced || playbackOwner != null) 0f else gain
 }

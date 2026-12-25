@@ -8,6 +8,7 @@ internal class FrequencyAxis private constructor(val fullBand: ReceiverBand, val
     }
 
     fun nearestIndex(hz: Long): Int {
+        check(segments.isNotEmpty()) { "Receiver has no usable interval" }
         val index = segments.binarySearch { range ->
             when {
                 hz < range.first -> 1
@@ -25,9 +26,10 @@ internal class FrequencyAxis private constructor(val fullBand: ReceiverBand, val
         }
     }
 
-    fun contains(hz: Long) = hz in segments[nearestIndex(hz)]
+    fun contains(hz: Long) = segments.isNotEmpty() && hz in segments[nearestIndex(hz)]
 
     companion object {
+        /** Null means unrestricted. An empty axis means no usable frequencies. */
         fun create(band: ReceiverBand, masks: List<LongRange>): FrequencyAxis? {
             val result = mutableListOf<LongRange>()
             var first = band.lowHz
@@ -42,7 +44,7 @@ internal class FrequencyAxis private constructor(val fullBand: ReceiverBand, val
             }
             if (first == band.lowHz) return null
             append(band.highHz)
-            return if (result.isEmpty()) null else FrequencyAxis(band, result)
+            return FrequencyAxis(band, result)
         }
     }
 }

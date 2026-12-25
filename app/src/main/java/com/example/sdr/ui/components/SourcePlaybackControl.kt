@@ -2,7 +2,6 @@ package com.example.sdr.ui.components
 
 import com.example.sdr.R
 import androidx.compose.ui.res.stringResource
-import com.example.sdr.ui.localization.optionLabel
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -53,13 +52,24 @@ internal fun AdaptiveButtonLabel(
     )
 }
 
+internal enum class PlaybackAction(val label: Int) {
+    CONNECT(R.string.ui_connect),
+    DISCONNECT(R.string.ui_disconnect),
+    START(R.string.ui_start),
+    STOP(R.string.ui_stop),
+    CANCEL(R.string.ui_cancel_short),
+    STOPPING(R.string.ui_stopping),
+    ACCESS(R.string.ui_access),
+    PAUSED(R.string.receiver_paused),
+}
+
 @Composable
 internal fun SourcePlaybackControl(
     source: ReceiverSource,
     onSourceChange: (ReceiverSource) -> Unit,
     onInternetSelect: () -> Unit,
     connected: Boolean,
-    action: String,
+    action: PlaybackAction,
     enabled: Boolean,
     onAction: () -> Unit,
     serverSelected: Boolean = false,
@@ -76,10 +86,10 @@ internal fun SourcePlaybackControl(
     val serverLabel = stringResource(R.string.ui_rtl_tcp_server_source)
     val sourceDescription = stringResource(R.string.ui_choose_source,
         if (serverSelected) serverLabel else if (source == ReceiverSource.RTL_TCP) clientLabel else selectedLabel)
-    val actionLabel = optionLabel(action).uppercase(java.util.Locale.ROOT)
+    val actionLabel = stringResource(action.label).uppercase(java.util.Locale.ROOT)
     val actionDescription = when (action) {
-        "ACCESS" -> stringResource(R.string.ui_usb_access)
-        "PAUSED" -> stringResource(R.string.receiver_resume)
+        PlaybackAction.ACCESS -> stringResource(R.string.ui_usb_access)
+        PlaybackAction.PAUSED -> stringResource(R.string.receiver_resume)
         else -> actionLabel
     }
     val shape = RoundedCornerShape(4.dp)
@@ -141,7 +151,7 @@ internal fun SourcePlaybackControl(
             }
         }
         val buttonColor = if (enabled) warm else RadiolaColors.surface
-        val pulse = if (enabled && action == "PAUSED") {
+        val pulse = if (enabled && action == PlaybackAction.PAUSED) {
             rememberInfiniteTransition(label = "Receiver pause").animateFloat(
                 initialValue = 0f, targetValue = .30f,
                 animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),

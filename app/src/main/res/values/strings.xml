@@ -328,4 +328,5 @@
     <string name="meter_show_signal">Show S-meter</string>
     <string name="meter_mute">Mute audio</string>
     <string name="meter_unmute">Unmute audio</string>
+    <string name="kiwi_no_frequencies">No available frequencies on this receiver</string>
 </resources>

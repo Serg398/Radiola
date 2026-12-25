@@ -328,4 +328,5 @@
     <string name="meter_show_signal">Показать S-метр</string>
     <string name="meter_mute">Выключить звук</string>
     <string name="meter_unmute">Включить звук</string>
+    <string name="kiwi_no_frequencies">На этом сервере нет доступных частот</string>
 </resources>

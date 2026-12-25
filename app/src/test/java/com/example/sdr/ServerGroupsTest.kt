@@ -1,6 +1,9 @@
 package com.example.sdr
 
 import com.example.sdr.sources.websdr.ServerGroups
+import com.example.sdr.ui.map.ServerFilter
+import com.example.sdr.ui.map.serverFilters
+import com.example.sdr.ui.map.serverSites
 import com.example.sdr.sources.DirectorySnapshot
 import com.example.sdr.sources.DirectoryState
 import com.example.sdr.sources.InternetServer
@@ -26,6 +29,20 @@ class ServerGroupsTest {
         val groups = ServerGroups(servers, setOf(servers[3].key, "missing", servers[1].key))
         assertEquals(listOf("b", "d"), groups.favorites.map { it.name })
         assertEquals(listOf("b", "d", "a", "c"), groups.ordered.map { it.name })
+    }
+
+    @Test fun mapFiltersKeepFavoritesFirstAndGroupOnlyVisibleServers() {
+        val kiwi = servers[0].copy(source = ReceiverSource.KIWI_SDR)
+        val rx = servers[1].copy(source = ReceiverSource.OPEN_WEB_RX)
+        val own = servers[2].copy(lat = Float.NaN)
+        val groups = ServerGroups(listOf(rx, own, kiwi), setOf(kiwi.key))
+        val views = serverFilters(groups, listOf(own))
+        assertEquals(listOf(kiwi, rx), serverSites(views.getValue(ServerFilter.ALL)).single())
+        assertEquals(listOf(kiwi), views[ServerFilter.FAVORITES])
+        assertEquals(listOf(kiwi), views[ServerFilter.KIWI_SDR])
+        assertEquals(listOf(rx), views[ServerFilter.OPEN_WEB_RX])
+        assertEquals(listOf(own), views[ServerFilter.PERSONAL])
+        assertEquals(0, serverSites(views.getValue(ServerFilter.PERSONAL)).size)
     }
 
     @Test fun emptySelectionKeepsDirectory() {

@@ -40,6 +40,7 @@ internal class ReceiverPresentation(
     private val usbBandwidth: (Int?) -> Unit,
     initialFtx: FtxMode? = null, private val onFtxChange: (FtxMode?) -> Unit = {},
 ) {
+    val receiverHasFocus get() = if (online.source.online) online.session.active else usb.focusHeld
     val rtlTcpHost get() = usb.tcpHost
     val rtlTcpPort get() = usb.tcpPort
     val rtlTcpReconnecting get() = usb.tcpReconnecting

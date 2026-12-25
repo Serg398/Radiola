@@ -143,15 +143,12 @@ internal fun ServerBrowser(
     val ownServers = remember(groups, personalKeys) {
         if (personalKeys.isEmpty()) emptyList() else groups.ordered.filter { it.key in personalKeys }
     }
-    val mapReceivers = remember(groups, filter, ownServers) {
-        when (filter) {
-            ServerFilter.ALL -> groups.ordered
-            ServerFilter.FAVORITES -> groups.favorites
-            ServerFilter.PERSONAL -> ownServers
-            else -> groups.ordered.filter { it.source == filter.source }
-        }
+    val catalogFilters = remember(groups, ownServers) { serverFilters(groups, ownServers) }
+    val mapReceivers = catalogFilters.getValue(filter)
+    val siteIndex by produceState<Map<ServerFilter, List<List<InternetServer>>>>(emptyMap(), catalogFilters) {
+        value = withContext(Dispatchers.Default) { catalogFilters.mapValues { serverSites(it.value) } }
     }
-    val sites = remember(mapReceivers) { serverSites(mapReceivers) }
+    val sites = siteIndex[filter].orEmpty()
     var choices by remember(mapReceivers) { mutableStateOf<List<InternetServer>?>(null) }
     val selectedReceiver = remember(mapReceivers, source, selectedReceiverUrl) {
         selectedReceiverUrl?.let { url ->
@@ -300,7 +297,7 @@ internal fun ServerBrowser(
     ) {
         if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { viewport = it }
             .panAndZoom { _, centroid, pan, scale -> transform(scale, pan, centroid) }
-            .pointerInput(tapRadius, mapReceivers) { detectTapGestures(
+            .pointerInput(tapRadius, sites) { detectTapGestures(
                 onDoubleTap = { transform(1.8f, anchor = it) },
                 onTap = { tap ->
                     val site = nearestSite(tap)

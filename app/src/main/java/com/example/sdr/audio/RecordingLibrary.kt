@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
@@ -28,14 +30,15 @@ private val recordingName = Regex(
     RegexOption.IGNORE_CASE
 )
 
+@OptIn(FlowPreview::class)
 internal fun ContentResolver.recordings() = callbackFlow {
     val observer = object : ContentObserver(null) {
-        override fun onChange(selfChange: Boolean) { trySend(Unit) }
+        override fun onChange(selfChange: Boolean) { trySend(true) }
     }
     registerContentObserver(Media.EXTERNAL_CONTENT_URI, true, observer)
-    trySend(Unit)
+    trySend(false)
     awaitClose { unregisterContentObserver(observer) }
-}.conflate().map {
+}.conflate().debounce { change -> if (change) 150L else 0L }.map {
     val folder = Environment.DIRECTORY_MUSIC + "/Radiola/"
     val (where, path) = if (Build.VERSION.SDK_INT >= 29) {
         "${Media.RELATIVE_PATH} = ? AND ${Media.IS_PENDING} = 0" to folder
@@ -43,10 +46,10 @@ internal fun ContentResolver.recordings() = callbackFlow {
         @Suppress("DEPRECATION")
         "${Media.DATA} LIKE ?" to "${Environment.getExternalStorageDirectory()}/$folder%"
     }
-    val result = mutableListOf<Recording>()
     val columns = arrayOf(Media._ID, Media.DISPLAY_NAME, Media.DURATION)
     checkNotNull(query(Media.EXTERNAL_CONTENT_URI, columns, where, arrayOf(path),
         "${Media.DATE_ADDED} DESC, ${Media._ID} DESC")).use { cursor ->
+        val result = ArrayList<Recording>(cursor.count)
         while (cursor.moveToNext()) {
             val name = cursor.getString(1) ?: continue
             if (!name.endsWith(".m4a", ignoreCase = true)) continue
@@ -56,6 +59,6 @@ internal fun ContentResolver.recordings() = callbackFlow {
             val time = if (parts == null) "" else "${parts[4]}:${parts[5]}:${parts[6]}"
             result.add(Recording(uri, parts?.get(7) ?: name.dropLast(4), parts?.get(8), date, time, cursor.getLong(2)))
         }
+        result
     }
-    result.toList()
 }.flowOn(Dispatchers.IO)

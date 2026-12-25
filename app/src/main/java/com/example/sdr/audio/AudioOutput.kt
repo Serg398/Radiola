@@ -191,14 +191,12 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
         return request.await(300, TimeUnit.MILLISECONDS)
     }
     @Synchronized fun setReceiving(enabled: Boolean) {
-        if (!enabled && active?.receiving == true) RadioRecording.endStream()
         if (enabled) active?.receivingSince = SystemClock.elapsedRealtime()
         active?.receiving = enabled
         flushForModeChange()
     }
     @Synchronized fun stop() {
         val run = active ?: return
-        if (run.receiving) RadioRecording.endStream()
         run.receiving = false; run.running = false
         run.thread.interrupt(); run.thread.join(1000)
         check(!run.thread.isAlive) { "Audio worker did not stop" }

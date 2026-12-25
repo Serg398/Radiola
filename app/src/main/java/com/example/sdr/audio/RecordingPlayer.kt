@@ -12,9 +12,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.sdr.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Owned by the recordings page. All commands and player callbacks run on the main thread. */
-internal class RecordingPlayer(private val context: Context, private val receiving: Boolean) {
+internal class RecordingPlayer(private val context: Context, private val scope: CoroutineScope) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -23,7 +30,10 @@ internal class RecordingPlayer(private val context: Context, private val receivi
         .setOnAudioFocusChangeListener { if (it < 0 && holdsFocus) pause() }
         .build()
     private var holdsFocus = false
+    private var receiverHasFocus = false
+    private var loading: Job? = null
     private var player: MediaPlayer? = null
+    private var seeking = false
     var selected by mutableStateOf<Uri?>(null)
         private set
     var playing by mutableStateOf(false)
@@ -40,35 +50,65 @@ internal class RecordingPlayer(private val context: Context, private val receivi
         }
         close()
         selected = uri
-        try {
-            val next = MediaPlayer()
-            player = next
-            next.setAudioAttributes(attributes)
-            next.setOnErrorListener { failed, _, _ ->
-                if (player === failed) fail()
-                true
-            }
-            next.setOnCompletionListener { if (player === it) close() }
-            next.setOnPreparedListener {
-                if (player === it) {
-                    duration = it.duration
-                    play()
+        loading = scope.launch {
+            var pending: MediaPlayer? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val media = MediaPlayer()
+                    pending = media
+                    media.setAudioAttributes(attributes)
+                    media.setDataSource(context, uri)
                 }
+                val next = checkNotNull(pending)
+                player = next
+                pending = null
+                next.setOnErrorListener { failed, _, _ ->
+                    if (player === failed) fail()
+                    true
+                }
+                next.setOnSeekCompleteListener { if (player === it) seeking = false }
+                next.setOnCompletionListener { if (player === it) close() }
+                next.setOnPreparedListener {
+                    if (player === it) {
+                        duration = it.duration
+                        if (duration > 0) play() else fail()
+                    }
+                }
+                next.prepareAsync()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                coroutineContext.ensureActive()
+                fail()
+            } finally {
+                pending?.release()
             }
-            next.setDataSource(context, uri)
-            next.prepareAsync()
-        } catch (_: Exception) { fail() }
+        }
+    }
+
+    fun receiverFocusChanged(held: Boolean) {
+        receiverHasFocus = held
+        if (held) abandonFocus()
+        else if (playing && !acquireFocus()) pause()
+    }
+
+    private fun acquireFocus(): Boolean {
+        if (receiverHasFocus || holdsFocus) return true
+        holdsFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return holdsFocus
+    }
+
+    private fun abandonFocus() {
+        if (!holdsFocus) return
+        holdsFocus = false
+        audio.abandonAudioFocusRequest(focus)
     }
 
     private fun play() {
         val current = player ?: return
-        // A live receiver already owns audio focus. A second request would disconnect it.
-        if (!receiving) {
-            holdsFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            if (!holdsFocus) return fail()
-        }
+        if (!acquireFocus()) return fail()
         try {
-            ReceiverVolume.playingRecording = true
+            ReceiverVolume.acquireOutput(this)
             updateVolume(ReceiverVolume.percent)
             current.start()
             playing = true
@@ -81,28 +121,29 @@ internal class RecordingPlayer(private val context: Context, private val receivi
     }
 
     fun updatePosition() {
-        if (playing) position = player?.currentPosition ?: 0
+        if (playing && !seeking) position = maxOf(position, player?.currentPosition ?: 0)
     }
 
     fun seek(ms: Int) {
         if (duration <= 0) return
         position = ms.coerceIn(0, duration)
+        seeking = true
         player?.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
     }
 
     fun pause() {
         if (selected != null && duration == 0) return close()
-        if (playing) player?.pause()
+        if (playing) {
+            player?.pause()
+            updatePosition()
+        }
         releaseOutput()
     }
 
     private fun releaseOutput() {
         playing = false
-        ReceiverVolume.playingRecording = false
-        if (holdsFocus) {
-            holdsFocus = false
-            audio.abandonAudioFocusRequest(focus)
-        }
+        ReceiverVolume.releaseOutput(this)
+        abandonFocus()
     }
 
     private fun fail() {
@@ -111,8 +152,11 @@ internal class RecordingPlayer(private val context: Context, private val receivi
     }
 
     fun close() {
+        loading?.cancel()
+        loading = null
         player?.release()
         player = null
+        seeking = false
         releaseOutput()
         selected = null
         position = 0

@@ -545,6 +545,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         disconnect(); state = ReceiverConnectionState.Error; error = message
     }
     override fun disconnect() {
+        if (active) com.example.sdr.audio.RadioRecording.stop()
         handler.removeCallbacksAndMessages(null); closeTransport()
         bands = emptyList(); knownBands.clear(); profiles = emptyList(); profile = ""
         modeDescriptors = emptyList(); features = emptyMap(); selectedMode = null; modesReceived = false

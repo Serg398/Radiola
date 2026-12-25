@@ -477,6 +477,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         decoders.stop()
     }
     override fun disconnect() {
+        if (active) com.example.sdr.audio.RadioRecording.stop()
         handler.removeCallbacks(persist); persist.run()
         closeStreams(); handler.removeCallbacks(health)
         frame = null; waterfallHistory.clear()
