@@ -66,6 +66,7 @@ struct StreamState {
     std::atomic<bool> spectrum_running{false}, meter_only{false};
     std::atomic<uint64_t> spectrum_session{0}, spectrum_submitted{0};
     uint64_t spectrum_timestamp_ns = 0, spectrum_frame_session = 0;
+    std::atomic<bool> usb_spectrum_requested{false};
     uint64_t next_spectrum_ns = 0; // IQ producer only; no IQ rate limit.
     uint64_t tcp_spectrum_samples = 0; // Sample clock survives bursty TCP delivery.
     int64_t spectrum_center_hz = 0; // Protected by spectrum_mutex.
@@ -280,9 +281,16 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     } else {
         const uint64_t now = visualNowNs();
         const uint64_t interval = 1000000000ULL / (meterOnly ? 10 : 30);
-        if (now < stream.next_spectrum_ns) return;
-        stream.next_spectrum_ns = stream.next_spectrum_ns == 0 ? now + interval : stream.next_spectrum_ns + interval;
-        if (stream.next_spectrum_ns <= now) stream.next_spectrum_ns = now + interval;
+        const bool requested = stream.usb_spectrum_requested.exchange(false, std::memory_order_relaxed);
+        if (requested && !meterOnly) {
+            // One FFT per display request. Resume autonomous sampling for signal
+            // level and squelch if the activity stops posting display callbacks.
+            stream.next_spectrum_ns = now + 2 * interval;
+        } else {
+            if (now < stream.next_spectrum_ns) return;
+            stream.next_spectrum_ns += interval;
+            if (stream.next_spectrum_ns <= now) stream.next_spectrum_ns = now + interval;
+        }
     }
     stream.spectrum_mailbox.submit([&](SpectrumJob& job) {
         const auto* latest = stream.tcp ? samples + length - job.samples.size() : samples;
@@ -393,6 +401,7 @@ void initialize_processing(const TuningPlan& plan) {
         stream.spectrum_generation = 0; stream.spectrum_timestamp_ns = 0; stream.spectrum_frame_session = 0;
     }
     stream.spectrum_session.fetch_add(1);
+    stream.usb_spectrum_requested = false;
     stream.spectrum_submitted = 0; stream.next_spectrum_ns = 0; stream.tcp_spectrum_samples = 0;
     stream.displayDc.reset();
     stream.spectrum_mailbox.reset();
@@ -660,6 +669,12 @@ Java_com_example_sdr_NativeSdr_spectrum(JNIEnv *env, jobject) {
     jobject result = env->NewObject(frameClass, constructor, bins, static_cast<jlong>(center), static_cast<jlong>(generation), static_cast<jlong>(timestamp), static_cast<jlong>(session), static_cast<jint>(WfmDemodulator::inputSampleRate));
     stream.jni_timing.record(visualNowNs() - started);
     return result;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_example_sdr_NativeSdr_requestUsbSpectrum(JNIEnv *, jobject) {
+    stream.usb_spectrum_requested.store(true, std::memory_order_relaxed);
+    return static_cast<jlong>(stream.spectrum_generation.load(std::memory_order_relaxed));
 }
 
 extern "C" JNIEXPORT jlong JNICALL

@@ -42,6 +42,7 @@ object NativeSdr {
     external fun setGainControls(rfAgc: Boolean, gainTenthsDb: Int, audioAgc: Boolean, biasT: Boolean): Int
     external fun tunerGains(): IntArray
     external fun spectrum(): SpectrumFrame
+    external fun requestUsbSpectrum(): Long
     external fun spectrumGeneration(): Long
     /** Returns stereo sample count. Optional decoder output is mono, one sample per frame. */
     external fun readAudio(output: ShortArray, decoder: ShortArray? = null): Int

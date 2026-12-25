@@ -34,6 +34,7 @@ import com.example.sdr.platform.SignalMeterInertia
 import com.example.sdr.platform.SpectrumSmoothing
 import com.example.sdr.platform.EncoderFeedback
 import com.example.sdr.platform.EncoderHaptics
+import com.example.sdr.receiver.UsbFrameClock
 import com.example.sdr.receiver.VisualFramePacer
 import com.example.sdr.sources.usb.ReceiverSnapshot
 import com.example.sdr.sources.usb.ReceiverState
@@ -88,13 +89,20 @@ class MainActivity : ComponentActivity() {
         get() = model.frequencyHz
         set(value) { model.frequencyHz = value }
     private val spectrumState get() = model.spectrumState
-    private val visualFrames = VisualFramePacer()
+    private val tcpFrames = VisualFramePacer()
+    private val usbFrames = UsbFrameClock()
+
+    private fun resetVisualFrames() {
+        tcpFrames.clear()
+        usbFrames.clear()
+    }
+
     private var meterOnly = false
 
     private fun setMeterOnlyMode(enabled: Boolean) {
         meterOnly = enabled
         NativeSdr.setMeterOnly(enabled)
-        visualFrames.clear()
+        resetVisualFrames()
     }
     private val encoderHaptics by lazy { EncoderHaptics(this) }
     private var encoderFeedback
@@ -166,10 +174,17 @@ class MainActivity : ComponentActivity() {
                 choreographer.postFrameCallbackDelayed(this, 90)
                 return
             }
-            val generation = receiverSession.spectrumGeneration()
-            if (generation != visualFrames.lastGeneration)
-                visualFrames.offer(receiverSession.spectrum())
-            visualFrames.poll(frameTimeNanos)?.let(::publishVisualFrame)
+            if (receiverSession.isTcp) {
+                if (receiverSession.spectrumGeneration() != tcpFrames.lastGeneration)
+                    tcpFrames.offer(receiverSession.spectrum())
+                tcpFrames.poll(frameTimeNanos)?.let(::publishVisualFrame)
+            } else if (usbFrames.tick(frameTimeNanos)) {
+                // Read the previous result without waiting for this tick's FFT.
+                if (NativeSdr.requestUsbSpectrum() > usbFrames.lastGeneration) {
+                    val frame = receiverSession.spectrum()
+                    if (usbFrames.accept(frame.generation)) publishVisualFrame(frame)
+                }
+            }
             choreographer.postFrameCallback(this)
         }
     }
@@ -382,14 +397,14 @@ class MainActivity : ComponentActivity() {
         runtime.removeObserver(receiverObserver)
         runtime.visible(false)
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        visualFrames.clear()
+        resetVisualFrames()
         unregisterReceiver(usbReceiver)
         super.onStop()
     }
 
     override fun onDestroy() {
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        visualFrames.clear()
+        resetVisualFrames()
         destroyed = true
         runtime.removeObserver(receiverObserver)
         super.onDestroy()
@@ -427,7 +442,7 @@ class MainActivity : ComponentActivity() {
             startVisualFrames()
         } else if (!streaming) {
             choreographer.removeFrameCallback(spectrumFrameCallback)
-            visualFrames.clear()
+            resetVisualFrames()
         }
     }
 
@@ -452,12 +467,12 @@ class MainActivity : ComponentActivity() {
     private fun stopStream() {
         runtime.stop()
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        visualFrames.clear()
+        resetVisualFrames()
     }
 
     private fun startVisualFrames() {
         choreographer.removeFrameCallback(spectrumFrameCallback)
-        visualFrames.clear()
+        resetVisualFrames()
         choreographer.postFrameCallback(spectrumFrameCallback)
     }
 
