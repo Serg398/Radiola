@@ -301,15 +301,17 @@ internal fun ReceiverScreen(
             Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, end = 8.dp, top = ReceiverHeaderTop, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(ReceiverHeaderHeight + 4.dp + 28.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height(ReceiverHeaderHeight + 4.dp + 28.dp)) {
+                val headerWidth = maxWidth
                 Row(Modifier.fillMaxWidth().height(ReceiverHeaderHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!serverMode) {
                 if (remote) {
+                    val serverInfo = Modifier.width((headerWidth * .22f).coerceIn(140.dp, 180.dp))
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
                         webSdrReceiverName, webSession, online.startError, listOnly = kiwi, paused = pausedForPlayback,
                         modifier = if (kiwi && webSdrReceiverUrl != null)
-                            Modifier.clickable(onClickLabel = stringResource(R.string.kiwi_settings)) { accessSettings = true }
-                        else Modifier)
+                            serverInfo.clickable(onClickLabel = stringResource(R.string.kiwi_settings)) { accessSettings = true }
+                        else serverInfo)
                 } else GainPanel(radio.receiverGain, radio.gainSteps, controls.onReceiverGainChange, Modifier.width(164.dp))
                 FrequencyControl(tunedHz, activeInput, editingFrequency, changeInput, applyInput,
                     receiving = receiving, mode = activeMode.name,
@@ -390,12 +392,12 @@ internal fun ReceiverScreen(
                 if (serverMode) RtlTcpServerStatusRow(usbServer,
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
                         .background(surface, RoundedCornerShape(5.dp)))
-                else BoxWithConstraints(
+                else Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
                         .background(surface, RoundedCornerShape(5.dp)),
                 ) {
                 // Leave the middle free for the server view switch in both source layouts.
-                val meterWidth = (maxWidth / 2 - 136.dp).coerceAtLeast(0.dp)
+                val meterWidth = (headerWidth / 2 - 136.dp).coerceAtLeast(0.dp)
                 Row(Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically

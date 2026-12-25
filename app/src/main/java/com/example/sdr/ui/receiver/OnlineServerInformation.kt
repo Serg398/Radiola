@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,10 +30,13 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.sdr.receiver.OnlineReceiverSession
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.ui.theme.RadiolaColors
+
+private val connectionStatusSize = TextAutoSize.StepBased(6.5.sp, 8.sp, .5.sp)
 
 @Composable
 internal fun OnlineServerInformation(sourceName: String, name: String, session: OnlineReceiverSession, startError: String?, listOnly: Boolean, paused: Boolean, modifier: Modifier = Modifier) {
@@ -53,11 +56,11 @@ internal fun OnlineServerInformation(sourceName: String, name: String, session: 
         session.state == ReceiverConnectionState.Connected -> RadiolaColors.primary
         else -> RadiolaColors.secondaryText
     }
-    Column(modifier.width(180.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ConnectionDot(color, reconnecting)
-            Text("$sourceName / ${optionLabel(status)}", color = color, fontSize = 8.sp, lineHeight = 10.sp,
-                letterSpacing = .6.sp, maxLines = 1,
+            Text("$sourceName / ${optionLabel(status)}", color = color, autoSize = connectionStatusSize, lineHeight = 10.sp,
+                letterSpacing = .075.em, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         Text(name.ifBlank { stringResource(if (listOnly) R.string.kiwi_select else R.string.ui_select_on_map) }, color = RadiolaColors.text,
