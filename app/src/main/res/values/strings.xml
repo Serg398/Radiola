@@ -31,6 +31,8 @@
     <string name="ui_encoder">Encoder</string>
     <string name="ui_tuning_step">Tuning step</string>
     <string name="ui_feedback">Tactile feedback</string>
+    <string name="ui_receiver_directories">Receiver data sources</string>
+    <string name="ui_cannot_open_link">Could not open link</string>
     <string name="ui_about">About</string>
     <string name="ui_spectrum_waterfall">Spectrum and waterfall</string>
     <string name="ui_interface_theme">Interface theme</string>

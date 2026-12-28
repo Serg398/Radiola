@@ -1,6 +1,7 @@
 package com.example.sdr.ui.settings
 
 import com.example.sdr.ui.localization.optionLabel
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,7 +107,7 @@ internal fun SettingsPanel(
         Spacer(Modifier.height(8.dp))
         key(page) {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                verticalArrangement = if (page == SettingsPage.ABOUT) Arrangement.Center else Arrangement.Top) {
                 when (page) {
                     SettingsPage.ROOT -> {
                         val language = if (display.appLanguage == AppLanguage.SYSTEM) {
@@ -208,12 +211,7 @@ internal fun SettingsPanel(
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.ui_feedback_help), color = settingsMuted, fontSize = 13.sp)
                     }
-                    SettingsPage.ABOUT -> {
-                        Text(stringResource(R.string.app_name), color = settingsWarm, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                        SettingsInfo("Version", BuildConfig.VERSION_NAME)
-                        SettingsInfo("Developer", "Serg398")
-                        SettingsInfo("Receiver", "RTL-SDR Blog V4")
-                    }
+                    SettingsPage.ABOUT -> AboutPanel()
                 }
             }
         }
@@ -295,8 +293,73 @@ private fun SettingsEntry(title: String, subtitle: String, modifier: Modifier = 
 }
 
 @Composable
+private fun AboutPanel() {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        if (maxWidth >= 500.dp) {
+            Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { AppDetails() }
+                VerticalDivider(color = settingsEdge)
+                Column(Modifier.weight(1f)) { ReceiverDirectories() }
+            }
+        } else {
+            Column(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
+                AppDetails()
+                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = settingsEdge)
+                ReceiverDirectories()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppDetails() {
+    Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.app_name), color = settingsIvory, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        Text(BuildConfig.VERSION_NAME, color = settingsWarm, fontSize = 12.sp,
+            modifier = Modifier.background(settingsWarm.copy(alpha = .10f), RoundedCornerShape(5.dp))
+                .padding(horizontal = 7.dp, vertical = 3.dp))
+    }
+    Spacer(Modifier.height(4.dp))
+    SettingsInfo("Developer", "Serg398")
+    SettingsInfo("Receiver", "RTL-SDR Blog V4")
+}
+
+@Composable
+private fun ReceiverDirectories() {
+    Box(Modifier.heightIn(min = 32.dp), contentAlignment = Alignment.CenterStart) {
+        Text(stringResource(R.string.ui_receiver_directories), color = settingsMuted, fontSize = 14.sp)
+    }
+    Spacer(Modifier.height(4.dp))
+    DirectoryLink("HamRU", "https://hamru.ru/o-radio/websdr")
+    DirectoryLink("RX-WebSDR (SRR-76)", "https://srr-76.ru/listsdr.html")
+}
+
+@Composable
+private fun DirectoryLink(name: String, url: String) {
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val error = stringResource(R.string.ui_cannot_open_link)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 42.dp).clickable(role = Role.Button) {
+            try {
+                uriHandler.openUri(url)
+            } catch (_: IllegalArgumentException) {
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            }
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(name, color = settingsWarm, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text("↗", color = settingsWarm, fontSize = 18.sp)
+    }
+}
+
+@Composable
 private fun SettingsInfo(title: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
         Text(optionLabel(title), color = settingsMuted, fontSize = 14.sp)
         Text(optionLabel(value), color = settingsIvory, fontSize = 14.sp)
     }

@@ -31,6 +31,8 @@
     <string name="ui_encoder">Валкодер</string>
     <string name="ui_tuning_step">Шаг настройки</string>
     <string name="ui_feedback">Виброотклик</string>
+    <string name="ui_receiver_directories">Источники данных</string>
+    <string name="ui_cannot_open_link">Не удалось открыть ссылку</string>
     <string name="ui_about">О приложении</string>
     <string name="ui_spectrum_waterfall">Спектр и водопад</string>
     <string name="ui_interface_theme">Тема интерфейса</string>
