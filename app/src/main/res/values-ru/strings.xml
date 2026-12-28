@@ -87,7 +87,6 @@
     <string name="ui_disconnected">ОТКЛЮЧЕНО</string>
     <string name="ui_live">ПРИЁМ</string>
     <string name="ui_offline">НЕ ПОДКЛЮЧЁН</string>
-    <string name="ui_select_on_map">Выберите сервер на карте</string>
     <string name="ui_map">КАРТА</string>
     <string name="ui_list">СПИСОК</string>
     <string name="ui_radio">РАДИО</string>
@@ -315,7 +314,7 @@
     <string name="dmr_privacy">Шифрование</string>
     <string name="dmr_direct">Мобильная</string>
     <string name="dmr_header">Вызов</string>
-    <string name="kiwi_select">Выберите сервер</string>
+    <string name="ui_select_server">Выберите сервер</string>
     <string name="kiwi_password">Нужен пароль или нет открытых мест</string>
     <string name="kiwi_rejected">Сервер отклонил подключение</string>
     <string name="kiwi_settings">Настройки сервера</string>

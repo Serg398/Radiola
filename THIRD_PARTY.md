@@ -27,7 +27,7 @@ JavaScript плагинов выполняется в Web Worker системн�
   уведомления сохранены в `app/src/main/java/com/example/sdr/RdsCharset.kt`.
   Таблица преобразована в Kotlin `CharArray`; остальной код redsea не встроен.
 
-## Карта WebSDR
+## Географические данные
 
 - Контуры суши: Natural Earth, `ne_110m_land.geojson` из
   <https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson>.
@@ -36,12 +36,6 @@ JavaScript плагинов выполняется в Web Worker системн�
 - Названия и координаты городов: Natural Earth `ne_110m_populated_places_simple.geojson`
   из того же репозитория, public domain. В `app/src/main/assets/map/cities.json`
   сохранены названия, координаты, население и уровень появления подписей.
-- Список серверов загружается из каталога WebSDR:
-  <http://websdr.ewi.utwente.nl/~~websdrlistk?v=1&fmt=2&chseq=0>.
-  Сохраняется последний корректный ответ. Число слушателей относится ко времени
-  обновления каталога и не является проверкой доступности приёмника.
-  Ответ источника содержит уведомление автора PA3FWM о предварительном разрешении
-  на повторное использование данных; оно сохраняется вместе с ответом в кэше.
 
 ## Сетевой клиент
 

@@ -308,7 +308,7 @@ internal fun ReceiverScreen(
                 if (remote) {
                     val serverInfo = Modifier.width((headerWidth * .22f).coerceIn(140.dp, 180.dp))
                     OnlineServerInformation(source.storedValue.uppercase(Locale.ROOT),
-                        webSdrReceiverName, webSession, online.startError, listOnly = kiwi, paused = pausedForPlayback,
+                        webSdrReceiverName, webSession, online.startError, paused = pausedForPlayback,
                         modifier = if (kiwi && webSdrReceiverUrl != null)
                             serverInfo.clickable(onClickLabel = stringResource(R.string.kiwi_settings)) { accessSettings = true }
                         else serverInfo)

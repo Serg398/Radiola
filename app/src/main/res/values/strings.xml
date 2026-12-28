@@ -87,7 +87,6 @@
     <string name="ui_disconnected">DISCONNECTED</string>
     <string name="ui_live">LIVE</string>
     <string name="ui_offline">OFFLINE</string>
-    <string name="ui_select_on_map">Select a server on MAP</string>
     <string name="ui_map">MAP</string>
     <string name="ui_list">LIST</string>
     <string name="ui_radio">RADIO</string>
@@ -315,7 +314,7 @@
     <string name="dmr_privacy">Encrypted</string>
     <string name="dmr_direct">Mobile</string>
     <string name="dmr_header">Call</string>
-    <string name="kiwi_select">Select a server</string>
+    <string name="ui_select_server">Select a server</string>
     <string name="kiwi_password">Password required or no public slots</string>
     <string name="kiwi_rejected">Server rejected connection</string>
     <string name="kiwi_settings">Server settings</string>
