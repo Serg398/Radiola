@@ -19,6 +19,7 @@ import com.example.sdr.receiver.FrequencyAxis
 import com.example.sdr.receiver.LatestCommand
 import com.example.sdr.receiver.OnlineReceiverSession
 import com.example.sdr.receiver.ReceiverAudioMetrics
+import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.receiver.ReceiverSquelch
@@ -31,7 +32,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.example.sdr.sources.receiverBase
 
 /** Application-owned session. All controls run on main; stateful network decoders stay on socket workers. */
-internal abstract class StreamingSession(context: Context, preferencesName: String) : OnlineReceiverSession {
+internal abstract class StreamingSession(context: Context, preferencesName: String, source: ReceiverSource) : OnlineReceiverSession {
     protected abstract val metadataPath: String
     protected abstract val receiverRoot: String
     protected abstract fun parseBands(text: String): List<ReceiverBand>
@@ -102,6 +103,8 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
     @Volatile private var lastAudioAt = 0L
     @Volatile private var lastWaterAt = 0L
     private var metadata: Call? = null
+    private val favoriteBands = FavoriteBands(context, source)
+    private var initialInterval: String? = null
     private var hasTuned = false
     private var sound: AudioStream? = null
     private var water: WaterfallStream? = null
@@ -153,7 +156,6 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
     private val persist = Runnable {
         preferences.edit {
             putLong("frequency", frequencyHz).putString("mode", mode.name)
-            if (sourceUrl.isNotBlank()) putInt("band_$sourceUrl", currentBand)
         }
     }
     private val reconnect = Runnable { if (active) readMetadata() }
@@ -178,6 +180,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
             state = ReceiverConnectionState.Error; error = "Audio focus unavailable"; return
         }
         focusHeld = true; sourceUrl = url; base = address
+        initialInterval = favoriteBands.begin(url)
         bands = emptyList(); state = ReceiverConnectionState.Connecting
         readMetadata(); handler.postDelayed(health, 1000)
     }
@@ -211,14 +214,14 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
                         descriptors.fold(onSuccess = { (descriptions, resolvedBase) ->
                             // Audio and waterfall must use the final redirect destination too.
                             base = resolvedBase
+                            val previous = if (hasTuned) bands.getOrNull(currentBand)?.intervalId() else initialInterval
                             // Keep the visible intervals during recovery of the same physical receiver.
                             if (frequencyAxis == null || frequencyAxis?.fullBand != descriptions.singleOrNull()) {
                                 frequencyAxis = null
                                 bands = descriptions
                             }
-                            val savedBand = preferences.getInt("band_$sourceUrl", -1)
-                            currentBand = if (bands.getOrNull(savedBand)?.contains(frequencyHz) == true) savedBand
-                                else bands.indexOfFirst { it.contains(frequencyHz) }.coerceAtLeast(0)
+                            currentBand = bands.connectionBand(previous, frequencyHz)
+                            if (!pairedStreams) initialInterval = null
                             frequencyHz = bands[currentBand].connectionFrequency(frequencyHz, hasTuned)
                             hasTuned = true
                             bandwidthHz = bandwidthHz.coerceIn(100, bandwidthLimit)
@@ -250,6 +253,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         sendTuning()
         tuning.flush()
         if (pairedStreams) openWaterfall()
+        else favoriteBands.expect(bands[currentBand].intervalId())
     }
 
     protected fun updateRate(rate: Int) { audioSampleRate = rate }
@@ -296,6 +300,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         output = ownedOutput
         val audio: AudioSink = { rate, samples, signal ->
             if (generation == token && audioGeneration == epoch) {
+                favoriteBands.onAudio()
                 lastAudioAt = SystemClock.elapsedRealtime()
                 decoders.offer(samples, samples.size, rate, 1)
                 ownedOutput.offer(rate, samples, signal)
@@ -328,15 +333,23 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         val centerOnSetup = receiver != captureBand && frequencyHz == captureBand.centerHz
         frequencyAxis = axis
         bands = axis?.bands ?: listOf(receiver)
-        currentBand = axis?.nearestIndex(frequencyHz) ?: 0
+        val restored = if (axis != null) bands.indexOfInterval(initialInterval) else -1
+        currentBand = if (restored >= 0) restored else axis?.nearestIndex(frequencyHz) ?: 0
         restoreFilter()
-        val target = if (centerOnSetup) receiver.centerHz else
-            frequencyHz.coerceIn(bands[currentBand].lowHz, bands[currentBand].highHz)
+        val target = when {
+            restored >= 0 -> bands[currentBand].centerHz
+            centerOnSetup -> receiver.centerHz
+            else -> frequencyHz.coerceIn(bands[currentBand].lowHz, bands[currentBand].highHz)
+        }
         if (target != frequencyHz) {
             frequencyHz = target
             saveSoon()
         }
         sendTuning()
+        if (axis != null) {
+            initialInterval = null
+            favoriteBands.expect(bands[currentBand].intervalId())
+        }
     }
 
     protected fun restoreFilter() {
@@ -406,6 +419,10 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         }
         if (centerInterval) bandwidthHz = centeredWidth(bands[index])
         sendTuning(); saveSoon()
+        if (changed) {
+            tuning.flush()
+            favoriteBands.expect(bands[index].intervalId())
+        }
     }
     override fun selectBand(index: Int) {
         if (!active || index !in bands.indices) return
@@ -500,6 +517,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         closeStreams(); handler.removeCallbacks(health)
         frame = null; waterfallHistory.clear()
         viewportCenterHz = null; viewportSpanHz = null; frameGeneration = 0
+        favoriteBands.end(); initialInterval = null
         hasTuned = false
         frequencyAxis?.let {
             bands = listOf(it.fullBand)

@@ -12,6 +12,7 @@ import com.example.sdr.sources.kiwi.KiwiServers
 import com.example.sdr.sources.kiwi.KiwiSdrSession
 import com.example.sdr.sources.openwebrx.OpenWebRxSession
 import com.example.sdr.sources.websdr.WebSdrSession
+import com.example.sdr.sources.websdr.isFavoriteServer
 
 internal enum class OnlinePage { RADIO, SERVERS }
 
@@ -40,7 +41,7 @@ internal class WebSdrRuntime(private val context: Context) {
         private set
     var startError by mutableStateOf<String?>(null)
         private set
-    var openWebRxReceiver by mutableStateOf<InternetServer?>(null)
+    var openWebRxReceiver by mutableStateOf(restoredOpenWebRx())
         private set
     internal var serviceOwner: Any? = null
     val lastOnlineSource get() = ReceiverSource.fromStored(preferences.getString("last_online", null))
@@ -62,9 +63,20 @@ internal class WebSdrRuntime(private val context: Context) {
         (context.applicationContext as? RadiolaApplication)?.receiver?.updateAudioWarmup()
     }
     fun selectPage(value: OnlinePage) { page = value }
+    private fun restoredOpenWebRx(): InternetServer? {
+        val url = preferences.getString("owrx_url", null) ?: return null
+        if (!context.isFavoriteServer(ReceiverSource.OPEN_WEB_RX, url)) return null
+        return InternetServer(url, preferences.getString("owrx_name", null) ?: url, "",
+            Float.NaN, Float.NaN, null, emptyList(), ReceiverSource.OPEN_WEB_RX)
+    }
+
     fun selectOpenWebRx(receiver: InternetServer?) {
         if (source == ReceiverSource.OPEN_WEB_RX && openWebRxReceiver?.url != receiver?.url) disconnect()
         openWebRxReceiver = receiver
+        preferences.edit {
+            putString("owrx_url", receiver?.url)
+            putString("owrx_name", receiver?.name)
+        }
     }
     fun select(receiver: InternetServer) {
         if (source == ReceiverSource.KIWI_SDR) {
@@ -87,8 +99,7 @@ internal class WebSdrRuntime(private val context: Context) {
             if (source == ReceiverSource.KIWI_SDR && kiwiServers.selected == server.url) disconnect()
             kiwiServers.remove(server.url)
         } else if (openWebRxReceiver?.key == server.key) {
-            if (source == ReceiverSource.OPEN_WEB_RX) disconnect()
-            openWebRxReceiver = null
+            selectOpenWebRx(null)
         }
     }
     val selectedUrl get() = when (source) {

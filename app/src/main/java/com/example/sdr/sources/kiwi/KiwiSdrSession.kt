@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.sdr.DemodulationMode
+import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.sources.websdr.AudioSink
 import com.example.sdr.sources.websdr.AudioStream
@@ -26,7 +27,7 @@ internal enum class KiwiFailure(val description: String, val retryable: Boolean 
 }
 
 internal class KiwiSdrSession(context: Context, private val servers: KiwiServers) :
-    StreamingSession(context, "kiwisdr") {
+    StreamingSession(context, "kiwisdr", ReceiverSource.KIWI_SDR) {
     override val pairedStreams = true
     override val receiverRoot = "./"
     override val metadataPath = "status"

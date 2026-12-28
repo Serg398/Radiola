@@ -2,11 +2,12 @@ package com.example.sdr.sources.websdr
 
 import android.content.Context
 import com.example.sdr.DemodulationMode
+import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.receiver.WaterfallFormat
 import java.util.Locale
 
-internal class WebSdrSession(context: Context) : StreamingSession(context, "websdr") {
+internal class WebSdrSession(context: Context) : StreamingSession(context, "websdr", ReceiverSource.WEB_SDR) {
     override val receiverRoot = "../"
     override val metadataPath = "tmp/bandinfo.js"
     override fun parseBands(text: String) = WebSdrBandParser.parse(text)

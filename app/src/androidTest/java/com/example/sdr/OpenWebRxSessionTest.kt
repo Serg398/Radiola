@@ -6,6 +6,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.openwebrx.OpenWebRxSession
+import com.example.sdr.sources.websdr.FavoriteBands
+import com.example.sdr.sources.websdr.ServerFavorites
 import com.example.sdr.sources.InternetServer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -126,6 +128,8 @@ class OpenWebRxSessionTest {
         }
         server.start()
         val serverUrl = server.url("/").toString()
+        val stars = ServerFavorites(instrumentation.targetContext, ReceiverSource.OPEN_WEB_RX)
+        val memory = FavoriteBands(instrumentation.targetContext, ReceiverSource.OPEN_WEB_RX)
         val fft = ByteBuffer.allocate(1 + 1024 * 4).order(ByteOrder.LITTLE_ENDIAN).put(1).apply {
             repeat(1024) { putFloat(if (it == 512) -20f else -95f) }
         }.array().toByteString()
@@ -227,7 +231,10 @@ class OpenWebRxSessionTest {
                 assertEquals(2700, session!!.bandwidthHz)
                 assertTrue(session!!.bandwidthDefault)
             }
-            main { session!!.tune(7_100_042) }
+            main {
+                stars.toggle(serverUrl)
+                session!!.tune(7_100_042)
+            }
             Thread.sleep(150)
             main {
                 assertEquals("Mixed server profile geometry was applied", 0, session!!.currentBand)
@@ -238,6 +245,18 @@ class OpenWebRxSessionTest {
                 assertEquals(138_000_000L, session!!.frequencyHz)
                 assertEquals(DemodulationMode.NFM, session!!.mode)
                 assertTrue(session!!.waterfallWarning.orEmpty().contains("Server changed band"))
+            }
+            await("VHF favorite was not saved") { memory.begin(serverUrl) == "test|vhf" }
+            main { session!!.selectBand(0) }
+            await("HF favorite was not saved") { memory.begin(serverUrl) == "test|hf" }
+            main {
+                session!!.disconnect()
+                session = OpenWebRxSession(instrumentation.targetContext)
+                session!!.connect(serverUrl)
+            }
+            await("Favorite did not override server default on a new connection") {
+                session!!.state == ReceiverConnectionState.Connected && session!!.currentBand == 0 &&
+                    session!!.frequencyHz == 7_100_000L
             }
             sockets.last().close(1011, "test cancel retry")
             await("Retry was not scheduled") { session!!.state == ReceiverConnectionState.Connecting }
@@ -251,7 +270,10 @@ class OpenWebRxSessionTest {
             Thread.sleep(1500)
             assertEquals("Disconnected receiver reconnected", connectionCount, sockets.size)
         } finally {
-            main { session?.disconnect() }
+            main {
+                session?.disconnect()
+                if (stars.contains(serverUrl)) stars.toggle(serverUrl)
+            }
             scheduler.shutdownNow(); sockets.forEach { it.close(1000, null) }; server.shutdown(); activity.close()
         }
     }

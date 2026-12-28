@@ -21,3 +21,14 @@ internal typealias WaterfallSink = (FloatArray, Long, Int, Long, WebSdrWaterfall
 
 internal fun ReceiverBand.connectionFrequency(previous: Long, recovering: Boolean) =
     if (recovering && contains(previous)) previous else centerHz
+
+// Band numbering can change after a server restart. Match the actual RF interval.
+internal fun ReceiverBand.intervalId() = "$centerHz:$spanHz"
+
+internal fun List<ReceiverBand>.indexOfInterval(id: String?) =
+    if (id == null) -1 else indexOfFirst { it.intervalId() == id }
+
+internal fun List<ReceiverBand>.connectionBand(saved: String?, previous: Long): Int {
+    val index = indexOfInterval(saved)
+    return if (index >= 0) index else indexOfFirst { it.contains(previous) }.coerceAtLeast(0)
+}

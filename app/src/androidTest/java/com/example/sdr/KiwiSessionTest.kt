@@ -10,6 +10,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverConnectionState
 import com.example.sdr.sources.kiwi.KiwiSdrSession
 import com.example.sdr.sources.kiwi.KiwiServers
+import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.sources.websdr.FavoriteBands
+import com.example.sdr.sources.websdr.ServerFavorites
+import com.example.sdr.sources.websdr.intervalId
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -80,12 +84,14 @@ class KiwiSessionTest {
         val masks = """MSG mkr=[{"t":4},{"fl":65264,"f":1000,"lo":-100,"hi":100}]""".encodeUtf8()
         lateinit var session: KiwiSdrSession
         server.start()
+        val url = server.url("/").toString()
+        val stars = ServerFavorites(context, ReceiverSource.KIWI_SDR)
+        val memory = FavoriteBands(context, ReceiverSource.KIWI_SDR)
         try {
             timer.scheduleAtFixedRate({
                 sound.get()?.send(pcm)
                 water.get()?.send(row)
             }, 0, 40, TimeUnit.MILLISECONDS)
-            val url = server.url("/").toString()
             main {
                 session = KiwiSdrSession(context, KiwiServers(prefs))
                 session.connect(url)
@@ -120,12 +126,32 @@ class KiwiSessionTest {
                 assertFalse(session.accepts(1000000))
                 if (testRecording) assertTrue(RadioRecording.active)
             }
+            main {
+                if (testRecording) RadioRecording.stop()
+                stars.toggle(url)
+                session.selectBand(0)
+            }
+            await("Kiwi segment saved") { memory.begin(url) == session.bands[0].intervalId() }
+            val last = water.get()
+            main {
+                session.disconnect()
+                session = KiwiSdrSession(context, KiwiServers(prefs))
+                session.connect(url)
+            }
+            await("New session started") { water.get() !== last }
+            water.get().send(masks)
+            await("Segment restored after masks") {
+                session.favoriteReady && session.currentBand == 0 && session.frequencyHz == session.bands[0].centerHz
+            }
             water.get().send("""MSG mkr=[{"t":4},{"fl":65264,"f":15000,"lo":-15000000,"hi":15000000}]""".encodeUtf8())
             await("fully masked receiver rejected") { session.state == ReceiverConnectionState.Error }
             main { assertEquals("Kiwi no available frequencies", session.error) }
         } finally {
             timer.shutdownNow()
-            main { session.disconnect() }
+            main {
+                session.disconnect()
+                if (stars.contains(url)) stars.toggle(url)
+            }
             if (testRecording) {
                 await("recording finalized") { !RadioRecording.active && !RadioRecording.saving }
                 target.contentResolver.delete(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
