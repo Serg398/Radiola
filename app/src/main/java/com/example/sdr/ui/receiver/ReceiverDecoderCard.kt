@@ -47,7 +47,6 @@ internal fun ReceiverDecoderCard(
     wfmStereoLocked: Boolean,
     signalDbfs: State<Float>,
     source: ReceiverSource,
-    webSdrReceiverUrl: String?,
     loraExpanded: Boolean,
     onExpandChange: (Boolean) -> Unit,
 ) {
@@ -89,7 +88,7 @@ internal fun ReceiverDecoderCard(
             cwBackend = decoders.cwBackend, onCwBackendChange = decoders::selectCwBackend,
             ftxMode = card.third, ftx = if (card.third != null) decoderSnapshot(decoders) { ftxInformation() }
             else decoders.ftxInformation(), onFtxClear = decoders::clearFtx,
-            source = source, serverUrl = webSdrReceiverUrl,
+            source = source,
         ) {}
     }
 }

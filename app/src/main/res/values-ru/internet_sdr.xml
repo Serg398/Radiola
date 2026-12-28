@@ -11,4 +11,5 @@
     <string name="personal_server_count">Свои: %1$d</string>
     <string name="personal_address">Адрес сервера</string>
     <string name="personal_optional">Необязательно</string>
+    <string name="local_servers_empty">Добавьте сервер по адресу, чтобы начать приём.</string>
 </resources>

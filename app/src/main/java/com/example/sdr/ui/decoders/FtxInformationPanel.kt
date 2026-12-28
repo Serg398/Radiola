@@ -41,7 +41,6 @@ import com.example.sdr.decoders.ftx.countryDisplayName
 import com.example.sdr.decoders.ftx.countryFlag
 import com.example.sdr.platform.rememberPhoneLocation
 import com.example.sdr.receiver.ReceiverSource
-import com.example.sdr.sources.websdr.WebSdrDirectory
 import com.example.sdr.ui.theme.RadiolaColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -49,24 +48,17 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun FtxInformationRoute(mode: FtxMode, info: FtxInformation, clear: () -> Unit,
-    source: ReceiverSource, url: String?) {
+    source: ReceiverSource) {
     val context = LocalContext.current
     val remote = source.online
     val phoneLocation = rememberPhoneLocation(enabled = !remote)
     var countries by remember { mutableStateOf<CallsignCountries?>(null) }
-    var serverPoint by remember(url) { mutableStateOf<RadioPoint?>(null) }
     LaunchedEffect(context) {
         countries = withContext(Dispatchers.IO) {
             CallsignCountries(context.assets.open("radio/cty.dat").bufferedReader().use { it.readText() })
         }
     }
-    LaunchedEffect(remote, url) {
-        serverPoint = if (remote && url != null) withContext(Dispatchers.IO) {
-            WebSdrDirectory(context).cached()?.receivers?.firstOrNull { it.url.trimEnd('/') == url.trimEnd('/') }
-                ?.let { RadioPoint(it.lat.toDouble(), it.lon.toDouble()) }
-        } else null
-    }
-    val origin = if (remote) serverPoint else phoneLocation.point
+    val origin = if (remote) null else phoneLocation.point
     val resolver = remember(countries) { countries?.let(::FtxContacts) }
     val rows = remember(info.lines, origin, resolver) { resolver?.rows(info.lines, origin).orEmpty() }
     FtxInformationPanel(mode, info, rows, origin, remote, phoneLocation.status, phoneLocation.request, clear)

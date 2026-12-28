@@ -42,6 +42,29 @@ class PersonalServersTest {
         }
     }
 
+    @Test fun savedHeartsSurviveWithoutDirectoriesAndDoNotDuplicatePersonalEntries() {
+        val context = isolatedContext("hearts_migration_")
+        try {
+            val url = "https://example.org/"
+            val own = InternetServer(url, "My station", "", Float.NaN, Float.NaN, null, emptyList())
+            SavedServers(context).save(null, own)
+            val hearts = context.getSharedPreferences("server_favorites", 0).edit()
+            for (source in listOf(ReceiverSource.WEB_SDR, ReceiverSource.OPEN_WEB_RX, ReceiverSource.KIWI_SDR)) {
+                hearts.putStringSet(source.storedValue, setOf(url.trimEnd('/')))
+            }
+            hearts.apply()
+            repeat(2) {
+                val restored = SavedServers(context)
+                val entries = restored.personal.entries
+                assertEquals(3, entries.size)
+                assertEquals(own, entries.first())
+                assertTrue(entries.all { restored.stars(it).contains(it.url) })
+            }
+        } finally {
+            clear(context)
+        }
+    }
+
     @Test fun editMovesFavoriteAndDeletionPersists() {
         val context = isolatedContext("catalog_test_")
         val original = InternetServer("https://example.org/", "Mine", "", Float.NaN, Float.NaN, null, emptyList())
@@ -55,7 +78,7 @@ class PersonalServersTest {
             assertEquals(listOf(changed), restored.personal.entries)
             assertFalse(restored.stars(original).contains(original.url))
             assertTrue(restored.stars(changed).contains(changed.url))
-            restored.remove(changed, stillListed = false)
+            restored.remove(changed)
             val afterDelete = SavedServers(context)
             assertTrue(afterDelete.personal.entries.isEmpty())
             assertFalse(afterDelete.stars(changed).contains(changed.url))

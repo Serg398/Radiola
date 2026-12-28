@@ -529,7 +529,7 @@ internal fun ReceiverScreen(
                             ReceiverDecoderCard(
                                 presentation, activeMode, ftxMode, plugin != null, radio.rdsInformation,
                                 tunedHz, receiving, radio.wfmStereoLocked, plots.signalDbfs, source,
-                                webSdrReceiverUrl, loraExpanded = loraExpanded, onExpandChange = { decoderExpanded = it },
+                                loraExpanded = loraExpanded, onExpandChange = { decoderExpanded = it },
                             )
                             if (plugin != null) {
                                 PluginCard(plugins, pluginLayout, onLayout = { pluginLayout = it },

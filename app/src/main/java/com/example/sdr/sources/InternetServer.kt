@@ -31,4 +31,3 @@ internal data class InternetServer(
     val located get() = lat.isFinite() && lon.isFinite()
     val key = serverKey(source, url)
 }
-internal data class DirectorySnapshot(val receivers: List<InternetServer>, val updatedAt: Long)

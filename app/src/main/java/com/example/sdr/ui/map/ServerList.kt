@@ -58,7 +58,8 @@ private class ServerText(private val scale: Density, titleColor: Color, secondar
     val number = font(11, secondary, Paint.Align.CENTER)
     val count = font(11, secondary, Paint.Align.RIGHT)
     val tint = ColorFilter.tint(secondary)
-    val titleBaseline = title.baselineOffset() - with(scale) { 6.5.dp.toPx() }
+    val centeredTitleBaseline = title.baselineOffset()
+    val titleBaseline = centeredTitleBaseline - with(scale) { 6.5.dp.toPx() }
     val detailBaseline = protocol.baselineOffset() + with(scale) { 8.dp.toPx() }
     val protocolBaseline = protocol.baselineOffset()
     val numberBaseline = number.baselineOffset()
@@ -72,7 +73,7 @@ private fun TextPaint.fit(value: String, width: Float): String =
 private fun Modifier.serverInfo(
     receiver: InternetServer,
     number: String,
-    details: String,
+    details: String?,
     text: ServerText,
     detailPaint: TextPaint,
     listeners: Painter,
@@ -84,10 +85,10 @@ private fun Modifier.serverInfo(
     val numberX = stripe + gap + numberWidth / 2
     val left = stripe + gap * 2 + numberWidth
     val usersX = size.width - 40.dp.toPx()
-    val protocolX = usersX - gap - 68.dp.toPx()
+    val protocolX = (if (receiver.occupancy == null) size.width else usersX) - gap - 68.dp.toPx()
     val available = (protocolX - gap - left).coerceAtLeast(0f)
     val name = text.title.fit(receiver.name, available)
-    val subtitle = detailPaint.fit(details, available)
+    val subtitle = details?.let { detailPaint.fit(it, available) }
     val count = receiver.occupancy
     val iconSize = 14.dp.toPx()
     onDrawBehind {
@@ -95,8 +96,9 @@ private fun Modifier.serverInfo(
         val canvas = drawContext.canvas.nativeCanvas
         val middle = center.y
         canvas.drawText(number, numberX, middle + text.numberBaseline, text.number)
-        canvas.drawText(name, left, middle + text.titleBaseline, text.title)
-        canvas.drawText(subtitle, left, middle + text.detailBaseline, detailPaint)
+        val baseline = if (subtitle == null) text.centeredTitleBaseline else text.titleBaseline
+        canvas.drawText(name, left, middle + baseline, text.title)
+        if (subtitle != null) canvas.drawText(subtitle, left, middle + text.detailBaseline, detailPaint)
         canvas.drawText(receiver.source.storedValue, protocolX, middle + text.protocolBaseline, text.protocol)
         if (count != null) {
             translate(usersX, middle - iconSize / 2) {
@@ -113,7 +115,6 @@ internal fun ServerList(
     selected: String?,
     state: LazyListState,
     favoriteKeys: Set<String>,
-    personalKeys: Set<String>,
     onEdit: (InternetServer) -> Unit,
     onRemove: (InternetServer) -> Unit,
     onToggleFavorite: (InternetServer) -> Unit,
@@ -141,8 +142,11 @@ internal fun ServerList(
             val details = remember(receiver.location, receiver.url, name) {
                 val location = receiver.location
                 val address = receiver.url.substringAfter("://").trimEnd('/')
-                if (location.isBlank() || location.equals(name, ignoreCase = true)) address
-                else "$location  ·  $address"
+                when {
+                    location.isNotBlank() && !location.equals(name, ignoreCase = true) -> "$location  ·  $address"
+                    address.equals(name, ignoreCase = true) -> null
+                    else -> address
+                }
             }
             val number = (index + 1).toString()
             val protocol = receiver.source.storedValue
@@ -162,9 +166,7 @@ internal fun ServerList(
                     .serverInfo(receiver, number, details, if (active) highlighted else regular,
                         regular.protocol, listeners, if (active) accent else null))
                 ServerHeart(receiver.key in favoriteKeys, Modifier.size(40.dp)) { onToggleFavorite(receiver) }
-                if (receiver.key in personalKeys) {
-                    ServerActions(name, receiver.url, { onEdit(receiver) }, { onRemove(receiver) })
-                } else if (personalKeys.isNotEmpty()) Spacer(Modifier.width(32.dp))
+                ServerActions(name, receiver.url, { onEdit(receiver) }, { onRemove(receiver) })
             }
         }
     }

@@ -43,10 +43,9 @@ internal fun ModulationInformationPanel(
     ftx: FtxInformation = FtxInformation(),
     onFtxClear: () -> Unit = {},
     source: ReceiverSource = ReceiverSource.USB,
-    serverUrl: String? = null,
     otherModes: @Composable () -> Unit,
 ) {
-    if (ftxMode != null) FtxInformationRoute(ftxMode, ftx, onFtxClear, source, serverUrl)
+    if (ftxMode != null) FtxInformationRoute(ftxMode, ftx, onFtxClear, source)
     else when (mode) {
         DemodulationMode.WFM -> WfmInformationPanel(information, frequencyHz, streaming, stereo, signalDbfs)
         DemodulationMode.CW -> CwInformationPanel(cw, onCwClear, cwDecodeEnabled, onCwDecodeChange, cwBackend, onCwBackendChange)
