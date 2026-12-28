@@ -56,7 +56,8 @@ private class ServerText(private val scale: Density, titleColor: Color, secondar
     val title = font(12, titleColor)
     val protocol = font(10, secondary)
     val number = font(11, secondary, Paint.Align.CENTER)
-    val count = font(11, secondary, Paint.Align.RIGHT)
+    val count = font(11, secondary)
+    val countWidth = count.measureText("88/88")
     val tint = ColorFilter.tint(secondary)
     val centeredTitleBaseline = title.baselineOffset()
     val titleBaseline = centeredTitleBaseline - with(scale) { 6.5.dp.toPx() }
@@ -84,13 +85,14 @@ private fun Modifier.serverInfo(
     val numberWidth = 26.dp.toPx()
     val numberX = stripe + gap + numberWidth / 2
     val left = stripe + gap * 2 + numberWidth
-    val usersX = size.width - 40.dp.toPx()
-    val protocolX = (if (receiver.occupancy == null) size.width else usersX) - gap - 68.dp.toPx()
+    val iconSize = 14.dp.toPx()
+    val countX = size.width - text.countWidth
+    val usersX = countX - 5.dp.toPx() - iconSize
+    val protocolX = usersX - gap - 68.dp.toPx()
     val available = (protocolX - gap - left).coerceAtLeast(0f)
     val name = text.title.fit(receiver.name, available)
     val subtitle = details?.let { detailPaint.fit(it, available) }
     val count = receiver.occupancy
-    val iconSize = 14.dp.toPx()
     onDrawBehind {
         if (selection != null) drawRect(selection, size = Size(stripe, size.height))
         val canvas = drawContext.canvas.nativeCanvas
@@ -104,7 +106,7 @@ private fun Modifier.serverInfo(
             translate(usersX, middle - iconSize / 2) {
                 with(listeners) { draw(Size(iconSize, iconSize), colorFilter = text.tint) }
             }
-            canvas.drawText(count, size.width, middle + text.numberBaseline, text.count)
+            canvas.drawText(count, countX, middle + text.numberBaseline, text.count)
         }
     }
 }
