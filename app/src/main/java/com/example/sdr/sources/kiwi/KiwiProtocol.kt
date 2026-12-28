@@ -7,8 +7,11 @@ import java.util.Locale
 import kotlin.math.roundToLong
 
 internal object KiwiProtocol {
+    class ExternalAccessDisabled : IllegalArgumentException()
+
     fun band(status: String): ReceiverBand {
         val fields = status.lineSequence().associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        if (fields["ext_api"]?.trim()?.toIntOrNull() == 0) throw ExternalAccessDisabled()
         require(fields["sdr_hw"]?.contains("KiwiSDR", ignoreCase = true) == true || fields.containsKey("rx_chans"))
         val offset = ((fields["freq_offset"]?.toDoubleOrNull() ?: 0.0) * 1000).roundToLong()
         val limits = fields["bands"].orEmpty()

@@ -329,4 +329,6 @@
     <string name="meter_mute">Mute audio</string>
     <string name="meter_unmute">Unmute audio</string>
     <string name="kiwi_no_frequencies">No available frequencies on this receiver</string>
+    <string name="kiwi_busy">KiwiSDR is busy or the external connection limit has been reached</string>
+    <string name="kiwi_external_disabled">The operator disabled external connections</string>
 </resources>

@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal class SavedServers(context: Context) {
+    val imported = readLocalServers(context)
     val personal = PersonalServers(context)
     val webStars = ServerFavorites(context, ReceiverSource.WEB_SDR)
     val rxStars = ServerFavorites(context, ReceiverSource.OPEN_WEB_RX)
@@ -21,6 +22,8 @@ internal class SavedServers(context: Context) {
         // Older versions only stored a URL for hearts added from a public directory.
         val entries = personal.entries.toMutableList()
         val known = entries.mapTo(hashSetOf()) { it.key }
+        known.addAll(imported.hiddenKeys)
+        imported.online.mapTo(known) { it.key }
         for (stars in listOf(webStars, rxStars, kiwiStars)) {
             for (url in stars.urls.sorted()) {
                 val address = serverAddress(url) ?: continue
@@ -52,6 +55,7 @@ internal class SavedServers(context: Context) {
 
     fun remove(server: InternetServer) {
         personal.save(personal.entries.filterNot { it.key == server.key })
+        if (server.key in imported.hiddenKeys || imported.online.any { it.key == server.key }) return
         val stars = stars(server)
         if (stars.contains(server.url)) stars.toggle(server.url)
     }
@@ -63,5 +67,18 @@ internal class ServerCatalog(private val context: Context) {
 
     suspend fun load() {
         if (saved == null) saved = withContext(Dispatchers.IO) { SavedServers(context) }
+    }
+}
+
+internal fun mergeServers(public: List<InternetServer>, personal: List<InternetServer>): List<InternetServer> {
+    if (personal.isEmpty()) return public
+    val byKey = public.associateBy { it.key }
+    val ownKeys = personal.mapTo(hashSetOf()) { it.key }
+    return buildList {
+        for (own in personal) {
+            val listed = byKey[own.key]
+            add(listed?.copy(name = own.name, url = own.url) ?: own)
+        }
+        public.filterNotTo(this) { it.key in ownKeys }
     }
 }

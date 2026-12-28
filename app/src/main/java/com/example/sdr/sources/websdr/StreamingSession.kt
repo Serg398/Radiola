@@ -39,7 +39,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
     protected open val pairedStreams = false
     protected val captureBand get() = frequencyAxis?.fullBand ?: bands[currentBand]
     protected open fun address(url: String) = url.toHttpUrlOrNull()
-    protected open fun invalidMetadata() = reconnectSession("Unsupported server band description")
+    protected open fun invalidMetadata(cause: Throwable) = reconnectSession("Unsupported server band description")
     protected open fun onStreamsClosed() {}
     protected open fun onBandChanged() {
         bandwidthHz = bandwidthHz.coerceIn(100, bandwidthLimit)
@@ -225,7 +225,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
                             saveSoon(); openAudio()
                             if (!pairedStreams) openWaterfall()
                         }, onFailure = {
-                            invalidMetadata()
+                            invalidMetadata(it)
                         })
                     }
                 }

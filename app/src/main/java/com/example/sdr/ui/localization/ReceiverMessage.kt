@@ -50,6 +50,8 @@ private fun Resources.receiverMessage(value: String): String {
         "Kiwi no available frequencies" -> getString(R.string.kiwi_no_frequencies)
         "Kiwi password required" -> getString(R.string.kiwi_password)
         "Kiwi connection rejected" -> getString(R.string.kiwi_rejected)
+        "Kiwi server busy" -> getString(R.string.kiwi_busy)
+        "Kiwi external access disabled" -> getString(R.string.kiwi_external_disabled)
         "Server is busy" -> getString(R.string.ui_server_busy)
         "Receiver unavailable" -> getString(R.string.ui_receiver_unavailable)
         "Selected profile is no longer available" -> getString(R.string.ui_profile_missing)

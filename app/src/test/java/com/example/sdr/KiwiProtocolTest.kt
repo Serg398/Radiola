@@ -10,6 +10,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiwiProtocolTest {
+    @Test fun checksExternalAccessBeforeOpeningStreams() {
+        val status = "rx_chans=4\n"
+        assertEquals(KiwiProtocol.band(status), KiwiProtocol.band(status + "ext_api=2"))
+        assertThrows(KiwiProtocol.ExternalAccessDisabled::class.java) {
+            KiwiProtocol.band(status + "ext_api=0")
+        }
+    }
+
     @Test fun normalizesServerRootsAndRejectsCredentials() {
         assertEquals("http://radio.local:8073/", kiwiAddress(" radio.local:8073 ")?.toString())
         assertEquals("http://[::1]:8073/", kiwiAddress("ws://[::1]:8073")?.toString())

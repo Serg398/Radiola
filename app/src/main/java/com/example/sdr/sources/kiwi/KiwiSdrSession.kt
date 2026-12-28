@@ -18,7 +18,8 @@ internal enum class KiwiFailure(val description: String, val retryable: Boolean 
     PASSWORD("Kiwi password required"),
     CREDENTIAL_REDIRECT("Kiwi credential redirect"),
     REJECTED("Kiwi connection rejected"),
-    BUSY("Server is busy"),
+    BUSY("Kiwi server busy"),
+    EXTERNAL_DISABLED("Kiwi external access disabled"),
     NO_BANDS("Kiwi no available frequencies"),
     CLOSED("Connection closed", true),
     NETWORK("Connection failed", true)
@@ -42,7 +43,9 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
 
     override fun address(url: String) = kiwiAddress(url)
     override fun parseBands(text: String) = listOf(KiwiProtocol.band(text))
-    override fun invalidMetadata() = stopWith(KiwiFailure.REJECTED)
+    override fun invalidMetadata(cause: Throwable) = stopWith(
+        if (cause is KiwiProtocol.ExternalAccessDisabled) KiwiFailure.EXTERNAL_DISABLED else KiwiFailure.REJECTED
+    )
 
     private fun stopWith(reason: KiwiFailure) {
         reject(reason.description)

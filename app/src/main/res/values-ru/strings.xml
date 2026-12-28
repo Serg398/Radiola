@@ -329,4 +329,6 @@
     <string name="meter_mute">Выключить звук</string>
     <string name="meter_unmute">Включить звук</string>
     <string name="kiwi_no_frequencies">На этом сервере нет доступных частот</string>
+    <string name="kiwi_busy">KiwiSDR занят или исчерпан лимит внешних подключений</string>
+    <string name="kiwi_external_disabled">Владелец KiwiSDR отключил внешние подключения</string>
 </resources>

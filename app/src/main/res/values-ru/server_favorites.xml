@@ -2,4 +2,5 @@
     <string name="server_favorite">Любимый сервер</string>
     <string name="server_favorites_only">Только любимые серверы</string>
     <string name="server_favorites_empty">Любимых серверов пока нет. Нажмите на сердечко вверху, чтобы показать все.</string>
+    <string name="servers_without_coordinates">Координаты неизвестны. Откройте «Список» для выбора сервера.</string>
 </resources>
