@@ -28,8 +28,8 @@ class CatalogDownloadTest {
             server.enqueue(MockResponse().setBody(snapshot))
             val fresh = checkNotNull(download.refresh(LocalCatalog()))
             assertNull(server.takeRequest().getHeader("If-None-Match"))
-            assertEquals("a.example", fresh.online.single().name)
-            assertEquals(2, fresh.hiddenKeys.size)
+            assertEquals(listOf("a.example", "c.example"), fresh.online.map { it.name })
+            assertEquals(1, fresh.hiddenKeys.size)
 
             val restarted = CatalogDownload(folder.root, url)
             val cached = checkNotNull(restarted.cached())

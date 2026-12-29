@@ -43,6 +43,41 @@ class KiwiSessionTest {
         fail(label)
     }
 
+    @Test fun restrictedReceiverCanRequestPasswordAuthentication() {
+        val context = instrument.targetContext
+        val servers = KiwiServers(context.getSharedPreferences("kiwi_auth_test", 0))
+        MockWebServer().use { server ->
+            val url = server.url("/").toString()
+            val auth = AtomicReference<String>()
+            val status = "rx_chans=4\nbands=0-30000000\next_api=0"
+            server.enqueue(MockResponse().setBody(status))
+            server.enqueue(MockResponse().setBody(status))
+            server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (text.startsWith("SET auth")) {
+                        auth.set(text)
+                        webSocket.send("MSG badp=1".encodeUtf8())
+                    }
+                }
+            }))
+            lateinit var session: KiwiSdrSession
+            main { session = KiwiSdrSession(context, servers) }
+            try {
+                main { session.connect(url) }
+                await("anonymous access disabled") { session.state == ReceiverConnectionState.Error }
+                assertEquals(1, server.requestCount)
+                main {
+                    servers.setAccess(url, "", "test")
+                    session.connect(url)
+                }
+                await("server rejected password") { session.passwordRequired }
+                assertEquals("SET auth t=prot p=test", auth.get())
+            } finally {
+                main { session.disconnect() }
+            }
+        }
+    }
+
     @Test fun waitsForMasksAndRestoresTuningAfterSocketLoss() {
         val target = instrument.targetContext
         val prefs = target.getSharedPreferences("kiwi_session_test", 0)

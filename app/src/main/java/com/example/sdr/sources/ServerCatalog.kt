@@ -64,6 +64,8 @@ internal class SavedServers(context: Context, initial: LocalCatalog = readLocalS
     }
 }
 
+internal enum class CatalogRefresh { UPDATED, UNCHANGED, FAILED, SKIPPED }
+
 internal class ServerCatalog(private val context: Context) {
     var saved by mutableStateOf<SavedServers?>(null)
         private set
@@ -72,15 +74,32 @@ internal class ServerCatalog(private val context: Context) {
     private val directory by lazy { CatalogDownload(context.noBackupFilesDir) }
     private var nextCheck = 0L
 
-    suspend fun load() = lock.withLock {
+    var refreshing by mutableStateOf(false)
+        private set
+
+    suspend fun load(force: Boolean = false): CatalogRefresh {
+        if (force && lock.isLocked) return CatalogRefresh.SKIPPED
+        return lock.withLock { loadLocked(force) }
+    }
+
+    private suspend fun loadLocked(force: Boolean): CatalogRefresh {
         val stores = saved ?: withContext(Dispatchers.IO) {
             SavedServers(context, directory.cached() ?: readLocalServers(context))
         }.also { saved = it }
-        if (SystemClock.elapsedRealtime() < nextCheck) return@withLock
+        if (!force && SystemClock.elapsedRealtime() < nextCheck) return CatalogRefresh.SKIPPED
 
-        val updated = withContext(Dispatchers.IO) { directory.refresh(stores.imported) }
-        if (updated != null) stores.imported = updated
-        nextCheck = SystemClock.elapsedRealtime() + if (updated == null) 60_000L else 3_600_000L
+        refreshing = true
+        try {
+            val current = stores.imported
+            val updated = withContext(Dispatchers.IO) { directory.refresh(current) }
+            nextCheck = SystemClock.elapsedRealtime() + if (updated == null) 60_000L else 3_600_000L
+            if (updated == null) return CatalogRefresh.FAILED
+            if (updated === current) return CatalogRefresh.UNCHANGED
+            stores.imported = updated
+            return CatalogRefresh.UPDATED
+        } finally {
+            refreshing = false
+        }
     }
 }
 

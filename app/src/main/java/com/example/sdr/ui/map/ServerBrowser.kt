@@ -2,6 +2,7 @@ package com.example.sdr.ui.map
 
 import android.graphics.Paint
 import android.graphics.RectF
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -40,6 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.sdr.R
 import com.example.sdr.receiver.ReceiverSource
+import com.example.sdr.sources.CatalogRefresh
 import com.example.sdr.sources.InternetServer
 import com.example.sdr.sources.ServerCatalog
 import com.example.sdr.sources.mergeServers
@@ -54,6 +56,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val ReceiverFocusZoom = 8f
@@ -70,6 +73,7 @@ internal fun ServerBrowser(
     onServerRemoved: (InternetServer) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(directories) { directories.load() }
     val stores = directories.saved ?: return
     val webStars = stores.webStars
@@ -274,6 +278,18 @@ internal fun ServerBrowser(
         filters = catalogFilters,
         showMapToggle = remote.isNotEmpty(),
         onAdd = { adding = true },
+        refreshing = directories.refreshing,
+        onRefresh = {
+            scope.launch {
+                val message = when (directories.load(force = true)) {
+                    CatalogRefresh.UPDATED -> R.string.catalog_updated
+                    CatalogRefresh.UNCHANGED -> R.string.catalog_unchanged
+                    CatalogRefresh.FAILED -> R.string.catalog_refresh_failed
+                    CatalogRefresh.SKIPPED -> return@launch
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        },
         onFilter = { next ->
             if (filter != next) {
                 if (next.source != null || filter.source != null) {

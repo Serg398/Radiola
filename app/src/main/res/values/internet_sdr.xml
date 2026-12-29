@@ -8,6 +8,7 @@
     <string name="server_add">Add</string>
     <string name="server_invalid">Enter an HTTP or HTTPS address without credentials</string>
     <string name="catalog_offline">unavailable</string>
+    <string name="total_server_count">Total: %1$d</string>
     <string name="personal_server_count">Mine: %1$d</string>
     <string name="personal_address">Server address</string>
     <string name="personal_optional">Optional</string>

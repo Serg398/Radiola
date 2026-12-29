@@ -13,6 +13,7 @@ class KiwiProtocolTest {
     @Test fun checksExternalAccessBeforeOpeningStreams() {
         val status = "rx_chans=4\n"
         assertEquals(KiwiProtocol.band(status), KiwiProtocol.band(status + "ext_api=2"))
+        assertEquals(KiwiProtocol.band(status), KiwiProtocol.band(status + "ext_api=0", hasPassword = true))
         assertThrows(KiwiProtocol.ExternalAccessDisabled::class.java) {
             KiwiProtocol.band(status + "ext_api=0")
         }

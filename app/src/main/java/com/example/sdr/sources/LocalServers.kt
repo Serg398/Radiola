@@ -42,10 +42,9 @@ internal fun parseLocalServers(snapshot: JSONObject, etag: String? = null): Loca
                 else -> continue
             }
             val address = serverAddress(row.optString("url")) ?: continue
-            val blocked = source == ReceiverSource.KIWI_SDR && row.optInt("extApi", -1) == 0
             val status = row.getString("status")
             if (status != "online" && status != "offline") throw JSONException("Invalid server status")
-            if (status == "offline" || blocked) {
+            if (status == "offline") {
                 hidden.add(serverKey(source, address.toString()))
                 continue
             }

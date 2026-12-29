@@ -1,5 +1,8 @@
 package com.example.sdr.ui.map
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,12 +113,36 @@ private fun CatalogFilter(text: String, selected: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
+private fun CatalogRefreshButton(refreshing: Boolean, onClick: () -> Unit) {
+    val angle = remember { Animatable(0f) }
+    val active by rememberUpdatedState(refreshing)
+    var spinning by remember { mutableStateOf(false) }
+    if (refreshing || spinning) {
+        // Read the request state only at the end of a turn, never cancel mid-rotation.
+        LaunchedEffect(Unit) {
+            spinning = true
+            do {
+                angle.snapTo(0f)
+                angle.animateTo(360f, tween(900, easing = LinearEasing))
+            } while (active)
+            spinning = false
+        }
+    }
+    IconButton(onClick = onClick, enabled = !refreshing && !spinning, modifier = Modifier.size(26.dp)) {
+        Icon(painterResource(R.drawable.ic_map_refresh), stringResource(R.string.ui_refresh),
+            modifier = Modifier.graphicsLayer { rotationZ = angle.value }, tint = RadiolaColors.primary)
+    }
+}
+
+@Composable
 internal fun MapFrame(
     modifier: Modifier,
     filter: ServerFilter,
     filters: Map<ServerFilter, List<InternetServer>>,
     showMapToggle: Boolean,
     onAdd: () -> Unit,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
     onFilter: (ServerFilter) -> Unit,
     favoriteCount: Int,
     personalCount: Int,
@@ -138,7 +166,8 @@ internal fun MapFrame(
         ) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CatalogFilter(stringResource(R.string.ui_all), filter == ServerFilter.ALL) { onFilter(ServerFilter.ALL) }
+                CatalogFilter(stringResource(R.string.total_server_count, filters.getValue(ServerFilter.ALL).size),
+                    filter == ServerFilter.ALL) { onFilter(ServerFilter.ALL) }
                 for (type in ServerFilter.entries) {
                     val source = type.source ?: continue
                     val label = if (source == ReceiverSource.OPEN_WEB_RX) "OWRX" else source.storedValue
@@ -161,6 +190,7 @@ internal fun MapFrame(
             IconButton(onClick = onAdd, modifier = Modifier.size(26.dp)) {
                 Icon(painterResource(R.drawable.ic_map_zoom_in), stringResource(R.string.add_server_title), tint = accent)
             }
+            CatalogRefreshButton(refreshing, onRefresh)
             val actionShape = RoundedCornerShape(4.dp)
             if (showMapToggle) TextButton(
                 onClick = onToggleList,

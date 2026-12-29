@@ -92,6 +92,9 @@
     <string name="ui_map">MAP</string>
     <string name="ui_list">LIST</string>
     <string name="ui_radio">RADIO</string>
+    <string name="catalog_updated">Server list updated</string>
+    <string name="catalog_unchanged">Server list is already up to date</string>
+    <string name="catalog_refresh_failed">Could not refresh the server list</string>
     <string name="ui_refresh">Refresh</string>
     <string name="ui_map_unavailable">Map unavailable</string>
     <string name="ui_no_receivers">No receivers</string>

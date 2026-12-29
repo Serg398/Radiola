@@ -43,7 +43,8 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
     private val maskTimeout = Runnable { masksReady = true }
 
     override fun address(url: String) = kiwiAddress(url)
-    override fun parseBands(text: String) = listOf(KiwiProtocol.band(text))
+    override fun parseBands(text: String) =
+        listOf(KiwiProtocol.band(text, hasPassword = servers.hasPassword(sourceUrl)))
     override fun invalidMetadata(cause: Throwable) = stopWith(
         if (cause is KiwiProtocol.ExternalAccessDisabled) KiwiFailure.EXTERNAL_DISABLED else KiwiFailure.REJECTED
     )

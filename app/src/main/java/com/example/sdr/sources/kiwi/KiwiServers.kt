@@ -3,6 +3,7 @@ package com.example.sdr.sources.kiwi
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.core.content.edit
+import java.util.concurrent.ConcurrentHashMap
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -28,7 +29,9 @@ internal class KiwiServers(private val prefs: SharedPreferences) {
         private set
 
     // Passwords stay in process memory and never enter preferences or favorites.
-    private val passwords = mutableMapOf<String, String>()
+    private val passwords = ConcurrentHashMap<String, String>()
+
+    fun hasPassword(url: String) = passwords.containsKey(url)
 
     fun access(url: String) = KiwiAccess(url, prefs.getString("kiwi_id_$url", null).orEmpty(), passwords[url].orEmpty())
 
