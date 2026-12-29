@@ -76,7 +76,7 @@ class FavoriteBandTest {
             override fun dispatch(request: RecordedRequest) = when {
                 request.path!!.endsWith("bandinfo.js") ->
                     MockResponse().setBody("var bandinfo=[" + table.get() + "];")
-                request.path!!.startsWith("/~~stream") ->
+                request.path!!.contains("/~~stream") ->
                     MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: Response) { sound.set(webSocket) }
                     })
@@ -120,13 +120,28 @@ class FavoriteBandTest {
                 main {
                     assertEquals(0, session!!.currentBand)
                     assertEquals(14_200_000L, session!!.frequencyHz)
+                    session!!.tune(14_215_123)
                     session!!.disconnect()
-                    table.set(first)
-                    session = WebSdrSession(context)
+                    table.set("$first,$second")
                     session!!.connect(url)
                 }
                 await { session!!.state == ReceiverConnectionState.Connected }
-                main { assertEquals(7_100_000L, session!!.frequencyHz) }
+                main {
+                    assertEquals(1, session!!.currentBand)
+                    assertEquals(14_215_123L, session!!.frequencyHz)
+                    session!!.disconnect()
+                    table.set(first)
+                    session!!.connect(url)
+                }
+                await { session!!.state == ReceiverConnectionState.Connected }
+                main {
+                    assertEquals(7_100_000L, session!!.frequencyHz)
+                    session!!.tune(7_107_654)
+                    session!!.disconnect()
+                    session!!.connect(server.url("/other/").toString())
+                }
+                await { session!!.state == ReceiverConnectionState.Connected }
+                main { assertEquals("Different server must start at its center", 7_100_000L, session!!.frequencyHz) }
             } finally {
                 main { session?.disconnect(); if (stars.contains(url)) stars.toggle(url) }
                 timer.shutdownNow()

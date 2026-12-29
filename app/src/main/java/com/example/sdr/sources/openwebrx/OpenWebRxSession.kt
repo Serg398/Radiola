@@ -101,6 +101,8 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     override val tuningReady get() = active && initialized && !changingProfile
     private val favoriteBands = FavoriteBands(context, ReceiverSource.OPEN_WEB_RX)
     private var initialProfile: String? = null
+    private data class LastTuning(val profile: String, val hz: Long)
+    private var lastTuning: LastTuning? = null
     private var profile = ""
     private var profiles = emptyList<Pair<String, String>>()
     private val knownBands = mutableMapOf<String, ReceiverBand>()
@@ -216,8 +218,10 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             state = ReceiverConnectionState.Error; error = "Audio focus unavailable"; return
         }
+        if (url.trimEnd('/') != this.url.trimEnd('/')) lastTuning = null
         focusHeld = true; this.url = url
-        initialProfile = favoriteBands.begin(url)
+        val favorite = favoriteBands.begin(url)
+        initialProfile = lastTuning?.profile?.takeIf { it.isNotBlank() } ?: favorite
         state = ReceiverConnectionState.Connecting
         open(); handler.post(health)
     }
@@ -382,7 +386,16 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         if (applyDefaultMode) applyProfileMode(startMode)
         if (changed) {
             lastSentTuning = null
-            if (!restoreTuning) frequencyHz = centerHz
+            // The server may send its default profile before the requested one.
+            if (!restoreTuning) {
+                val last = lastTuning
+                frequencyHz = if (last != null && last.profile == profile &&
+                    last.hz in (centerHz - spanHz / 2)..(centerHz + spanHz / 2)) last.hz else centerHz
+                if (last?.profile == profile) {
+                    lastTuning = null
+                    initialProfile = null
+                }
+            }
             knownBands[profile] = ReceiverBand(0, "Current", centerHz, spanHz, centerHz, 0)
             rebuildBands()
             frame = null; clearPendingFrames(); waterfallHistory = WaterfallHistory(1024)
@@ -444,6 +457,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
         if (!profilesFresh) return false
         initialProfile = null
         val index = profiles.indexOfFirst { it.first == saved }
+        if (index < 0) lastTuning = null
         if (index < 0 || index == currentBand) return false
         selectBand(index)
         return true
@@ -569,6 +583,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
     }
     override fun disconnect() {
         if (active) com.example.sdr.audio.RadioRecording.stop()
+        if (initialized && !changingProfile && initialProfile == null) lastTuning = LastTuning(profile, frequencyHz)
         handler.removeCallbacksAndMessages(null); closeTransport()
         bands = emptyList(); knownBands.clear(); profiles = emptyList(); profile = ""
         modeDescriptors = emptyList(); features = emptyMap(); selectedMode = null; modesReceived = false

@@ -178,6 +178,17 @@ class KiwiSessionTest {
             await("Segment restored after masks") {
                 session.favoriteReady && session.currentBand == 0 && session.frequencyHz == session.bands[0].centerHz
             }
+            val beforeReconnect = water.get()
+            main {
+                session.tune(7_101_123)
+                session.disconnect()
+                session.connect(url)
+            }
+            await("Kiwi reconnected") { water.get() !== beforeReconnect }
+            water.get().send(masks)
+            await("Exact frequency restored after masks") {
+                session.favoriteReady && session.frequencyHz == 7_101_123L
+            }
             water.get().send("""MSG mkr=[{"t":4},{"fl":65264,"f":15000,"lo":-15000000,"hi":15000000}]""".encodeUtf8())
             await("fully masked receiver rejected") { session.state == ReceiverConnectionState.Error }
             main { assertEquals("Kiwi no available frequencies", session.error) }

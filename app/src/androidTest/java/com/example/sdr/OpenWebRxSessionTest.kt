@@ -258,6 +258,16 @@ class OpenWebRxSessionTest {
                 session!!.state == ReceiverConnectionState.Connected && session!!.currentBand == 0 &&
                     session!!.frequencyHz == 7_100_000L
             }
+            main {
+                stars.toggle(serverUrl)
+                session!!.tune(7_101_123)
+                session!!.disconnect()
+                session!!.connect(serverUrl)
+            }
+            await("Manual reconnect lost the frequency on a non-default profile") {
+                session!!.state == ReceiverConnectionState.Connected && session!!.currentBand == 0 &&
+                    session!!.frequencyHz == 7_101_123L
+            }
             sockets.last().close(1011, "test cancel retry")
             await("Retry was not scheduled") { session!!.state == ReceiverConnectionState.Connecting }
             val stoppedHistory = session!!.waterfallHistory

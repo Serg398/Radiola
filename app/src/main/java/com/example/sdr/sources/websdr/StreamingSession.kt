@@ -106,6 +106,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
     private val favoriteBands = FavoriteBands(context, source)
     private var initialInterval: String? = null
     private var hasTuned = false
+    private var lastInterval: String? = null
     private var sound: AudioStream? = null
     private var water: WaterfallStream? = null
     private var waterfallBand: ReceiverBand? = null
@@ -179,8 +180,16 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             state = ReceiverConnectionState.Error; error = "Audio focus unavailable"; return
         }
+        if (url.trimEnd('/') != sourceUrl.trimEnd('/')) lastInterval = null
         focusHeld = true; sourceUrl = url; base = address
-        initialInterval = favoriteBands.begin(url)
+        val favorite = favoriteBands.begin(url)
+        // Kiwi learns its masked intervals later. Let the exact frequency select
+        // the segment instead of centering the saved favorite after setup.
+        initialInterval = when {
+            lastInterval == null -> favorite
+            pairedStreams -> null
+            else -> lastInterval
+        }
         bands = emptyList(); state = ReceiverConnectionState.Connecting
         readMetadata(); handler.postDelayed(health, 1000)
     }
@@ -222,7 +231,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
                             }
                             currentBand = bands.connectionBand(previous, frequencyHz)
                             if (!pairedStreams) initialInterval = null
-                            frequencyHz = bands[currentBand].connectionFrequency(frequencyHz, hasTuned)
+                            frequencyHz = bands[currentBand].connectionFrequency(frequencyHz, hasTuned || lastInterval != null)
                             hasTuned = true
                             bandwidthHz = bandwidthHz.coerceIn(100, bandwidthLimit)
                             saveSoon(); openAudio()
@@ -518,6 +527,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
         frame = null; waterfallHistory.clear()
         viewportCenterHz = null; viewportSpanHz = null; frameGeneration = 0
         favoriteBands.end(); initialInterval = null
+        if (hasTuned) lastInterval = bands.getOrNull(currentBand)?.intervalId()
         hasTuned = false
         frequencyAxis?.let {
             bands = listOf(it.fullBand)
