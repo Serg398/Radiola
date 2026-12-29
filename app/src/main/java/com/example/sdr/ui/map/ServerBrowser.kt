@@ -44,7 +44,6 @@ import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.CatalogRefresh
 import com.example.sdr.sources.InternetServer
 import com.example.sdr.sources.ServerCatalog
-import com.example.sdr.sources.mergeServers
 import com.example.sdr.sources.serverKey
 import com.example.sdr.sources.websdr.ServerGroups
 import com.example.sdr.ui.panAndZoom
@@ -80,7 +79,7 @@ internal fun ServerBrowser(
     val rxStars = stores.rxStars
     val kiwiStars = stores.kiwiStars
     val personal = stores.personal
-    val remote = stores.imported.online
+    val imported = stores.imported
     var filter by rememberSaveable { mutableStateOf(ServerFilter.ALL) }
     val favoritesOnly = filter == ServerFilter.FAVORITES
     val personalListState = rememberLazyListState()
@@ -91,7 +90,7 @@ internal fun ServerBrowser(
         stores.stars(receiver).toggle(receiver.url)
     }
     val favoriteListState = rememberLazyListState()
-    var listMode by rememberSaveable { mutableStateOf(remote.isEmpty()) }
+    var listMode by rememberSaveable { mutableStateOf(imported.online.isEmpty()) }
     var cities by remember { mutableStateOf<List<MapCity>>(emptyList()) }
     val cityPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.DEFAULT } }
     val cityOutline = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -106,13 +105,7 @@ internal fun ServerBrowser(
 
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<InternetServer?>(null) }
-    val visiblePersonal = remember(stores.imported, personal.entries) {
-        stores.imported.visiblePersonal(personal.entries)
-    }
-    val catalog = remember(remote, visiblePersonal) {
-        mergeServers(remote, visiblePersonal)
-    }
-    val personalKeys = remember(visiblePersonal) { visiblePersonal.mapTo(hashSetOf()) { it.key } }
+    val personalKeys = remember(personal.entries) { personal.entries.mapTo(hashSetOf()) { it.key } }
     val personalOnly = filter == ServerFilter.PERSONAL && personalKeys.isNotEmpty()
     LaunchedEffect(personalKeys.isEmpty()) {
         if (personalKeys.isEmpty() && filter == ServerFilter.PERSONAL) filter = ServerFilter.ALL
@@ -144,11 +137,11 @@ internal fun ServerBrowser(
             rxStars.urls.forEach { add(serverKey(ReceiverSource.OPEN_WEB_RX, it)) }
         }
     }
-    val groups = remember(catalog, favoriteKeys) { ServerGroups(catalog, favoriteKeys) }
-    val ownServers = remember(groups, personalKeys) {
-        if (personalKeys.isEmpty()) emptyList() else groups.ordered.filter { it.key in personalKeys }
+    val groups = remember(imported, favoriteKeys) { ServerGroups(imported.online, favoriteKeys) }
+    val own = remember(personal.entries, favoriteKeys) { ServerGroups(personal.entries, favoriteKeys) }
+    val catalogFilters = remember(groups, own) {
+        serverFilters(groups, own.ordered, stores.favorites(groups.favorites, own.favorites))
     }
-    val catalogFilters = remember(groups, ownServers) { serverFilters(groups, ownServers) }
     val mapReceivers = catalogFilters.getValue(filter)
     val siteIndex by produceState<Map<ServerFilter, List<List<InternetServer>>>>(emptyMap(), catalogFilters) {
         value = withContext(Dispatchers.Default) { catalogFilters.mapValues { serverSites(it.value) } }
@@ -237,14 +230,14 @@ internal fun ServerBrowser(
     LaunchedEffect(revealKey, mapReceivers) {
         val key = revealKey ?: return@LaunchedEffect
         val index = mapReceivers.indexOfFirst { it.key == key }
-        if (index >= 0) allListState.scrollToItem(index)
+        if (index >= 0) personalListState.scrollToItem(index)
         revealKey = null
     }
     fun removeServer(server: InternetServer) {
         stores.remove(server)
-        onServerRemoved(server)
+        if (!stores.inDirectory(server)) onServerRemoved(server)
     }
-    if (adding || editing != null) PersonalServerDialog(editing, catalog, onClose = {
+    if (adding || editing != null) PersonalServerDialog(editing, personalKeys, onClose = {
         adding = false
         editing = null
     }) { receiver ->
@@ -253,19 +246,19 @@ internal fun ServerBrowser(
         adding = false
         stores.save(previous, receiver)
         if (previous == null) {
-            filter = ServerFilter.ALL
+            filter = ServerFilter.PERSONAL
             listMode = true
             if (!receiving) selectReceiver(receiver)
             revealKey = receiver.key
             focusPending = receiver.located
         } else {
-            if (previous.source == source && previous.url == selectedReceiverUrl) selectReceiver(receiver)
+            if (!receiving && previous.source == source && previous.url == selectedReceiverUrl) selectReceiver(receiver)
         }
     }
     choices?.let { servers ->
         Dialog(onDismissRequest = { choices = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             ServerList(servers, selectedReceiver?.key, rememberLazyListState(), favoriteKeys,
-                personalKeys = emptySet(), onEdit = {}, onRemove = {},
+                editable = false, onEdit = {}, onRemove = {},
                 onToggleFavorite = { choices = null; toggleFavorite(it) },
                 onSelect = { choices = null; selectReceiver(it) },
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(.92f).heightIn(max = 260.dp)
@@ -276,7 +269,7 @@ internal fun ServerBrowser(
         modifier = modifier,
         filter = filter,
         filters = catalogFilters,
-        showMapToggle = remote.isNotEmpty(),
+        showMapToggle = imported.online.isNotEmpty(),
         onAdd = { adding = true },
         refreshing = directories.refreshing,
         onRefresh = {
@@ -295,13 +288,17 @@ internal fun ServerBrowser(
                 if (next.source != null || filter.source != null) {
                     allListState.requestScrollToItem(0)
                 }
+                if (next == ServerFilter.PERSONAL) listMode = true
                 filter = next
             }
         },
-        favoriteCount = groups.favorites.size,
+        favoriteCount = catalogFilters.getValue(ServerFilter.FAVORITES).size,
         personalCount = personalKeys.size,
         listMode = listMode,
-        onToggleList = { listMode = !listMode },
+        onToggleList = {
+            if (personalOnly) filter = ServerFilter.ALL
+            listMode = !listMode
+        },
     ) {
         if (!listMode) Canvas(Modifier.fillMaxSize().onSizeChanged { viewport = it }
             .panAndZoom { _, centroid, pan, scale -> transform(scale, pan, centroid) }
@@ -424,8 +421,8 @@ internal fun ServerBrowser(
                 else -> allListState
             },
             favoriteKeys = favoriteKeys,
-            personalKeys = personalKeys,
-            onEdit = { server -> editing = personal.entries.firstOrNull { it.key == server.key } },
+            editable = personalOnly,
+            onEdit = { editing = it },
             onRemove = ::removeServer,
             onToggleFavorite = ::toggleFavorite,
             onSelect = { selectReceiver(it); focusPending = it.located },

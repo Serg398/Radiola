@@ -11,10 +11,7 @@ internal class LocalCatalog(
     val online: List<InternetServer> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
     val etag: String? = null,
-) {
-    fun visiblePersonal(entries: List<InternetServer>) =
-        if (hiddenKeys.isEmpty()) entries else entries.filterNot { it.key in hiddenKeys }
-}
+)
 
 internal fun readLocalServers(context: Context): LocalCatalog = try {
     context.assets.open("servers.json").bufferedReader().use { reader ->

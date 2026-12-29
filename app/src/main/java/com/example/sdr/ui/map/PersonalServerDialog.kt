@@ -42,7 +42,7 @@ import com.example.sdr.ui.theme.RadiolaColors as C
 @Composable
 internal fun PersonalServerDialog(
     editing: InternetServer?,
-    directory: List<InternetServer>,
+    personalKeys: Set<String>,
     onClose: () -> Unit,
     onSave: (InternetServer) -> Unit,
 ) {
@@ -58,8 +58,7 @@ internal fun PersonalServerDialog(
         }
         val source = protocol ?: return
         val key = serverKey(source, url.toString())
-        val existing = directory.firstOrNull { it.key == key }
-        if (existing != null && existing.key != editing?.key) {
+        if (key in personalKeys && key != editing?.key) {
             error = R.string.server_duplicate
             return
         }

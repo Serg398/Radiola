@@ -173,13 +173,13 @@ internal fun MapFrame(
                     val label = if (source == ReceiverSource.OPEN_WEB_RX) "OWRX" else source.storedValue
                     CatalogFilter("$label: ${filters.getValue(type).size}", filter == type) { onFilter(type) }
                 }
-                if (showMapToggle && personalCount > 0) {
+                Box(Modifier.width(1.dp).height(12.dp).background(RadiolaColors.border))
+                if (personalCount > 0) {
                     val personalOnly = filter == ServerFilter.PERSONAL
                     CatalogFilter(stringResource(R.string.personal_server_count, personalCount), personalOnly) {
                         onFilter(if (personalOnly) ServerFilter.ALL else ServerFilter.PERSONAL)
                     }
                 }
-                Box(Modifier.width(1.dp).height(12.dp).background(RadiolaColors.border))
                 val favoritesOnly = filter == ServerFilter.FAVORITES
                 ServerHeart(favoritesOnly, Modifier.height(22.dp).widthIn(min = 42.dp)
                     .background(if (favoritesOnly) RadiolaColors.primaryTint else Color.Transparent, RoundedCornerShape(4.dp)),

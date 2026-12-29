@@ -21,21 +21,25 @@ internal class SavedServers(context: Context, initial: LocalCatalog = readLocalS
     val rxStars = ServerFavorites(context, ReceiverSource.OPEN_WEB_RX)
     val kiwiStars = ServerFavorites(context, ReceiverSource.KIWI_SDR)
 
-    init {
-        // Older versions only stored a URL for hearts added from a public directory.
-        val entries = personal.entries.toMutableList()
-        val known = entries.mapTo(hashSetOf()) { it.key }
-        known.addAll(imported.hiddenKeys)
-        imported.online.mapTo(known) { it.key }
-        for (stars in listOf(webStars, rxStars, kiwiStars)) {
-            for (url in stars.urls.sorted()) {
-                val address = serverAddress(url) ?: continue
-                val receiver = InternetServer(address.toString(), address.host, "", Float.NaN, Float.NaN,
-                    null, emptyList(), stars.source)
-                if (known.add(receiver.key)) entries.add(receiver)
+    // Keep legacy favorites accessible without adding them to the user's personal list.
+    fun favorites(public: List<InternetServer>, own: List<InternetServer>): List<InternetServer> {
+        val starsBySource = listOf(webStars, rxStars, kiwiStars)
+        val total = starsBySource.sumOf { it.urls.size }
+        if (public.size == total) return public
+        val result = public.associateByTo(linkedMapOf()) { it.key }
+        for (entry in own) result.putIfAbsent(entry.key, entry)
+        if (result.size < total) {
+            for (stars in starsBySource) {
+                for (url in stars.urls.sorted()) {
+                    val key = serverKey(stars.source, url)
+                    if (key in result || key in imported.hiddenKeys) continue
+                    val address = serverAddress(url) ?: continue
+                    result[key] = InternetServer(address.toString(), address.host, "", Float.NaN, Float.NaN,
+                        null, emptyList(), stars.source)
+                }
             }
         }
-        if (entries.size != personal.entries.size) personal.save(entries)
+        return result.values.toList()
     }
 
     fun stars(server: InternetServer) = when (server.source) {
@@ -44,13 +48,16 @@ internal class SavedServers(context: Context, initial: LocalCatalog = readLocalS
         else -> webStars
     }
 
+    fun inDirectory(server: InternetServer) =
+        server.key in imported.hiddenKeys || imported.online.any { it.key == server.key }
+
     fun save(previous: InternetServer?, server: InternetServer) {
         if (previous == null) {
             personal.save(listOf(server) + personal.entries)
             return
         }
         personal.save(personal.entries.map { if (it.key == previous.key) server else it })
-        if (previous.key != server.key && stars(previous).contains(previous.url)) {
+        if (previous.key != server.key && !inDirectory(previous) && stars(previous).contains(previous.url)) {
             stars(previous).toggle(previous.url)
             if (!stars(server).contains(server.url)) stars(server).toggle(server.url)
         }
@@ -58,7 +65,7 @@ internal class SavedServers(context: Context, initial: LocalCatalog = readLocalS
 
     fun remove(server: InternetServer) {
         personal.save(personal.entries.filterNot { it.key == server.key })
-        if (server.key in imported.hiddenKeys || imported.online.any { it.key == server.key }) return
+        if (inDirectory(server)) return
         val stars = stars(server)
         if (stars.contains(server.url)) stars.toggle(server.url)
     }
@@ -100,18 +107,5 @@ internal class ServerCatalog(private val context: Context) {
         } finally {
             refreshing = false
         }
-    }
-}
-
-internal fun mergeServers(public: List<InternetServer>, personal: List<InternetServer>): List<InternetServer> {
-    if (personal.isEmpty()) return public
-    val byKey = public.associateBy { it.key }
-    val ownKeys = personal.mapTo(hashSetOf()) { it.key }
-    return buildList {
-        for (own in personal) {
-            val listed = byKey[own.key]
-            add(listed?.copy(name = own.name, url = own.url) ?: own)
-        }
-        public.filterNotTo(this) { it.key in ownKeys }
     }
 }

@@ -3,12 +3,16 @@ package com.example.sdr.ui.map
 import com.example.sdr.sources.InternetServer
 import com.example.sdr.sources.websdr.ServerGroups
 
-internal fun serverFilters(groups: ServerGroups, personal: List<InternetServer> = emptyList()): Map<ServerFilter, List<InternetServer>> {
+internal fun serverFilters(
+    groups: ServerGroups,
+    personal: List<InternetServer> = emptyList(),
+    favorites: List<InternetServer> = groups.favorites,
+): Map<ServerFilter, List<InternetServer>> {
     val bySource = groups.ordered.groupBy { it.source }
     return ServerFilter.entries.associateWith { filter ->
         when (filter) {
             ServerFilter.ALL -> groups.ordered
-            ServerFilter.FAVORITES -> groups.favorites
+            ServerFilter.FAVORITES -> favorites
             ServerFilter.PERSONAL -> personal
             else -> bySource[filter.source].orEmpty()
         }

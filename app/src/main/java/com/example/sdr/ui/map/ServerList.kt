@@ -117,7 +117,7 @@ internal fun ServerList(
     selected: String?,
     state: LazyListState,
     favoriteKeys: Set<String>,
-    personalKeys: Set<String>,
+    editable: Boolean,
     onEdit: (InternetServer) -> Unit,
     onRemove: (InternetServer) -> Unit,
     onToggleFavorite: (InternetServer) -> Unit,
@@ -169,9 +169,9 @@ internal fun ServerList(
                     .serverInfo(receiver, number, details, if (active) highlighted else regular,
                         regular.protocol, listeners, if (active) accent else null))
                 ServerHeart(receiver.key in favoriteKeys, Modifier.size(40.dp)) { onToggleFavorite(receiver) }
-                if (receiver.key in personalKeys) {
+                if (editable) {
                     ServerActions(name, receiver.url, { onEdit(receiver) }, { onRemove(receiver) })
-                } else if (personalKeys.isNotEmpty()) Spacer(Modifier.width(32.dp))
+                }
             }
         }
     }

@@ -4,6 +4,7 @@ import android.content.ContextWrapper
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.sources.InternetServer
+import com.example.sdr.sources.LocalCatalog
 import com.example.sdr.sources.SavedServers
 import org.junit.Assert.*
 import org.junit.Test
@@ -56,10 +57,31 @@ class PersonalServersTest {
             repeat(2) {
                 val restored = SavedServers(context)
                 val entries = restored.personal.entries
-                assertEquals(3, entries.size)
-                assertEquals(own, entries.first())
-                assertTrue(entries.all { restored.stars(it).contains(it.url) })
+                assertEquals(listOf(own), entries)
+                val favorites = restored.favorites(emptyList(), entries)
+                assertEquals(3, favorites.size)
+                assertTrue(favorites.all { restored.stars(it).contains(it.url) })
             }
+        } finally {
+            clear(context)
+        }
+    }
+
+    @Test fun sameAddressCanHaveIndependentNamesWithoutChangingPublicFavorite() {
+        val context = isolatedContext("separate_catalog_")
+        val own = InternetServer("https://same.example/", "Mine", "", Float.NaN, Float.NaN, null, emptyList())
+        val public = own.copy(name = "Public")
+        try {
+            val catalog = LocalCatalog(online = listOf(public))
+            val store = SavedServers(context, catalog)
+            store.stars(public).toggle(public.url)
+            store.save(null, own)
+            val restored = SavedServers(context, catalog)
+            assertEquals(listOf(own), restored.personal.entries)
+            assertEquals(listOf(public), restored.favorites(catalog.online, restored.personal.entries))
+            restored.remove(own)
+            assertTrue(restored.stars(public).contains(public.url))
+            assertTrue(SavedServers(context, catalog).personal.entries.isEmpty())
         } finally {
             clear(context)
         }
