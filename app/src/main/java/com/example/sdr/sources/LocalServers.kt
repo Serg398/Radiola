@@ -10,6 +10,7 @@ import org.json.JSONObject
 internal class LocalCatalog(
     val online: List<InternetServer> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
+    val etag: String? = null,
 ) {
     fun visiblePersonal(entries: List<InternetServer>) =
         if (hiddenKeys.isEmpty()) entries else entries.filterNot { it.key in hiddenKeys }
@@ -25,13 +26,13 @@ internal fun readLocalServers(context: Context): LocalCatalog = try {
     LocalCatalog()
 }
 
-internal fun parseLocalServers(snapshot: JSONObject): LocalCatalog {
-    if (snapshot.optInt("version") != 2) return LocalCatalog()
-    val rows = snapshot.optJSONArray("servers") ?: return LocalCatalog()
+internal fun parseLocalServers(snapshot: JSONObject, etag: String? = null): LocalCatalog {
+    if (snapshot.getInt("version") != 2) throw JSONException("Unsupported catalog version")
+    val rows = snapshot.getJSONArray("servers")
     val hidden = hashSetOf<String>()
     val online = buildList {
         for (index in 0 until rows.length()) {
-            val row = rows.optJSONObject(index) ?: continue
+            val row = rows.getJSONObject(index)
             val sources = row.optJSONArray("sources") ?: continue
             if (sources.length() == 0) continue
             val source = when (row.optString("type")) {
@@ -42,7 +43,9 @@ internal fun parseLocalServers(snapshot: JSONObject): LocalCatalog {
             }
             val address = serverAddress(row.optString("url")) ?: continue
             val blocked = source == ReceiverSource.KIWI_SDR && row.optInt("extApi", -1) == 0
-            if (row.optString("status") != "online" || blocked) {
+            val status = row.getString("status")
+            if (status != "online" && status != "offline") throw JSONException("Invalid server status")
+            if (status == "offline" || blocked) {
                 hidden.add(serverKey(source, address.toString()))
                 continue
             }
@@ -66,5 +69,6 @@ internal fun parseLocalServers(snapshot: JSONObject): LocalCatalog {
                 row.optInt("maxUsers", -1).takeIf { it > 0 }))
         }
     }.distinctBy { it.key }
-    return LocalCatalog(online, hidden)
+    if (rows.length() > 0 && online.isEmpty() && hidden.isEmpty()) throw JSONException("No valid servers")
+    return LocalCatalog(online, hidden, etag)
 }

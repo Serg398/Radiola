@@ -1,6 +1,7 @@
 package com.example.sdr.sources
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,10 +10,12 @@ import com.example.sdr.sources.websdr.PersonalServers
 import com.example.sdr.sources.websdr.ServerFavorites
 import com.example.sdr.sources.websdr.serverAddress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal class SavedServers(context: Context) {
-    val imported = readLocalServers(context)
+internal class SavedServers(context: Context, initial: LocalCatalog = readLocalServers(context)) {
+    var imported by mutableStateOf(initial)
     val personal = PersonalServers(context)
     val webStars = ServerFavorites(context, ReceiverSource.WEB_SDR)
     val rxStars = ServerFavorites(context, ReceiverSource.OPEN_WEB_RX)
@@ -65,8 +68,19 @@ internal class ServerCatalog(private val context: Context) {
     var saved by mutableStateOf<SavedServers?>(null)
         private set
 
-    suspend fun load() {
-        if (saved == null) saved = withContext(Dispatchers.IO) { SavedServers(context) }
+    private val lock = Mutex()
+    private val directory by lazy { CatalogDownload(context.noBackupFilesDir) }
+    private var nextCheck = 0L
+
+    suspend fun load() = lock.withLock {
+        val stores = saved ?: withContext(Dispatchers.IO) {
+            SavedServers(context, directory.cached() ?: readLocalServers(context))
+        }.also { saved = it }
+        if (SystemClock.elapsedRealtime() < nextCheck) return@withLock
+
+        val updated = withContext(Dispatchers.IO) { directory.refresh(stores.imported) }
+        if (updated != null) stores.imported = updated
+        nextCheck = SystemClock.elapsedRealtime() + if (updated == null) 60_000L else 3_600_000L
     }
 }
 
