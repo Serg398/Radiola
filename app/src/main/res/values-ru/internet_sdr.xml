@@ -7,10 +7,8 @@
     <string name="server_duplicate">Этот адрес уже есть в списке</string>
     <string name="server_add">Добавить</string>
     <string name="server_invalid">Укажите адрес HTTP или HTTPS без пароля</string>
-    <string name="catalog_offline">недоступен</string>
     <string name="total_server_count">Всего: %1$d</string>
     <string name="personal_server_count">Свои: %1$d</string>
     <string name="personal_address">Адрес сервера</string>
     <string name="personal_optional">Необязательно</string>
-    <string name="local_servers_empty">Добавьте сервер по адресу, чтобы начать приём.</string>
 </resources>

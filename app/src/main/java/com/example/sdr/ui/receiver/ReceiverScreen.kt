@@ -436,7 +436,7 @@ internal fun ReceiverScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                     if (remote) {
-                        WebSdrSignalMeter(webSession, radio.receiverSquelch, radio.squelchOpen, controls.onSquelchChange,
+                        WebSdrSignalMeter(webSession, radio.receiverSquelch, controls.onSquelchChange,
                             Modifier.weight(1f).fillMaxHeight(), analog = display.analogSignalMeter, inertia = display.signalMeterInertia)
                     } else {
                         UsbSignalMeter(plots.signalDbfs, radio.receiverSquelch, radio.squelchOpen, controls.onSquelchChange, Modifier.weight(1f).fillMaxHeight(), analog = display.analogSignalMeter, inertia = display.signalMeterInertia)

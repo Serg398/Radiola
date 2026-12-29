@@ -25,6 +25,7 @@ import com.example.sdr.RadiolaApplication
 import com.example.sdr.RdsInformation
 import com.example.sdr.ReceiverService
 import com.example.sdr.platform.DisplaySettings
+import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.sources.rtltcp.RtlTcpBackoff
 import com.example.sdr.sources.rtltcp.RtlTcpEndpoint
 import com.example.sdr.telemetry.RenderTimings
@@ -76,6 +77,8 @@ class ReceiverRuntime(private val context: Context) {
         startFromService()
     }
 
+    // The service can outlive the Activity. Retain the last visible rows across screen recreation.
+    val waterfallHistory by lazy { WaterfallHistory() }
     private var visible = 0
     internal var focusHeld by mutableStateOf(false)
         private set
@@ -150,7 +153,11 @@ class ReceiverRuntime(private val context: Context) {
     fun removeObserver(observer: (ReceiverSnapshot) -> Unit) { observers -= observer }
     fun visible(enabled: Boolean) {
         visible = (visible + if (enabled) 1 else -1).coerceAtLeast(0)
+        updateBackgroundReception()
         updateAudioWarmup()
+    }
+    private fun updateBackgroundReception() {
+        NativeSdr.setBackgroundReception(visible == 0 && snapshot.state == ReceiverState.Running)
     }
     internal fun updateAudioWarmup() {
         if ((context.applicationContext as? RadiolaApplication)?.tcpServer?.active == true) {
@@ -208,6 +215,7 @@ class ReceiverRuntime(private val context: Context) {
         snapshot = value
         val stateChanged = value.state != previous.state || value.sessionId != previous.sessionId
         if (stateChanged) {
+            updateBackgroundReception()
             handler.removeCallbacks(monitor)
             if (value.state == ReceiverState.Running) {
                 tcpReconnecting = false

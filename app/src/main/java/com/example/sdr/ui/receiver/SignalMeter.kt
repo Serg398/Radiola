@@ -21,16 +21,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -166,12 +169,15 @@ private fun Modifier.analogDial() = drawWithCache {
 }
 
 @Composable
-internal fun WebSdrSignalMeter(session: OnlineReceiverSession, squelch: ReceiverSquelch, open: Boolean,
+internal fun WebSdrSignalMeter(session: OnlineReceiverSession, squelch: ReceiverSquelch,
     onSquelchChange: (ReceiverSquelch) -> Unit, modifier: Modifier, analog: Boolean = true,
     inertia: SignalMeterInertia = SignalMeterInertia.MEDIUM) {
-    val signal = session.signalDbm
-    SignalMeter({ (signal ?: -127f) + 37f }, squelch, session.squelchOpen, onSquelchChange, modifier,
-        remote = true, signalAvailable = signal != null, analog = analog, inertia = inertia)
+    // Only availability affects layout. Read samples in the animation or draw phase.
+    val available by remember(session) {
+        derivedStateOf(structuralEqualityPolicy()) { session.signalDbm != null }
+    }
+    SignalMeter({ (session.signalDbm ?: -127f) + 37f }, squelch, session.squelchOpen, onSquelchChange, modifier,
+        remote = true, signalAvailable = available, analog = analog, inertia = inertia)
 }
 
 @Composable
@@ -276,8 +282,10 @@ private fun SignalScale(
             textAlign = android.graphics.Paint.Align.CENTER
         }
     }
+    val needle = remember { Path() }
+    val triangle = remember { Path() }
     Canvas(
-        Modifier.fillMaxSize().onSizeChanged { meterWidth = it.width }
+        Modifier.fillMaxSize().graphicsLayer().onSizeChanged { meterWidth = it.width }
             .meterInput(stringResource(R.string.meter_show_volume), ::setThreshold, ::setThreshold)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(squelch.thresholdDbfs,
@@ -311,7 +319,8 @@ private fun SignalScale(
                 Offset(needleX + 1.dp.toPx(), needleTop + 1.dp.toPx()),
                 Offset(needleX + 1.dp.toPx(), needleBottom + 1.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
             val needleColor = RadiolaColors.adaptive(Color(0xFFC62828), Color(0xFFFF5950))
-            val needle = Path().apply {
+            needle.apply {
+                reset()
                 moveTo(needleX - 1.dp.toPx(), needleTop)
                 lineTo(needleX + 1.dp.toPx(), needleTop)
                 lineTo(needleX + .65.dp.toPx(), needleBottom - 2.dp.toPx())
@@ -322,7 +331,8 @@ private fun SignalScale(
             drawPath(needle, needleColor)
             val sqlX = left + width * position(squelch.thresholdDbfs + 90f)
             val sqlColor = if (!squelch.enabled) RadiolaColors.secondaryText.copy(alpha = 0.6f) else if (open) RadiolaColors.primary else RadiolaColors.text
-            val triangle = Path().apply {
+            triangle.apply {
+                reset()
                 moveTo(sqlX, size.height - 7.5.dp.toPx())
                 lineTo(sqlX - 4.5.dp.toPx(), size.height - .5.dp.toPx())
                 lineTo(sqlX + 4.5.dp.toPx(), size.height - .5.dp.toPx())
@@ -359,16 +369,15 @@ private fun SignalScale(
                 Size(1.5.dp.toPx(), barHeight + 2.dp.toPx()), CornerRadius(.75.dp.toPx()))
             val sqlX = left + width * position(squelch.thresholdDbfs + 90f)
             val sqlColor = if (!squelch.enabled) RadiolaColors.secondaryText.copy(alpha = 0.6f) else if (open) RadiolaColors.primary else RadiolaColors.text
-            run {
             drawLine(sqlColor, Offset(sqlX, barTop - 3.dp.toPx()), Offset(sqlX, markerBottom), 1.5.dp.toPx())
-            val triangle = Path().apply {
+            triangle.apply {
+                reset()
                 moveTo(sqlX, barTop + barHeight + 1.dp.toPx())
                 lineTo(sqlX - 4.5.dp.toPx(), markerBottom)
                 lineTo(sqlX + 4.5.dp.toPx(), markerBottom)
                 close()
             }
             drawPath(triangle, sqlColor)
-            }
         }
     }
 }

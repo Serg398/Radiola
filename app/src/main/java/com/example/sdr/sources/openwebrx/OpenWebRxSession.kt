@@ -159,6 +159,7 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
             waterfallHistory.append(captured); frame = captured; publishedFft++; spectrumWarning = null
         }
     }
+    override fun setDisplayVisible(visible: Boolean) = pendingRows.setVisible(visible)
     private fun clearPendingFrames() = pendingRows.clear()
     private var lastSentTuning: JSONObject? = null
     // Keep gesture updates local; the remote DSP only needs the latest frequency.
@@ -303,6 +304,14 @@ internal class OpenWebRxSession(context: Context) : OnlineReceiverSession {
                     "sdr_error", "demodulator_error" -> publish(token) { fail(message.optString("value", "Receiver unavailable")) }
                 }
 
+            }
+            override fun shouldDecodeSpectrum(): Boolean {
+                if (token != generation) return false
+                if (pendingRows.displayVisible) return true
+                // Hidden FFT packets still count as traffic for the stream watchdog.
+                receivedFft.incrementAndGet()
+                lastFftAt = SystemClock.elapsedRealtime()
+                return false
             }
             override fun onSpectrum(bins: FloatArray, centerHz: Long, spanHz: Int, timestampNanos: Long) {
                 if (token != generation) return

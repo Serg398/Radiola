@@ -64,6 +64,7 @@ struct StreamState {
     LatestFrameMailbox<SpectrumJob> spectrum_mailbox;
     SpectrumDc displayDc;
     std::atomic<bool> spectrum_running{false}, meter_only{false};
+    std::atomic<bool> background_reception{false};
     std::atomic<uint64_t> spectrum_session{0}, spectrum_submitted{0};
     uint64_t spectrum_timestamp_ns = 0, spectrum_frame_session = 0;
     std::atomic<bool> usb_spectrum_requested{false};
@@ -260,11 +261,15 @@ void on_iq(unsigned char *samples, uint32_t length, void *) {
     stream.audio_head.store(head, std::memory_order_release);
     stream.audio_produced.fetch_add(frames, std::memory_order_relaxed);
     stream.demod_timing.record(visualNowNs() - demodStarted);
+    // Audio and decoder PCM above must keep flowing even when no screen is visible.
+    // With squelch enabled retain the normal measurement cadence, but skip display work.
+    const bool background = stream.background_reception.load(std::memory_order_relaxed);
+    if (background && !enabled) return;
     const bool meterOnly = stream.meter_only.load(std::memory_order_relaxed);
     std::complex<float> displayBias{};
-    if (!meterOnly) {
+    if (!meterOnly && !background) {
         displayBias = stream.displayDc.update(samples, length, WfmDemodulator::inputSampleRate);
-    } else {
+    } else if (!background) {
         stream.displayDc.reset();
     }
     if (length < spectrumSize * 2) return;
@@ -356,7 +361,8 @@ void calculate_spectrum(const SpectrumJob& job) {
     const int half_bins = halfChannelBins(bandwidth);
     const int first = std::max(0, center_bin - half_bins);
     const int last = std::min(n - 1, center_bin + half_bins);
-    const bool meterOnly = stream.meter_only.load(std::memory_order_relaxed);
+    const bool meterOnly = stream.meter_only.load(std::memory_order_relaxed) ||
+                           stream.background_reception.load(std::memory_order_relaxed);
     const auto power = [&](int i) { return std::norm(values[(i + n / 2) % n]) / (n * n); };
     const auto db = [](float value) { return 10.0f * std::log10(value + 1.0e-18f); };
     std::array<float, n> frame;
@@ -850,6 +856,11 @@ Java_com_example_sdr_NativeSdr_wfmStereoLocked(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jfloat JNICALL
 Java_com_example_sdr_NativeSdr_channelSignal(JNIEnv*, jobject) {
     return stream.channel_signal.load(std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_sdr_NativeSdr_setBackgroundReception(JNIEnv*, jobject, jboolean value) {
+    stream.background_reception.store(value, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL

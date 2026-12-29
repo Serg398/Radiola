@@ -10,6 +10,14 @@ internal class VsyncFramePublisher<T>(private val publish: (T) -> Unit) {
     private val pending = SpectrumFrameQueue<T>()
     private val handler = Handler(Looper.getMainLooper())
     private val choreographer by lazy { Choreographer.getInstance() }
+    @Volatile var displayVisible = true
+        private set
+
+    @Synchronized fun setVisible(visible: Boolean) {
+        displayVisible = visible
+        if (!visible) clear()
+    }
+
     private var wakePosted = false
     private var framePosted = false
     private var startupDeadlineNanos = 0L
@@ -27,6 +35,7 @@ internal class VsyncFramePublisher<T>(private val publish: (T) -> Unit) {
     private val callback = Choreographer.FrameCallback { time -> onFrame(time) }
 
     @Synchronized fun offer(value: T) {
+        if (!displayVisible) return
         pending.offer(value, SystemClock.elapsedRealtime())
         if (!wakePosted && !framePosted) {
             wakePosted = true

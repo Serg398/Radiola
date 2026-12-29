@@ -350,6 +350,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         runtime.visible(true)
+        model.online.visible(true)
         runtime.observe(receiverObserver)
         ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         ContextCompat.registerReceiver(
@@ -394,6 +395,7 @@ class MainActivity : ComponentActivity() {
         unregisterReceiver(batteryReceiver)
         runtime.removeObserver(receiverObserver)
         runtime.visible(false)
+        model.online.visible(false)
         choreographer.removeFrameCallback(spectrumFrameCallback)
         resetVisualFrames()
         unregisterReceiver(usbReceiver)

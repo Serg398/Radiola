@@ -104,7 +104,7 @@ internal class KiwiSdrSession(context: Context, private val servers: KiwiServers
                     masksReady = true
                 }
             } },
-            onRow = row, access = servers.access(sourceUrl),
+            onRow = row, displayVisible = { displayVisible }, access = servers.access(sourceUrl),
             onFailure = { reason ->
                 if (reason.retryable) failure(reason.description)
                 else post { stopWith(reason) }

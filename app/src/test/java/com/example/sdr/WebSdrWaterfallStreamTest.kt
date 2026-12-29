@@ -53,7 +53,7 @@ class WebSdrWaterfallStreamTest {
         val band = ReceiverBand(0, "10m", 28000000, 2048000, 28000000, 1, waterfallFormat = WaterfallFormat.WFC4)
         val stream = WebSdrWaterfallStream(client, { path -> Request.Builder().url(server.url(path)).build() },
             band, WebSdrWaterfallWindow(2048, 1, 0),
-            onRow = { bins, _, _, _, _ -> rows.offer(bins) }, onFailure = { fail(it) })
+            onRow = { bins, _, _, _, _ -> rows.offer(requireNotNull(bins)) }, onFailure = { fail(it) })
         try {
             repeat(2) {
                 assertEquals("12", server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!.queryParameter("format"))
@@ -137,7 +137,7 @@ class WebSdrWaterfallStreamTest {
         val stream = WebSdrWaterfallStream(client, { path -> Request.Builder().url(server.url(path)).build() },
             band, WebSdrWaterfallWindow(2048, 2, 0),
             onRow = { bins, center, span, _, _ ->
-                assertEquals(2048, bins.size); rows.offer(center to span)
+                assertEquals(2048, requireNotNull(bins).size); rows.offer(center to span)
             }, onFailure = { failures.offer(it) })
         try {
             assertNotNull(rows.poll(5, TimeUnit.SECONDS))

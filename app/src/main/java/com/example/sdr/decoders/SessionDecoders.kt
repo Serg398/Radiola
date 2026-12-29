@@ -12,7 +12,6 @@ import com.example.sdr.decoders.fax.FaxDecodeWorker
 import com.example.sdr.decoders.fax.FaxInformation
 import com.example.sdr.decoders.ftx.FtxDecodeWorker
 import com.example.sdr.decoders.ftx.FtxInformation
-import com.example.sdr.decoders.ftx.FtxMode
 import com.example.sdr.decoders.lora.History
 import com.example.sdr.decoders.lora.LoraDecodeWorker
 import com.example.sdr.decoders.sstv.SstvDecodeWorker
@@ -161,7 +160,12 @@ internal class SessionDecoders(
         }
     }
 
-    fun needsInputPcm() = input != DecoderSelection.None
+    fun needsInputPcm() = when (input) {
+        DecoderSelection.Ft8, DecoderSelection.Ft4 -> true
+        DecoderSelection.Fax -> faxWorker.value.acceptsAudio()
+        DecoderSelection.Sstv -> sstvWorker.value.acceptsAudio()
+        else -> false
+    }
     fun needsPlayback() = cw.acceptsAudio()
     fun played(rate: Int, samples: ShortArray, offset: Int, count: Int, channels: Int) =
         cw.offer(samples, count, rate, channels, offset)

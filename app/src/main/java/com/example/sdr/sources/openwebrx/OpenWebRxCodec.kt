@@ -24,12 +24,13 @@ internal class OpenWebRxAdpcm {
         return predictor.toShort()
     }
 
-    fun decode(bytes: ByteArray, synced: Boolean): ShortArray {
-        val output = ShortArray(bytes.size * 2)
+    fun decodeAudio(bytes: ByteBuffer): ShortArray {
+        val output = ShortArray(bytes.remaining() * 2)
         var count = 0
-        for (byte in bytes) {
+        while (bytes.hasRemaining()) {
+            val byte = bytes.get()
             val value = byte.toInt() and 255
-            if (synced && remaining == 0) {
+            if (remaining == 0) {
                 if (headerAt >= 0) {
                     header[headerAt++] = byte
                     if (headerAt == 4) {
@@ -49,9 +50,28 @@ internal class OpenWebRxAdpcm {
             }
             output[count++] = sample(value and 15)
             output[count++] = sample(value shr 4)
-            if (synced) remaining--
+            remaining--
         }
-        return output.copyOf(count)
+        return if (count == output.size) output else output.copyOf(count)
+    }
+
+    /** Each FFT packet has its own predictor and ten warm-up samples. */
+    fun decodeSpectrum(bytes: ByteBuffer, bins: Int): FloatArray {
+        val warmupBytes = 5
+        require(bytes.remaining() >= warmupBytes + (bins + 1) / 2)
+        repeat(warmupBytes) {
+            val value = bytes.get().toInt() and 255
+            sample(value and 15)
+            sample(value shr 4)
+        }
+        val result = FloatArray(bins)
+        var i = 0
+        while (i < bins) {
+            val value = bytes.get().toInt() and 255
+            result[i++] = sample(value and 15) / 100f
+            if (i < bins) result[i++] = sample(value shr 4) / 100f
+        }
+        return result
     }
 
     companion object {
@@ -67,28 +87,25 @@ internal class OpenWebRxAdpcm {
 }
 
 internal object OpenWebRxCodec {
-    fun pcm(bytes: ByteArray): ShortArray {
-        require(bytes.size % 2 == 0)
-        val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+    fun pcm(bytes: ByteBuffer): ShortArray {
+        require(bytes.remaining() % 2 == 0)
+        val data = bytes.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         return ShortArray(data.remaining()).also { data.get(it) }
     }
 
-    fun spectrum(bytes: ByteArray, compression: String, bins: Int): FloatArray {
+    fun spectrum(bytes: ByteBuffer, compression: String, bins: Int): FloatArray {
         require(bins in 16..131072)
-        val values = when (compression) {
-            "adpcm" -> {
-                val data = OpenWebRxAdpcm().decode(bytes, synced = false)
-                require(data.size >= bins + 10)
-                FloatArray(bins) { data[it + 10] / 100f }
-            }
+        return when (compression) {
+            "adpcm" -> OpenWebRxAdpcm().decodeSpectrum(bytes, bins)
             "none" -> {
-                require(bytes.size == bins * 4)
-                val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-                FloatArray(bins).also { data.get(it) }
+                require(bytes.remaining() == bins * 4)
+                val data = bytes.order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                FloatArray(bins).also { values ->
+                    data.get(values)
+                    require(values.all { it.isFinite() })
+                }
             }
             else -> error("Unsupported FFT compression")
         }
-        require(values.all { it.isFinite() })
-        return values
     }
 }

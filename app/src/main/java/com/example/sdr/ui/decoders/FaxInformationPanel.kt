@@ -20,8 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.sdr.decoders.FaxControls
 import com.example.sdr.decoders.FaxFormat
 import com.example.sdr.decoders.fax.FaxInformation

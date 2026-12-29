@@ -21,6 +21,7 @@ internal class WebSdrSession(context: Context) : StreamingSession(context, "webs
     override fun createWaterfall(band: ReceiverBand, target: WebSdrWaterfallWindow,
         row: WaterfallSink, post: SessionPost, failure: (String) -> Unit) =
         WebSdrWaterfallStream(client, ::socketRequest, band, target, row, failure,
+            displayVisible = { displayVisible },
             onUnsupportedWfc4 = {
                 post { openWaterfall(band.copy(waterfallFormat = WaterfallFormat.PALETTE)) }
             })

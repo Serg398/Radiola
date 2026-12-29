@@ -1,12 +1,15 @@
 package com.example.sdr.decoders.ftx
 
 import com.example.sdr.NativeFtx
+import com.example.sdr.decoders.DecoderThread
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class FtxMode(val windowSamples: Int, val strideSamples: Int) {
@@ -17,8 +20,10 @@ internal data class FtxInformation(val lines: List<String> = emptyList(), val co
 
 /** PCM collection and native decoding never block playback or the UI. */
 internal class FtxDecodeWorker(
-    private val decoder: java.util.concurrent.ExecutorService = Executors.newSingleThreadExecutor {
-        Thread(it, "FtxDecode").apply { isDaemon = true }
+    private val decoder: java.util.concurrent.ExecutorService = ThreadPoolExecutor(
+        0, 1, 2, TimeUnit.SECONDS, LinkedBlockingQueue()
+    ) { task ->
+        Thread(task, "FtxDecode").apply { isDaemon = true }
     },
     private val decode: (ShortArray, Boolean) -> Array<String> = { samples, ft4 -> NativeFtx.decode(samples, ft4) },
 ) {
@@ -30,14 +35,20 @@ internal class FtxDecodeWorker(
     @Volatile private var hz = 0L
     @Volatile private var closed = false
     @Volatile private var information = FtxInformation()
-    private var collector: Thread? = null
+    private val collector = DecoderThread("FtxCollect", ::collect)
 
     @Synchronized fun configure(value: FtxMode?, frequency: Long) {
         if (closed || (mode == value && hz == frequency)) return
         mode = value; hz = frequency; clear()
-        if (value != null && collector == null) collector = Thread({ collect() }, "FtxCollect").apply { isDaemon = true; start() }
+        if (value != null) collector.start()
     }
-    @Synchronized fun clear() { epoch++; queue.clear(); information = FtxInformation() }
+    @Synchronized fun clear() {
+        epoch++
+        queue.clear()
+        information = FtxInformation()
+        // Wake a collector blocked on take() without interrupting an in-flight native decode.
+        if (mode == null && !closed) queue.offer(Block(epoch, ShortArray(0), 0, 1))
+    }
     fun snapshot() = information
     @Synchronized fun offer(samples: ShortArray, count: Int, rate: Int, channels: Int) {
         if (mode == null || closed || count <= 0) return
@@ -45,6 +56,7 @@ internal class FtxDecodeWorker(
         if (!queue.offer(Block(epoch, samples.copyOf(count), rate, channels))) clear()
     }
     private fun collect() {
+        if (closed || mode == null) return
         var generation = -1L; var sampleRate = 0
         var ring = ShortArray(0); var head = 0; var size = 0; var sinceDecode = 0
         var inputPosition = 0L; var nextOutput = 0.0; var previous = 0f
@@ -52,7 +64,7 @@ internal class FtxDecodeWorker(
         val seen = mutableMapOf<String, Long>()
         var seenEpoch = -1L
         try {
-            while (!closed) {
+            while (!closed && mode != null) {
                 val block = queue.take()
                 val protocol = synchronized(this) { mode?.takeIf { !closed && block.epoch == epoch } } ?: continue
                 if (generation != block.epoch || sampleRate != block.rate) {
@@ -109,5 +121,5 @@ internal class FtxDecodeWorker(
             }
         } catch (_: InterruptedException) { /* close */ }
     }
-    @Synchronized fun close() { closed = true; mode = null; clear(); collector?.interrupt(); decoder.shutdownNow() }
+    @Synchronized fun close() { closed = true; mode = null; clear(); collector.interrupt(); decoder.shutdownNow() }
 }

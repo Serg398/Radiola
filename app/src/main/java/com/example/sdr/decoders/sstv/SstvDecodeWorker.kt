@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.example.sdr.decoders.SstvControls
 import com.example.sdr.receiver.SstvImage
 import com.example.sdr.thirdparty.robot36.RadiolaSstvEngine
+import com.example.sdr.decoders.DecoderThread
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -33,9 +34,9 @@ internal class SstvDecodeWorker : SstvControls, AutoCloseable {
     private var revision = 0L
     private var nextPreviewNs = 0L
     private var pendingPreview: Long? = null
-    private val thread = Thread({
+    private val thread = DecoderThread("SstvDecoder") {
         try {
-            while (!closed) {
+            while (!closed && (acceptsAudio() || queue.isNotEmpty())) {
                 // Coalesce intermediate rows, including bursts. Flush the last partial image
                 // on a deadline even when no further PCM arrives.
                 val pending = pendingPreview
@@ -75,7 +76,7 @@ internal class SstvDecodeWorker : SstvControls, AutoCloseable {
             }
         } catch (_: InterruptedException) { /* closed */ }
         finally { reset() }
-    }, "SstvDecoder").apply { isDaemon = true; start() }
+    }
 
     private fun publishPreview(token: Long) {
         pendingPreview = null
@@ -107,12 +108,14 @@ internal class SstvDecodeWorker : SstvControls, AutoCloseable {
         if (token != epoch || closed) return
         decoding = false; epoch++; queue.clear(); queuedUs = 0
         queue.offer(Message(epoch, action = { reset() }))
+        thread.start()
         info = info.copy(status = status)
     }
     @Synchronized private fun restart(clear: Boolean, status: SstvStatus) {
         epoch++; queue.clear(); queuedUs = 0
         info = if (clear) SstvInformation(status = status) else info.copy(status = status)
         queue.offer(Message(epoch, action = { reset() }))
+        thread.start()
     }
     @Synchronized fun configure(active: Boolean, hz: Long) {
         if (closed || active == available && frequency == hz) return

@@ -44,7 +44,13 @@ internal class WaterfallView(
     private val cachedBins = IntArray(history.capacity) { history.binCount }
     private var viewportChanged = false
     private var pixels = IntArray(renderWidth)
-    private var bitmap = createBitmap(renderWidth, history.capacity, Bitmap.Config.ARGB_8888)
+    // An updated bitmap can be uploaded in full. Keep unchanged rows in separate
+    // textures so a new FFT row dirties at most 16 rows of the color cache.
+    private val stripHeight = 16
+    private fun createStrips() = Array((history.capacity + stripHeight - 1) / stripHeight) { index ->
+        createBitmap(renderWidth, minOf(stripHeight, history.capacity - index * stripHeight), Bitmap.Config.ARGB_8888)
+    }
+    private var strips = createStrips()
     private val paint = Paint().apply { isFilterBitmap = false }
     private var cachedRevision = -1L
     private val defaultRange = DisplayLevels.defaultWaterfall
@@ -116,11 +122,9 @@ internal class WaterfallView(
         }
         if (palette === colors) return
         palette = colors
-        bitmap.eraseColor(palette[0])
         cachedRevision = -1
         invalidate()
     }
-    init { bitmap.eraseColor(palette[0]) }
     fun setTuning(frequencyHz: Long, spanHz: Int) {
         if (tuningFrequencyHz == frequencyHz && visibleSpanHz == spanHz) return
         tuningFrequencyHz = frequencyHz
@@ -147,7 +151,7 @@ internal class WaterfallView(
         if (width < renderWidth && visibleSpanHz < history.latestSpanHz && wanted > renderWidth * .48) width = renderWidth
         if (width != renderWidth) {
             renderWidth = width; pixels = IntArray(width)
-            bitmap = createBitmap(width, history.capacity, Bitmap.Config.ARGB_8888).apply { eraseColor(palette[0]) }
+            strips = createStrips()
             cachedRevision = -1
         }
         if (cachedRevision == history.revision && !viewportChanged) return
@@ -192,7 +196,7 @@ internal class WaterfallView(
             pixels[x] = palette[((peak - low) * scale).toInt().coerceIn(0, 255)]
             first = end
         }
-        bitmap.setPixels(pixels, 0, renderWidth, 0, row, renderWidth, 1)
+        strips[row / stripHeight].setPixels(pixels, 0, renderWidth, 0, row % stripHeight, renderWidth, 1)
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -206,8 +210,10 @@ internal class WaterfallView(
                 val row = history.rowAtAge(age)
                 val center = history.centerAt(row)
                 val span = history.spanAt(row)
+                val strip = strips[row / stripHeight]
+                val y = row % stripHeight
                 var rows = 1
-                while (age + rows < history.size && row + rows < history.capacity &&
+                while (age + rows < history.size && y + rows < strip.height &&
                     history.centerAt(row + rows) == center && history.spanAt(row + rows) == span &&
                     firstBin[row + rows] == firstBin[row] && cachedBins[row + rows] == cachedBins[row]) rows++
                 val fullLeft = history.imageLeftFraction(row, tuningFrequencyHz.toDouble(), visibleSpanHz) * width
@@ -215,9 +221,9 @@ internal class WaterfallView(
                 val left = (fullLeft + firstBin[row] * binWidth).toFloat()
                 val imageWidth = (cachedBins[row] * binWidth).toFloat()
                 if (left < width && left + imageWidth > 0) {
-                    sourceRect.set(0, row, renderWidth, row + rows)
+                    sourceRect.set(0, y, renderWidth, y + rows)
                     destinationRect.set(left, (age * rowHeight).toFloat(), left + imageWidth, ((age + rows) * rowHeight).toFloat())
-                    canvas.drawBitmap(bitmap, sourceRect, destinationRect, paint)
+                    canvas.drawBitmap(strip, sourceRect, destinationRect, paint)
                 }
                 age += rows
             }

@@ -17,7 +17,8 @@ internal interface WaterfallStream {
 
 internal typealias SessionPost = (() -> Unit) -> Unit
 internal typealias AudioSink = (Int, ShortArray, Float?) -> Unit
-internal typealias WaterfallSink = (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit
+// A null row confirms the RF window and stream health without allocating display data.
+internal typealias WaterfallSink = (FloatArray?, Long, Int, Long, WebSdrWaterfallWindow) -> Unit
 
 internal fun ReceiverBand.connectionFrequency(previous: Long, recovering: Boolean) =
     if (recovering && contains(previous)) previous else centerHz

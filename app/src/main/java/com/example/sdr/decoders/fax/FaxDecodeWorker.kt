@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.sdr.decoders.FaxControls
 import com.example.sdr.decoders.FaxFormat
+import com.example.sdr.decoders.DecoderThread
 import java.util.concurrent.ArrayBlockingQueue
 
 internal data class FaxInformation(
@@ -32,9 +33,9 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
     private val complete = ArrayList<Bitmap>()
     private var pixels = IntArray(0)
     private var decoder: FaxDecoder = createDecoder()
-    private val thread = Thread({
+    private val thread = DecoderThread("FaxDecoder") {
         try {
-            while (!closed) {
+            while (!closed && (acceptsAudio() || queue.isNotEmpty())) {
                 val message = queue.take()
                 if (message.epoch == epoch) {
                     workingEpoch = message.epoch
@@ -48,7 +49,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
                 }
             }
         } catch (_: InterruptedException) { /* closed */ }
-    }, "FaxDecoder").apply { isDaemon = true; start() }
+    }
 
     private fun createDecoder(format: FaxFormat = selectedFormat): FaxDecoder = FaxDecoder(format.lpm, format.ioc, onStart = { clearImage(); publish() }) { row ->
         if (workingEpoch == epoch && lines < MAX_LINES) {
@@ -108,6 +109,7 @@ internal class FaxDecodeWorker : FaxControls, AutoCloseable {
         if (!queue.offer(Message(epoch, action = action))) {
             epoch++; queue.clear(); queue.offer(Message(epoch, action = action))
         }
+        thread.start()
     }
     @Synchronized fun configure(active: Boolean, hz: Long) {
         if (closed || available == active && frequency == hz) return

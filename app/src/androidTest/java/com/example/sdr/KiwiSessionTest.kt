@@ -17,7 +17,6 @@ import com.example.sdr.sources.websdr.intervalId
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.Dispatcher
@@ -140,6 +139,17 @@ class KiwiSessionTest {
                 assertTrue(session.tuningReady)
                 assertFalse(session.favoriteReady)
             }
+            var revision = 0L
+            main {
+                session.setDisplayVisible(false)
+                revision = session.waterfallHistory.revision
+            }
+            Thread.sleep(300)
+            main {
+                assertEquals(revision, session.waterfallHistory.revision)
+                session.setDisplayVisible(true)
+            }
+            await("waterfall resumed") { session.waterfallHistory.revision > revision }
             val previous = water.get()
             previous.send(masks)
             await("mask applied") { session.favoriteReady && !session.accepts(1000000) }

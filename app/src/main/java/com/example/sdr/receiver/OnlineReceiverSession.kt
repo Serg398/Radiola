@@ -41,6 +41,7 @@ internal interface OnlineReceiverSession {
     val bandwidthLimit: Int
     val decoders: DecoderControls
     var squelchSetting: ReceiverSquelch
+    fun setDisplayVisible(visible: Boolean)
     fun connect(url: String)
     fun disconnect()
     fun tune(hz: Long)

@@ -130,6 +130,61 @@ class ReceiverLifecycleTest {
         scenario.onActivity { runtime.requestStart(device!!) }
         waitUntil { runtime.session.snapshot().state == ReceiverState.Running }
     }
+    @Test fun backgroundUsbKeepsAudioAndLastVisibleRowsUntilResume() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val online = (context.applicationContext as RadiolaApplication).webSdr
+            val previousSource = online.source
+            val previousPage = online.page
+            lateinit var history: WaterfallHistory
+            try {
+                scenario.onActivity { online.selectSource(ReceiverSource.USB) }
+                start(scenario)
+                var initial = 0L
+                scenario.onActivity {
+                    history = ViewModelProvider(it)[ReceiverViewModel::class.java].waterfallHistory
+                    initial = history.revision
+                }
+                waitUntil {
+                    var ready = false
+                    scenario.onActivity { ready = history.revision >= initial + 10 }
+                    ready
+                }
+                NativeSdr.setSquelch(false, -65f)
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                // Allow a job already in the FFT worker to finish.
+                Thread.sleep(200)
+                val before = runtime.session.stats()
+                val revision = history.revision
+                val timestamp = history.timestampAt(history.newestRow)
+                val fft = NativeSdr.visualStats()[4]
+                Thread.sleep(500)
+                assertEquals(fft, NativeSdr.visualStats()[4])
+                assertTrue(runtime.session.stats()[4] > before[4])
+                NativeSdr.setSquelch(true, 34f)
+                waitUntil { NativeSdr.visualStats()[4] >= fft + 3 && !NativeSdr.squelchOpen() }
+                assertEquals(revision, history.revision)
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                waitUntil {
+                    var updated = false
+                    scenario.onActivity { updated = history.revision > revision }
+                    updated
+                }
+                scenario.onActivity { activity ->
+                    val visible = ViewModelProvider(activity)[ReceiverViewModel::class.java].waterfallHistory
+                    assertSame(history, visible)
+                    assertTrue((0 until visible.size).any { visible.timestampAt(visible.rowAtAge(it)) == timestamp })
+                }
+            } finally {
+                instrumentation.runOnMainSync {
+                    NativeSdr.setSquelch(runtime.squelch.enabled, runtime.squelch.thresholdDbfs)
+                    runtime.stop()
+                    online.selectSource(previousSource)
+                    online.selectPage(previousPage)
+                }
+            }
+        }
+    }
     @Test fun activityRecreationKeepsTheSameLiveUsbSession() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             try {
@@ -187,6 +242,8 @@ class ReceiverLifecycleTest {
         try { start(first) } catch (error: Throwable) { first.close(); throw error }
         val id = runtime.session.snapshot().sessionId
         val frequency = runtime.session.snapshot().requestedHz
+        lateinit var history: WaterfallHistory
+        first.onActivity { history = ViewModelProvider(it)[ReceiverViewModel::class.java].waterfallHistory }
         first.close()
         ActivityScenario.launch(MainActivity::class.java).use { returned ->
             try {
@@ -195,6 +252,9 @@ class ReceiverLifecycleTest {
                 assertEquals(id, runtime.session.snapshot().sessionId)
                 assertEquals(frequency, runtime.session.snapshot().requestedHz)
                 assertTrue(runtime.session.stats()[0] > 0)
+                returned.onActivity {
+                    assertSame(history, ViewModelProvider(it)[ReceiverViewModel::class.java].waterfallHistory)
+                }
             } finally { returned.onActivity { runtime.stop() } }
         }
     }

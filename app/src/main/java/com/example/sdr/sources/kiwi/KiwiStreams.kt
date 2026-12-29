@@ -4,6 +4,7 @@ import com.example.sdr.receiver.ReceiverBand
 import com.example.sdr.receiver.FrequencyAxis
 import com.example.sdr.sources.websdr.AudioStream
 import com.example.sdr.sources.websdr.WaterfallStream
+import com.example.sdr.sources.websdr.WaterfallSink
 import com.example.sdr.sources.websdr.WebSdrWaterfallWindow
 import okhttp3.*
 import okio.ByteString
@@ -141,7 +142,8 @@ internal class KiwiWaterfallStream(client: OkHttpClient, request: Request,
     private val soundSetup: KiwiSetup,
     private val onSetup: (KiwiWaterfallStream, KiwiSpectrum) -> Unit,
     private val onAxis: (FrequencyAxis?) -> Unit,
-    private val onRow: (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit,
+    private val onRow: WaterfallSink,
+    private val displayVisible: () -> Boolean,
     access: KiwiAccess,
     onFailure: (KiwiFailure) -> Unit,
 ) : KiwiSocket(access, onFailure), WaterfallStream {
@@ -182,7 +184,8 @@ internal class KiwiWaterfallStream(client: OkHttpClient, request: Request,
         val scale = spectrum ?: return
         if (bytes.size != 16 + scale.fftSize || !bytes.startsWith(WF) ||
             KiwiProtocol.zoom(bytes) != window.zoom || KiwiProtocol.start(bytes) != window.start) return
-        onRow(KiwiProtocol.bins(bytes, calibration), scale.centerHz(window),
+        val bins = if (displayVisible()) KiwiProtocol.bins(bytes, calibration) else null
+        onRow(bins, scale.centerHz(window),
             scale.capture.spanHz shr window.zoom, System.nanoTime(), window)
     }
     override fun update(window: WebSdrWaterfallWindow): Boolean {

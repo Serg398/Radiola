@@ -14,6 +14,7 @@ internal class OpenWebRxStream(client: OkHttpClient, request: Request, private v
     enum class ErrorKind { TRANSPORT, PROTOCOL, SPECTRUM }
     interface Listener {
         fun onPacket()
+        fun shouldDecodeSpectrum(): Boolean
         fun onMessage(message: JSONObject)
         fun onSpectrum(bins: FloatArray, centerHz: Long, spanHz: Int, timestampNanos: Long)
         fun onAudio(rate: Int, samples: ShortArray, signalDbm: Float?)
@@ -48,8 +49,10 @@ internal class OpenWebRxStream(client: OkHttpClient, request: Request, private v
             if (closed || bytes.size < 2) return
             listener.onPacket()
             val kind = bytes[0].toInt()
+            if (kind != 1 && kind != 2 && kind != 4) return
+            if (kind == 1 && !listener.shouldDecodeSpectrum()) return
             try {
-                val payload = bytes.substring(1).toByteArray()
+                val payload = bytes.asByteBuffer().apply { get() }
                 when (kind) {
                     1 -> decoder.spectrum(payload)?.let {
                         listener.onSpectrum(it, decoder.centerHz, decoder.spanHz, SystemClock.elapsedRealtimeNanos())

@@ -23,7 +23,6 @@ import com.example.sdr.receiver.ReceiverGain
 import com.example.sdr.ui.receiver.ReceiverPresentation
 import com.example.sdr.receiver.ReceiverSquelch
 import com.example.sdr.receiver.TuningStep
-import com.example.sdr.receiver.WaterfallHistory
 import com.example.sdr.sources.usb.ReceiverState
 
 class ReceiverViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
@@ -44,7 +43,7 @@ class ReceiverViewModel(application: Application, private val savedState: SavedS
     var hasUsbPermission by mutableStateOf(false)
     var frequencyInput by mutableStateOf("%.6f".format(java.util.Locale.US, runtime.session.snapshot().requestedHz / 1_000_000.0))
     var frequencyHz by mutableLongStateOf(runtime.session.snapshot().requestedHz)
-    val waterfallHistory = WaterfallHistory()
+    val waterfallHistory = runtime.waterfallHistory
     val spectrumState = mutableStateOf<SpectrumFrame?>(null)
     var encoderFeedback by mutableStateOf(EncoderFeedback.LIGHT)
     var tuningStep by mutableStateOf(TuningStep.fromStored(null))

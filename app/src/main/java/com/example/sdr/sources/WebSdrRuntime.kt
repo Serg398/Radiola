@@ -47,6 +47,13 @@ internal class WebSdrRuntime(private val context: Context) {
     val lastOnlineSource get() = ReceiverSource.fromStored(preferences.getString("last_online", null))
         .takeIf { it.online } ?: if (receiverUrl != null) ReceiverSource.WEB_SDR else ReceiverSource.OPEN_WEB_RX
 
+    private var visibleScreens = 0
+
+    fun visible(enabled: Boolean) {
+        visibleScreens = (visibleScreens + if (enabled) 1 else -1).coerceAtLeast(0)
+        if (source.online) session.setDisplayVisible(visibleScreens > 0)
+    }
+
     fun selectSource(value: ReceiverSource) {
         if (value != source) disconnect()
         page = OnlinePage.SERVERS
@@ -56,6 +63,7 @@ internal class WebSdrRuntime(private val context: Context) {
             else -> null
         }
         source = value
+        if (value.online) session.setDisplayVisible(visibleScreens > 0)
         preferences.edit {
             putString("source", value.storedValue)
             if (last != null) putString("last_online", last.storedValue)

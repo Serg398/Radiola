@@ -35,7 +35,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.sdr.receiver.ReceiverSource
-import org.json.JSONArray
 import org.json.JSONObject
 
 internal enum class PluginLayout(val label: String, val spectrum: Boolean, val waterfall: Boolean, val size: PluginCardSize) {

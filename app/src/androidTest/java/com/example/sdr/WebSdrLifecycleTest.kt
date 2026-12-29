@@ -144,9 +144,21 @@ class WebSdrLifecycleTest {
                 scenario.recreate()
                 await("Session did not survive Activity recreation") { runtime.session === owned && owned.state == ReceiverConnectionState.Connected }
                 scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-                Thread.sleep(300)
-                main { assertEquals(ReceiverConnectionState.Connected, owned.state) }
+                val hiddenPackets = audioPackets.get()
+                val history = owned.waterfallHistory
+                val revision = history.revision
+                val lastRow = history.timestampAt(history.newestRow)
+                await("Audio stopped in background") { audioPackets.get() >= hiddenPackets + 4 }
+                main {
+                    assertEquals(ReceiverConnectionState.Connected, owned.state)
+                    assertEquals(revision, history.revision)
+                }
                 scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                await("No new rows on resume") { history.revision > revision }
+                main {
+                    assertSame(history, owned.waterfallHistory)
+                    assertTrue((0 until history.size).any { history.timestampAt(history.rowAtAge(it)) == lastRow })
+                }
                 val packets = audioPackets.get()
                 val beforeRetry = formats.size
                 waterSockets.keys.toList().forEach { it.close(1011, "test water failure") }

@@ -10,8 +10,9 @@ internal class WebSdrWaterfallStream(
     private val request: (String) -> Request,
     private val band: ReceiverBand,
     initialWindow: WebSdrWaterfallWindow,
-    private val onRow: (FloatArray, Long, Int, Long, WebSdrWaterfallWindow) -> Unit,
+    private val onRow: WaterfallSink,
     private val onFailure: (String) -> Unit,
+    private val displayVisible: () -> Boolean = { true },
     private val onUnsupportedWfc4: () -> Unit = { onFailure("Unsupported WFC4 header") },
 ) : WaterfallStream {
     private val lock = Any()
@@ -19,7 +20,7 @@ internal class WebSdrWaterfallStream(
     private var confirmedWindow: WebSdrWaterfallWindow? = null
     private val sockets = mutableListOf<WebSocket>()
     private val tileCount = initialWindow.width / 1024
-    private var pending = FloatArray(initialWindow.width)
+    private var pending: FloatArray? = null
     private val fresh = BooleanArray(tileCount)
     private val rowWindows = arrayOfNulls<WebSdrWaterfallWindow>(tileCount)
     private var closed = false
@@ -68,9 +69,15 @@ internal class WebSdrWaterfallStream(
                                 }
                                 matching[tile]++
                                 val now = System.nanoTime()
+                                // Never combine tiles collected without pixels with the first visible row.
+                                val visible = displayVisible()
+                                if (visible != (pending != null)) {
+                                    fresh.fill(false)
+                                    pending = if (visible) FloatArray(target.width) else null
+                                }
                                 if (fresh.none { it }) waitingSince = now
                                 if (fresh[tile]) overwritten[tile]++
-                                decoder.writeDb(levels, pending, tile * 1024)
+                                pending?.let { decoder.writeDb(levels, it, tile * 1024) }
                                 fresh[tile] = true; rowWindows[tile] = coordinates
                                 if (!fresh.all { it } || rowWindows.any { it != coordinates }) return
                                 joined++
@@ -81,7 +88,7 @@ internal class WebSdrWaterfallStream(
                                 val span = (band.spanHz.toDouble() * window.width / 1024 / (1L shl window.zoom)).toInt().coerceAtLeast(1)
                                 val center = (band.lowHz + window.start.toDouble() / (1024L shl band.maxZoom) * band.spanHz + span / 2).toLong()
                                 val bins = pending
-                                pending = FloatArray(window.width)
+                                pending = null
                                 confirmedAtNanos = System.nanoTime()
                                 onRow(bins, center, span, confirmedAtNanos, window)
                             }

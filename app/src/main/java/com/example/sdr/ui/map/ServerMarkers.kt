@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import com.example.sdr.receiver.ReceiverSource
 import kotlin.math.ceil
 
@@ -23,7 +24,7 @@ internal class ServerMarkers(density: Density, border: Color, normal: Color, sel
 
     private fun symbols(color: Color) = listOf(ReceiverSource.WEB_SDR, ReceiverSource.OPEN_WEB_RX,
         ReceiverSource.KIWI_SDR).associateWith { source ->
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(size, size)
         bitmap.density = Bitmap.DENSITY_NONE
         val canvas = Canvas(bitmap)
         canvas.translate(radius, radius)

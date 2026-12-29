@@ -1,12 +1,7 @@
 package com.example.sdr.sources
 
-import android.text.Html
 import okhttp3.HttpUrl
 import com.example.sdr.receiver.ReceiverSource
-
-internal fun directoryText(value: String): String =
-    if ('<' in value || '&' in value) Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim()
-    else value.trim()
 
 // A pasted URL can point to the receiver root, a proxy prefix or its HTML page.
 internal fun HttpUrl.receiverBase(): HttpUrl {

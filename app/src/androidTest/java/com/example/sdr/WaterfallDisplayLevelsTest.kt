@@ -101,6 +101,32 @@ class WaterfallDisplayLevelsTest {
         work.get()
     }
 
+    @Test fun waterfallPreservesRowOrderAcrossStripEdgesAndHistoryWrap() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val work = java.util.concurrent.FutureTask {
+            val history = WaterfallHistory(64, 35)
+            val view = WaterfallView(instrumentation.targetContext, history)
+            view.setPalette(com.example.sdr.platform.WaterfallTheme.MONOCHROME)
+            view.layout(0, 0, 64, 70)
+            view.setTuning(7_100_000, 100_000)
+            val image = Bitmap.createBitmap(64, 70, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(image)
+            for (i in 1..73) {
+                val bins = FloatArray(64) { -94f }.apply { this[i % size] = -25f }
+                history.append(SpectrumFrame(bins, 7_100_000, i.toLong(), sessionId = 1, spanHz = 100_000))
+                view.draw(canvas)
+                for (age in 0 until history.size) {
+                    val x = (i - age) % bins.size
+                    assertEquals(android.graphics.Color.WHITE, image.getPixel(x, age * 2))
+                    assertEquals(android.graphics.Color.WHITE, image.getPixel(x, age * 2 + 1))
+                    assertEquals(android.graphics.Color.BLACK, image.getPixel((x + 1) % bins.size, age * 2))
+                }
+            }
+        }
+        instrumentation.runOnMainSync(work)
+        work.get()
+    }
+
     @Test fun largeRemoteFftSurvivesHistoryWrapAndKeepsPeakAtRightEdge() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val work = java.util.concurrent.FutureTask {

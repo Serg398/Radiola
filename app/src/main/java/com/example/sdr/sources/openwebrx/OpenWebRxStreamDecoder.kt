@@ -1,5 +1,6 @@
 package com.example.sdr.sources.openwebrx
 
+import java.nio.ByteBuffer
 import kotlin.math.log10
 import org.json.JSONObject
 
@@ -28,11 +29,11 @@ internal class OpenWebRxStreamDecoder {
     fun signal(power: Double) {
         signalDbm = if (power.isFinite() && power > 0) (10 * log10(power)).toFloat() else null
     }
-    fun spectrum(payload: ByteArray): FloatArray? =
+    fun spectrum(payload: ByteBuffer): FloatArray? =
         if (spanHz <= 0 || fftSize <= 0) null else OpenWebRxCodec.spectrum(payload, fftCompression, fftSize)
 
-    fun audio(payload: ByteArray, highDefinition: Boolean): ShortArray = when (audioCompression) {
-        "adpcm" -> (if (highDefinition) hdAudio else audio).decode(payload, synced = true)
+    fun audio(payload: ByteBuffer, highDefinition: Boolean): ShortArray = when (audioCompression) {
+        "adpcm" -> (if (highDefinition) hdAudio else audio).decodeAudio(payload)
         "none" -> OpenWebRxCodec.pcm(payload)
         else -> error("Unsupported audio compression")
     }

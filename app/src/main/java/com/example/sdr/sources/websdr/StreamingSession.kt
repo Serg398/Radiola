@@ -144,6 +144,8 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
             waterfallWarning = null; waterAttempt = 0; publishedFrames++
         }
     }
+    protected val displayVisible get() = pendingFrames.displayVisible
+    override fun setDisplayVisible(visible: Boolean) = pendingFrames.setVisible(visible)
     private fun clearPendingFrames() = pendingFrames.clear()
     // Coalesce calls within a UI turn without imposing a tuning delay.
     private val tuning = LatestCommand<String>(0, SystemClock::elapsedRealtime,
@@ -382,7 +384,7 @@ internal abstract class StreamingSession(context: Context, preferencesName: Stri
                         windowConfirmed = true
                     }
                     lastWaterAt = SystemClock.elapsedRealtime()
-                    pendingFrames.offer(PendingFrame(token, epoch, bins, center, span, at))
+                    if (bins != null) pendingFrames.offer(PendingFrame(token, epoch, bins, center, span, at))
                 }
             }
         val failure: (String) -> Unit = { message -> publish(token) { if (epoch == waterGeneration) recoverWater(message) } }

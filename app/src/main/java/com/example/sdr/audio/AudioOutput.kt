@@ -117,10 +117,11 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     if (!run.running) break
                     track = output ?: break
                 }
-                if (playing) playbackHead()
                 val receiving = run.receiving
                 val decode = receiving && needsDecoderPcm()
                 val syncToPlayback = receiving && needsPlayedPcm()
+                // Only playback-synchronised decoders need sub-second track positions.
+                if (!syncToPlayback) playedPcm.clear() else if (playing) playbackHead()
                 val count = if (receiving) NativeSdr.readAudio(samples,
                     if (decode || syncToPlayback) decoderSamples else null) else {
                     samples.fill(0); samples.size
@@ -153,7 +154,11 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     if (!recovery.wrote(written, SystemClock.elapsedRealtime())) {
                         reopen("write stalled"); break
                     }
-                    if (written == 0) { if (playing) playbackHead(); Thread.sleep(2); continue }
+                    if (written == 0) {
+                        if (playing && syncToPlayback) playbackHead()
+                        Thread.sleep(2)
+                        continue
+                    }
                     if (syncToPlayback) playedPcm.record(writtenFrames, decoderSamples, offset / 2, written / 2)
                     if (receiving && !replaced) RadioRecording.offer(audible, offset, written, 48000, 2)
                     offset += written; writtenFrames += written / 2
@@ -164,9 +169,11 @@ class AudioOutput(private val onSamples: (ShortArray, Int) -> Unit = { _, _ -> }
                     }
                 }
                 val current = output ?: continue
-                val head = playbackHead()
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastReport >= 1000) {
+                val report = now - lastReport >= 1000
+                if (!syncToPlayback && !report) continue
+                val head = playbackHead()
+                if (report) {
                     metrics = AudioMetrics((writtenFrames - headWrap - head).coerceAtLeast(0),
                         current.bufferSizeInFrames, current.underrunCount, recovered, current.routedDevice?.type ?: 0)
                     Log.d("SdrAudio", "queued_frames=${metrics.queuedFrames} buffer_frames=${metrics.bufferFrames} underruns=${metrics.underruns} recoveries=$recovered route=${metrics.route}")

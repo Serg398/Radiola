@@ -67,13 +67,23 @@ class OpenWebRxFrameDeliveryTest {
             // Keep PCM flowing while FFT stops: detecting the spectrum stall must not reconnect.
             val pcm = ByteBuffer.allocate(1 + 1200 * 2).order(ByteOrder.LITTLE_ENDIAN)
                 .put(2).array().toByteString()
+            main { session.setDisplayVisible(false) }
+            repeat(5) { socket.send(pcm); socket.send(fft(-55f)); Thread.sleep(100) }
+            main {
+                assertEquals(3, session.waterfallHistory.size)
+                session.setDisplayVisible(true)
+            }
             repeat(115) { socket.send(pcm); Thread.sleep(100) }
             await { session.waterfallWarning == "Spectrum stream stalled" }
             main { assertTrue(session.active) }
             assertEquals(2, server.requestCount)
             socket.send(fft(-60f))
             await { session.waterfallWarning == null && session.waterfallHistory.size == 4 }
-            main { session.disconnect() }
+            main {
+                val history = session.waterfallHistory
+                assertEquals(-70f, history.dbAt(history.rowAtAge(1), 0), .01f)
+                session.disconnect()
+            }
             socket.send(fft(-50f))
             Thread.sleep(100)
             main { assertNull(session.frame); assertEquals(0, session.waterfallHistory.size) }
