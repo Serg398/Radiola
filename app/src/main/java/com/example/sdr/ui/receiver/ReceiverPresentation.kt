@@ -3,6 +3,7 @@ package com.example.sdr.ui.receiver
 import com.example.sdr.sources.OnlinePage
 import com.example.sdr.sources.InternetServer
 import com.example.sdr.receiver.LocalBand
+import com.example.sdr.receiver.TuningStep
 import com.example.sdr.receiver.ReceiverSource
 import com.example.sdr.favorites.FavoriteDecoder
 import com.example.sdr.favorites.FavoriteStation
@@ -180,10 +181,15 @@ internal class ReceiverPresentation(
             return if (session.tuningReady && band.highHz > band.lowHz) band.lowHz..band.highHz else null
         }
 
-    fun step(delta: Long) {
+    fun step(delta: Long) = tuneRelative { it + delta }
+
+    fun turnEncoder(delta: Long, step: TuningStep) = tuneRelative { step.encoderTargetHz(it, delta) }
+
+    private inline fun tuneRelative(targetHz: (Long) -> Long) {
+        cancelFavorite()
         val current = state
         val range = tuningRange ?: return
-        val target = (current.frequencyHz + delta).coerceIn(range)
+        val target = targetHz(current.frequencyHz).coerceIn(range)
         if (target == current.frequencyHz) return
         if (current.source.online) online.session.tune(target)
         else usbStep(target - current.frequencyHz)

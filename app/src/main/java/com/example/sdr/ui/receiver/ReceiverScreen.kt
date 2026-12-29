@@ -191,7 +191,7 @@ internal fun ReceiverScreen(
             if (remoteInputError == null && result.hz != null) { webSession.tune(result.hz); true } else false
         } else controls.onTune()
     }
-    val step: (Long) -> Unit = { presentation.cancelFavorite(); presentation.step(it) }
+    val step: (Long) -> Unit = presentation::step
     val ftxMode = presentation.ftxMode
     val changeMode: (DemodulationMode) -> Unit = { presentation.cancelFavorite(); presentation.changeMode(it) }
     val changeBandwidth: (Int?) -> Unit = presentation::changeBandwidth
@@ -560,7 +560,7 @@ internal fun ReceiverScreen(
                     }
                     VerticalEncoder(
                         brakeRequest = encoderBrakeRequest,
-                        onStep = step,
+                        onStep = { presentation.turnEncoder(it, radio.tuningStep) },
                         tuningStep = radio.tuningStep,
                         onTuningStepChange = controls.onTuningStepChange,
                         onTick = controls.onEncoderTick,

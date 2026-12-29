@@ -104,7 +104,7 @@ internal fun VerticalEncoder(
         motionIdleJob?.cancel()
         carrySpeed = 0f
         travel = 0f
-        activeStepHz = currentMode.fixedHz ?: 1_000L
+        activeStepHz = currentMode.gridHz
         currentBrake()
     }
     LaunchedEffect(brakeRequest) {
@@ -147,7 +147,7 @@ internal fun VerticalEncoder(
     Column(
         modifier.border(1.dp, RadiolaColors.border, RoundedCornerShape(6.dp))
             .background(RadiolaColors.surface, RoundedCornerShape(6.dp))
-            .tuningWheel(stepAt = { currentMode.fixedHz ?: 1_000L }, onStep = ::turnWheel)
+            .tuningWheel(stepAt = { currentMode.gridHz }, onStep = ::turnWheel)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     // Brake on contact, before drag detection waits for touch slop.
@@ -165,11 +165,11 @@ internal fun VerticalEncoder(
                     motionIdleJob?.cancel()
                     idleJob = null
                     travel = 0f
-                    if (!continuing) activeStepHz = currentMode.fixedHz ?: 1_000L
+                    if (!continuing) activeStepHz = currentMode.gridHz
                     idleJob = scope.launch {
                         delay(150)
                         carrySpeed = 0f
-                        activeStepHz = currentMode.fixedHz ?: 1_000L
+                        activeStepHz = currentMode.gridHz
                     }
                 }
             }
@@ -212,7 +212,7 @@ internal fun VerticalEncoder(
                             // Reverse immediately; old AUTO momentum must not mask a fine correction.
                             if (previousDirection * dragAmount < 0f) {
                                 filteredSpeed = measured
-                                activeStepHz = currentMode.fixedHz ?: 1_000L
+                                activeStepHz = currentMode.gridHz
                             } else filteredSpeed = EncoderDynamics.filteredSpeed(filteredSpeed, measured, dt)
                             previousDirection = dragAmount
                             lastEventTime = change.uptimeMillis
@@ -227,7 +227,7 @@ internal fun VerticalEncoder(
                                 filteredSpeed = 0f
                                 carrySpeed = 0f
                                 travel = 0f
-                                activeStepHz = currentMode.fixedHz ?: 1_000L
+                                activeStepHz = currentMode.gridHz
                                 tracker = VelocityTracker()
                                 lastEventTime = android.os.SystemClock.uptimeMillis()
                                 tracker.addPosition(lastEventTime, position)
@@ -252,13 +252,13 @@ internal fun VerticalEncoder(
                                         velocity = EncoderDynamics.decayedVelocity(velocity, dt)
                                     }
                                     travel = 0f
-                                    activeStepHz = currentMode.fixedHz ?: 1_000L
+                                    activeStepHz = currentMode.gridHz
                                     currentBrake()
                                 }
                             } else {
                                 currentBrake()
                                 travel = 0f
-                                activeStepHz = currentMode.fixedHz ?: 1_000L
+                                activeStepHz = currentMode.gridHz
                             }
                         }
                     }
@@ -304,7 +304,7 @@ internal fun VerticalEncoder(
                                     currentBrake()
                                     carrySpeed = 0f
                                     lastRotationTime = 0L
-                                    activeStepHz = option.fixedHz ?: 1_000L
+                                    activeStepHz = option.gridHz
                                     onTuningStepChange(option)
                                     menuExpanded = false
                                 }

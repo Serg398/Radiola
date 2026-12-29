@@ -7,6 +7,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EncoderDynamicsTest {
+    @Test fun roundButtonUsesNearestSelectedStepWithTiesUp() {
+        for (step in TuningStep.entries) {
+            val grid = step.fixedHz ?: 1_000L
+            val base = 100 * grid
+            assertEquals(base, step.nearestHz(base))
+            assertEquals(base, step.nearestHz(base + grid / 2 - 1))
+            assertEquals(base + grid, step.nearestHz(base + grid / 2))
+        }
+        assertEquals(999_000L, TuningStep.KHZ_9.nearestHz(1_000_000))
+        assertEquals(145_512_500L, TuningStep.KHZ_12_5.nearestHz(145_511_321))
+        assertEquals(7_101_000L, TuningStep.AUTO.nearestHz(7_100_650))
+    }
+
+    @Test fun encoderStartsAtNextGridPointInEitherDirection() {
+        val step = TuningStep.KHZ_5
+        assertEquals(7_105_000L, step.encoderTargetHz(7_104_999, 5_000))
+        assertEquals(7_100_000L, step.encoderTargetHz(7_100_001, -5_000))
+        assertEquals(7_110_000L, step.encoderTargetHz(7_102_000, 10_000))
+        assertEquals(7_095_000L, step.encoderTargetHz(7_102_000, -10_000))
+        assertEquals(7_095_000L, step.encoderTargetHz(7_100_000, -5_000))
+        assertEquals(7_150_000L, TuningStep.AUTO.encoderTargetHz(7_100_500, 50_000))
+    }
+
     @Test fun manualStepsKeepTheirValueAtAnySpeed() {
         val steps = listOf(
             TuningStep.KHZ_5 to 5_000L,

@@ -15,6 +15,17 @@ enum class TuningStep(val label: String, val fixedHz: Long?) {
     KHZ_500("500 kHz", 500_000L),
     MHZ_1("1 MHz", 1_000_000L);
 
+    val gridHz: Long get() = fixedHz ?: 1_000L
+
+    fun nearestHz(hz: Long): Long = (hz + gridHz / 2) / gridHz * gridHz
+
+    // A partial turn from an off-grid frequency counts as the first detent.
+    fun encoderTargetHz(hz: Long, delta: Long): Long {
+        val remainder = hz % gridHz
+        if (remainder == 0L || delta == 0L) return hz + delta
+        return hz + delta - remainder + if (delta < 0) gridHz else 0L
+    }
+
     // Speeds in dp/s give the same feel on displays with different pixel densities.
     // Different up/down thresholds prevent step chatter near a speed boundary.
     fun hzForSpeed(dpPerSecond: Float, previousHz: Long = 1_000L): Long = fixedHz ?: when {

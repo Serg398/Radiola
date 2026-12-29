@@ -100,7 +100,7 @@ internal fun FrequencyControl(
         val reference = remember(textMeasurer) {
             textMeasurer.measure("0.000.000.000", FrequencyStyle, softWrap = false).size
         }
-        val roundingHz = tuningStep.fixedHz ?: 1_000L
+        val roundingHz = tuningStep.gridHz
         val snapLabel = "\u2248${tuningStep.shortLabel(roundingHz)}"
         val roundDescription = stringResource(R.string.ui_round_frequency, tuningStep.shortLabel(roundingHz))
         val snapLayout = remember(textMeasurer, snapLabel) {
@@ -179,7 +179,7 @@ internal fun FrequencyControl(
             }
             Column(Modifier.width(unitsWidth), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!editingFrequency) {
-                    val snapDeltaHz = ((tunedHz + roundingHz / 2) / roundingHz) * roundingHz - tunedHz
+                    val snapDeltaHz = tuningStep.nearestHz(tunedHz) - tunedHz
                     val canSnap = snapDeltaHz != 0L
                     Box(
                         Modifier.fillMaxWidth().height(FrequencyUnitRowHeight)
